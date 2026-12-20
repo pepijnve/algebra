@@ -106,7 +106,7 @@ Cancelling $x$ is dividing both sides by $x$, so it's only allowed when $x$ isn'
 
 <div class="law"><span class="lf">$x \cdot a = x \cdot b \Rightarrow a = b$</span><span class="cond">if $x \neq 0$</span></div>
 
-<!-- REVIEW: Order: this law uses ⇒ before chapter 3 introduces any notation, and chapter 3 never lists ⇒. -->
+The arrow $\Rightarrow$ reads "implies": whenever the left side holds, the right side holds too.
 
 Ignore the $x \neq 0$ condition and you can "prove" nonsense in two steps:
 

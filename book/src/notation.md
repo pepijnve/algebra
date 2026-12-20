@@ -1,11 +1,11 @@
 # Mathematical notation
 
 Relational algebra is written in mathematical notation, most of it borrowed from set theory.
-If you aren't familiar with the symbols or haven't used them in a while, the tables in this chapter are a lot to take in at once.
-You don't need to learn them by heart now.
-Whenever a formula in a later chapter is hard to read, come back to this chapter.
+This chapter collects that notation in one place, with an example for every symbol.
+You can skip it, and come back whenever a formula in a later chapter is hard to read.
+The symbols of relational algebra itself, such as $\sigma$ and $\Pi$, aren't in this chapter.
+Each one is introduced in the chapter about its operator.
 
-Each symbol comes with an example.
 After each table, a Rust snippet writes the same examples as code, with the notation in the comments.
 The snippets show that the math symbols stand for idioms you probably already know from writing Rust.
 They also show why the algebra uses symbols in the first place.
@@ -14,8 +14,6 @@ In Rust, the same idea becomes `s.into_iter().filter(|&x| x > 1).collect::<Vec<_
 A rule about relations often combines several such pieces.
 Written as code, the rule would be hard to take in at a glance.
 Written in symbols, it fits on one line.
-The symbols take some getting used to.
-Give them a little time, and you'll read them as fluently as the Rust they stand for.
 
 ## Definitions
 
@@ -30,7 +28,7 @@ The symbol $\coloneqq$ gives the left side its meaning in the first place.
 | Notation                          | Meaning                          | Example                                                                            |
 |-----------------------------------|----------------------------------|------------------------------------------------------------------------------------|
 | $f(x) \coloneqq \ldots$           | defines a function $f$           | $\mathrm{sq}(x) \coloneqq x \cdot x$, so $\mathrm{sq}(3) = 9$                      |
-| $x \downarrow y \coloneqq \ldots$ | defines an operator $\downarrow$ | $x \downarrow y \coloneqq x$ if $x \leq y$, otherwise $y$. So $3 \downarrow 5 = 3$ |
+| $x \downarrow y \coloneqq \ldots$ | defines an operator $\downarrow$ | $x \downarrow y \coloneqq x$ if $x \leq y$, otherwise $y$, so $3 \downarrow 5 = 3$ |
 
 ```rust
 // sq(x) := x · x
@@ -55,6 +53,7 @@ In Rust terms, it's a function that returns a `bool`.
 | $p \land q$ | $p$ and $q$ both hold             | $x > 1 \land x < 3$                                        |
 | $p \lor q$  | at least one of $p$ and $q$ holds | $x < 1 \lor x > 3$                                         |
 | $\lnot p$   | $p$ does not hold                 | $\lnot(x = 3)$                                             |
+| $p \Rightarrow q$ | if $p$ holds, $q$ holds too | $x > 3 \Rightarrow x > 1$                                  |
 
 ```rust
 // p(x) := x > 1 and q(x) := x < 3
@@ -68,6 +67,11 @@ let x = 2;
 assert!(p(x) && q(x));    // p(x) ∧ q(x), that is x > 1 ∧ x < 3
 assert!(p(x) || q(x));    // p(x) ∨ q(x)
 assert!(!(x == 3));       // ¬(x = 3)
+
+// Rust has no implication operator: p ⇒ q is !p || q.
+for x in -5..=5 {
+    assert!(!(x > 3) || x > 1);   // x > 3 ⇒ x > 1, for every x tried
+}
 ```
 
 ## Collections
@@ -88,6 +92,7 @@ Each example says which kind it uses.
 | $A \setminus B$ | difference: elements of $A$ that are not in $B$                                                  | $\{1, 2\} \setminus \{2, 3\} = \{1\}$           |
 | $\emptyset$     | the empty collection                                                                             | $\{1, 2\} \setminus \{1, 2\} = \emptyset$       |
 | $A \subseteq B$ | subset: $A$ is a subset of $B$ or equal to it. Every element of $A$ is also in $B$.              | $\{1\} \subseteq \{1, 2\}$                      |
+| $m_S(x)$        | multiplicity: the number of copies of $x$ in $S$, or 0 if $x \notin S$                           | $m_{\{1, 2, 2, 3\}}(2) = 2$                     |
 
 ```rust
 let set = BTreeSet::from([1, 2, 3]);   // {1, 2, 3}, a set
@@ -101,16 +106,26 @@ assert_eq!(&a & &b, BTreeSet::from([2]));   // A ∩ B = {2}
 assert_eq!(&a - &b, BTreeSet::from([1]));   // A ∖ B = {1}
 assert!((&a - &a).is_empty());              // A ∖ A = ∅
 assert!(BTreeSet::from([1]).is_subset(&a)); // {1} ⊆ A
+
+let m = |s: &[i64], x: i64| s.iter().filter(|&&y| y == x).count();
+assert_eq!(m(&bag, 2), 2);                  // m_S(2) = 2 for S = {1, 2, 2, 3}
+assert_eq!(m(&bag, 5), 0);                  // m_S(5) = 0
 ```
 
 In this book, $\cup$, $\cap$, $\setminus$ and $\subseteq$ are always set operations.
+
+The multiplicity $m_S(x)$ is how later chapters compare bags.
+Two bags are equal when every element has the same number of copies in both.
+$\{1, 2, 2\}$ and $\{2, 1, 2\}$ are the same bag, because the order doesn't matter.
+$\{1, 2, 2\}$ and $\{1, 2\}$ are different bags, because 2 has two copies in the first and one in the second.
+In a set, every multiplicity is 0 or 1.
 
 ## Set-builder notation
 
 The tables so far list the elements of a collection one by one.
 Set-builder notation describes a collection by a rule instead.
 It's the most important formula in this chapter: later chapters define most relational operators with it.
-Those definitions follow the notation of Moerkotte's *Building Query Compilers* [[Moerkotte](bibliography.md#ref-moerkotte)].
+Those definitions follow the notation of Moerkotte's *Building Query Compilers* [[Moerkotte, Figure 2.1](bibliography.md#ref-moerkotte)].
 
 The notation has two parts, separated by a vertical bar.
 The right of the bar says where values come from and which conditions they must meet.
@@ -155,6 +170,37 @@ let pairs: Vec<(i64, char)> = xs.into_iter()
 assert_eq!(pairs, vec![(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]);
 ```
 
-## Next: relations
+## Reading nested formulas and trees
+
+Later chapters nest expressions inside each other, the way $(a + b) \cdot c$ nests an addition inside a multiplication.
+Read a nested formula from the inside out.
+Start at the innermost parentheses, work out what they produce, and use that as the input of the expression around them.
+Small letters or expressions written below a symbol, called *subscripts*, are parameters rather than inputs.
+In $m_S(x)$, the subscript $S$ says which bag to count in.
+The element to count, $x$, is the input.
+
+Here's a nested set-builder expression, again with $S = \{1, 2, 2, 3\}$:
+
+<div class="f">$\{ x \cdot x \mid x \in \{ y \mid y \in S, y > 1 \} \}$</div>
+
+The inner expression keeps the elements of $S$ greater than 1, which gives $\{2, 2, 3\}$.
+The outer expression squares each of those elements, which gives $\{4, 4, 9\}$.
+
+The `cod` library prints expressions as trees instead, with one operation per line.
+The inputs of an operation are on the lines below it, indented one step further.
+Here's $(a + b) \cdot c$ printed that way, with `*` for multiplication:
+
+```text
+*
+  +
+    a
+    b
+  c
+```
+
+Read a tree from the bottom up.
+Start at the leaves, the lines without inputs of their own, which are $a$, $b$ and $c$ here.
+Then work up to the first line, which produces the result.
+The tree and the formula say the same thing: the indentation does the job of the parentheses.
 
 With the notation in place, the next chapter turns to the values that relational algebra works with: relations.

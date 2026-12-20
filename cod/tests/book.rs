@@ -274,6 +274,11 @@ fn notation_conditions() {
     assert!(p(x) && q(x));    // p(x) ∧ q(x), that is x > 1 ∧ x < 3
     assert!(p(x) || q(x));    // p(x) ∨ q(x)
     assert!(!(x == 3));       // ¬(x = 3)
+
+    // Rust has no implication operator: p ⇒ q is !p || q.
+    for x in -5..=5 {
+        assert!(!(x > 3) || x > 1);   // x > 3 ⇒ x > 1, for every x tried
+    }
 }
 
 #[test]
@@ -297,6 +302,12 @@ fn notation_set_builder() {
         .flat_map(|x| ys.map(|y| (x, y)))
         .collect();
     assert_eq!(pairs, vec![(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]);
+
+    // Reading a nested formula: { x · x | x ∈ { y | y ∈ S, y > 1 } }
+    let inner: Vec<i64> = s.into_iter().filter(|&y| y > 1).collect();
+    assert_eq!(inner, vec![2, 2, 3]);
+    let outer: Vec<i64> = inner.into_iter().map(|x| x * x).collect();
+    assert_eq!(outer, vec![4, 4, 9]);
 }
 
 #[test]
@@ -313,6 +324,10 @@ fn notation_collections() {
     assert_eq!(&a - &b, BTreeSet::from([1]));   // A ∖ B = {1}
     assert!((&a - &a).is_empty());              // A ∖ A = ∅
     assert!(BTreeSet::from([1]).is_subset(&a)); // {1} ⊆ A
+
+    let m = |s: &[i64], x: i64| s.iter().filter(|&&y| y == x).count();
+    assert_eq!(m(&bag, 2), 2);                  // m_S(2) = 2 for S = {1, 2, 2, 3}
+    assert_eq!(m(&bag, 5), 0);                  // m_S(5) = 0
 }
 
 #[test]
