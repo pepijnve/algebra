@@ -134,13 +134,11 @@ fn grade_in(course: &str) -> Rel {
     project(single_join(students(), exams(), on), attrs(&["s.name", "e.grade"]))
 }
 
-/// Rows of (s.name, e.grade), sorted like `bag`.
-fn name_grades(rows: &[(&str, Value)]) -> Vec<Tuple> {
+/// Rows of `s.name` and one more attribute, sorted like `bag`.
+fn names_with(attr: &str, rows: &[(&str, Value)]) -> Vec<Tuple> {
     let mut out: Vec<Tuple> = rows
         .iter()
-        .map(|(n, g)| {
-            Tuple([("s.name".to_string(), Value::from(*n)), ("e.grade".to_string(), g.clone())].into())
-        })
+        .map(|(n, v)| Tuple([("s.name".to_string(), Value::from(*n)), (attr.to_string(), v.clone())].into()))
         .collect();
     out.sort();
     out
@@ -151,7 +149,7 @@ fn single_join_pads_a_student_without_a_match_with_nulls() {
     // Only Bob took AI. The AI exam with a NULL sid matches nobody.
     assert_eq!(
         bag(&grade_in("AI")),
-        name_grades(&[("Ann", Value::Null), ("Bob", Value::Int(5)), ("Cid", Value::Null), ("Dee", Value::Null)])
+        names_with("e.grade", &[("Ann", Value::Null), ("Bob", Value::Int(5)), ("Cid", Value::Null), ("Dee", Value::Null)])
     );
 }
 
@@ -166,4 +164,47 @@ fn single_join_fails_when_a_student_has_two_matches() {
 fn explain_shows_the_single_join() {
     let text = explain(&grade_in("AI"));
     assert!(text.contains("⟕¹[(s.id = e.sid AND e.course = 'AI')]"), "{text}");
+}
+
+/// `s.id = ANY (SELECT e.sid FROM exams e WHERE e.course = c) AS took` as a
+/// mark join, keeping each student's name and the marker.
+fn took(course: &str) -> Rel {
+    let in_course = select(exams(), col("e.course").eq(lit(course)));
+    project(mark_join(students(), in_course, "took", col("s.id").eq(col("e.sid"))), attrs(&["s.name", "took"]))
+}
+
+#[test]
+fn mark_join_marks_every_student_true_false_or_null() {
+    // DB exams have sids 1, 1, 2. Dee's NULL id makes every comparison unknown.
+    assert_eq!(
+        bag(&took("DB")),
+        names_with(
+            "took",
+            &[("Ann", Value::Bool(true)), ("Bob", Value::Bool(true)), ("Cid", Value::Bool(false)), ("Dee", Value::Null)]
+        )
+    );
+}
+
+#[test]
+fn mark_join_is_null_without_a_match_if_a_right_value_is_null() {
+    // AI exams have sids 2 and NULL. Only Bob matches; for the others the
+    // comparison with the NULL sid is unknown.
+    assert_eq!(
+        bag(&took("AI")),
+        names_with("took", &[("Ann", Value::Null), ("Bob", Value::Bool(true)), ("Cid", Value::Null), ("Dee", Value::Null)])
+    );
+}
+
+#[test]
+fn mark_join_is_false_for_an_empty_right_side_even_for_a_null_id() {
+    // Nobody took ML, so there is nothing to compare Dee's NULL id with.
+    let all_false = ["Ann", "Bob", "Cid", "Dee"].map(|n| (n, Value::Bool(false)));
+    assert_eq!(bag(&took("ML")), names_with("took", &all_false));
+}
+
+#[test]
+fn explain_shows_the_mark_join_and_its_marker() {
+    let text = explain(&took("DB"));
+    assert!(text.contains("⋈ᴹ[took: s.id = e.sid]"), "{text}");
+    assert!(text.contains("A={s.id, s.major, s.name, took}"), "{text}");
 }

@@ -406,7 +406,8 @@ impl Relation for GroupBy {
 // ---------------------------------------------------------------------------
 
 /// The join variants. Each one is a different answer to "what do I output
-/// for a left tuple, given its matching right tuples?".
+/// for a left tuple, given its matching right tuples?". The mark join also
+/// needs to know whether the predicate was unknown for some right tuple.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JoinKind {
     /// `⋈`: one output per match, `l ∘ r`.
@@ -421,6 +422,15 @@ pub enum JoinKind {
     /// how HyPer translates a scalar subquery, which must return at most one
     /// row. `cod` has no error path, so evaluation panics.
     Single,
+    /// `⋈ᴹ`: `l` once, extended with a marker attribute of the given name
+    /// that says whether `l` has a match. This is how HyPer translates a
+    /// predicate subquery such as `EXISTS` or `= ANY` that a semi join can't
+    /// express, for example inside a disjunction.
+    ///
+    /// The marker is three-valued, `∃r: p(l ∘ r)` in SQL logic: `true` if
+    /// the predicate is true for some `r`, otherwise NULL if it is unknown
+    /// for some `r`, otherwise `false`. With no `r` at all it is `false`.
+    Mark(Attr),
 }
 
 impl JoinKind {
@@ -431,6 +441,7 @@ impl JoinKind {
             JoinKind::Anti => "▷",
             JoinKind::LeftOuter => "⟕",
             JoinKind::Single => "⟕¹",
+            JoinKind::Mark(_) => "⋈ᴹ",
         }
     }
 }
@@ -443,13 +454,14 @@ impl JoinKind {
 /// D": the attributes have the same name on both sides, are compared with
 /// IS semantics (NULL matches NULL), and appear once in the output.
 fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple> {
-    let matches: Vec<Tuple> = rights
+    let candidates: Vec<Tuple> = rights
         .iter()
         .filter(|r| j.natural.iter().all(|a| l.get(a) == r.get(a)))
         .map(|r| l.concat(r))
-        .filter(|lr| j.pred.holds(&env.concat(lr)))
         .collect();
-    match j.kind {
+    let matches: Vec<Tuple> =
+        candidates.iter().filter(|lr| j.pred.holds(&env.concat(lr))).cloned().collect();
+    match &j.kind {
         JoinKind::Inner => matches,
         JoinKind::Semi => if matches.is_empty() { vec![] } else { vec![l.clone()] },
         JoinKind::Anti => if matches.is_empty() { vec![l.clone()] } else { vec![] },
@@ -462,7 +474,28 @@ fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple>
                  but a scalar subquery must return at most one row"
             ),
         },
+        // The marker needs more than the matches: whether the predicate was
+        // unknown for some candidate.
+        JoinKind::Mark(marker) => {
+            let values = candidates.iter().map(|lr| j.pred.eval(&env.concat(lr)));
+            let mut t = l.clone();
+            t.0.insert(marker.clone(), exists(values));
+            vec![t]
+        }
     }
+}
+
+/// `∃` in SQL's three-valued logic: the OR of all values, `false` for none.
+fn exists(values: impl Iterator<Item = Value>) -> Value {
+    let mut result = Value::Bool(false);
+    for v in values {
+        match v {
+            Value::Bool(true) => return v,
+            Value::Bool(false) => {}
+            _ => result = Value::Null,
+        }
+    }
+    result
 }
 
 /// `l ∘ NULLs`: `l` with NULL for every right attribute it doesn't share.
@@ -483,6 +516,11 @@ struct JoinSpec {
 fn join_attrs(kind: &JoinKind, left: &Rel, right: &Rel) -> Attrs {
     match kind {
         JoinKind::Semi | JoinKind::Anti => left.attrs(),
+        JoinKind::Mark(marker) => {
+            let mut a = left.attrs();
+            a.insert(marker.clone());
+            a
+        }
         JoinKind::Inner | JoinKind::LeftOuter | JoinKind::Single => {
             let mut a = left.attrs();
             a.extend(right.attrs());
@@ -500,6 +538,10 @@ fn pred_free(pred: &Expr, left: &Rel, right: &Rel) -> Attrs {
 
 fn join_label(kind: &JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> String {
     let dep = if dep { "dep" } else { "" };
+    let pred = match kind {
+        JoinKind::Mark(marker) => format!("{marker}: {pred}"),
+        _ => pred.to_string(),
+    };
     if natural.is_empty() {
         format!("{}{dep}[{pred}]", kind.symbol())
     } else {
@@ -539,6 +581,10 @@ pub fn left_outer_join(left: Rel, right: Rel, pred: Expr) -> Rel {
 }
 pub fn single_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     join_with(JoinKind::Single, left, right, pred, Attrs::new())
+}
+/// `left ⋈ᴹ_pred right`, adding the marker attribute `marker`.
+pub fn mark_join(left: Rel, right: Rel, marker: &str, pred: Expr) -> Rel {
+    join_with(JoinKind::Mark(marker.to_string()), left, right, pred, Attrs::new())
 }
 
 impl Relation for Join {
