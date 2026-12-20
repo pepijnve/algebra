@@ -261,6 +261,22 @@ main > h1:first-child + p {
     margin-top: 0;
 }
 
+/* Tables side by side, each with its caption. */
+.tables {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 1em 3em;
+    margin: 1em 0;
+}
+.tables table {
+    margin: 0;
+}
+.tables .cap {
+    text-align: center;
+}
+
 /* Captions under tables. */
 .cap {
     font-size: 0.9em;

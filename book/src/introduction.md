@@ -21,6 +21,9 @@ The examples in this book use two small tables, `students` and `exams`.
 Each exam row records the id of the student who took it.
 Here are the columns this chapter needs:
 
+<div class="tables">
+<div>
+
 | id   | name |
 |------|------|
 | 1    | Ann  |
@@ -29,6 +32,8 @@ Here are the columns this chapter needs:
 | NULL | Dee  |
 
 <p class="cap">The <code>students</code> table.</p>
+</div>
+<div>
 
 | sid  | course |
 |------|--------|
@@ -40,6 +45,8 @@ Here are the columns this chapter needs:
 | NULL | AI     |
 
 <p class="cap">The <code>exams</code> table.</p>
+</div>
+</div>
 
 Chapter 4 shows both tables in full.
 This query finds the students who took at least one exam:

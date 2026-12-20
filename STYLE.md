@@ -75,6 +75,7 @@ These rules come from reviews of the book. Apply them to every chapter.
 - Layouts that Markdown can't express are HTML blocks, styled in `book/theme/custom.css`. Copy an existing example when adding one:
   - a law: `<div class="law"><span class="lname">name</span><span class="lf">$…$</span><span class="cond">if $…$</span></div>`, where the name and the condition are optional, and several laws in a row go in `<div class="laws">`;
   - a three-way example: `<div class="tri">` with three `<figure>`s, as in `relations.md`;
+  - tables side by side: `<div class="tables">` with one `<div>` per table and its caption, as in `introduction.md`;
   - a rewrite ladder (`<div class="ladders one">` or `<div class="ladder long">`), rule cards (`<div class="rules">`) and before/after blocks (`<div class="ba">`, `<div class="two">`), as in `integer-algebra.md`, `rewriting-a-query.md`, `simple-unnesting.md` and `general-unnesting.md`.
 - A question that a careful reader might raise, but that the main argument doesn't need, goes in a collapsed block with the question as its summary. The chapter must read correctly with every block closed. Use the same block for a thought experiment: ask the question in the text so the reader can think it through, and put the answer in the block. When the main argument depends on the answer, the text after the block gives it as well. Leave blank lines around the answer, so that it is parsed as Markdown:
 
