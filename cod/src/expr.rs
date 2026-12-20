@@ -7,6 +7,10 @@
 use crate::value::{Attr, Attrs, Tuple, Value};
 use std::fmt;
 
+/// A scalar expression, evaluated against one tuple with [`Expr::eval`].
+///
+/// Build one with [`col`], [`lit`] and the methods below, such as
+/// `col("s.id").eq(col("e.sid"))`.
 #[derive(Clone, Debug)]
 pub enum Expr {
     /// A column reference, e.g. `s.id`.
@@ -20,8 +24,13 @@ pub enum Expr {
     /// `IS NOT DISTINCT FROM`: never NULL, and NULL matches NULL.
     /// This is the comparison the papers use for the join on `D`.
     IsNotDistinct(Box<Expr>, Box<Expr>),
+    /// SQL `AND`: `false` if either side is `false`, otherwise NULL if
+    /// either side is NULL.
     And(Box<Expr>, Box<Expr>),
+    /// SQL `OR`: `true` if either side is `true`, otherwise NULL if either
+    /// side is NULL.
     Or(Box<Expr>, Box<Expr>),
+    /// SQL `NOT`: NULL stays NULL.
     Not(Box<Expr>),
     /// Integer `+`: NULL if either side is NULL.
     Add(Box<Expr>, Box<Expr>),
@@ -42,27 +51,35 @@ pub fn lit(v: impl Into<Value>) -> Expr {
 }
 
 impl Expr {
+    /// `self = other`, see [`Expr::Eq`].
     pub fn eq(self, other: Expr) -> Expr {
         Eq(Box::new(self), Box::new(other))
     }
+    /// `self < other`, see [`Expr::Lt`].
     pub fn lt(self, other: Expr) -> Expr {
         Lt(Box::new(self), Box::new(other))
     }
+    /// `self IS NOT DISTINCT FROM other`, see [`Expr::IsNotDistinct`].
     pub fn is_not_distinct(self, other: Expr) -> Expr {
         IsNotDistinct(Box::new(self), Box::new(other))
     }
+    /// `self AND other`, see [`Expr::And`].
     pub fn and(self, other: Expr) -> Expr {
         And(Box::new(self), Box::new(other))
     }
+    /// `self OR other`, see [`Expr::Or`].
     pub fn or(self, other: Expr) -> Expr {
         Or(Box::new(self), Box::new(other))
     }
+    /// `NOT self`, see [`Expr::Not`].
     pub fn negate(self) -> Expr {
         Not(Box::new(self))
     }
+    /// `self + other`, see [`Expr::Add`].
     pub fn plus(self, other: Expr) -> Expr {
         Add(Box::new(self), Box::new(other))
     }
+    /// `COALESCE(self, other)`, see [`Expr::Coalesce`].
     pub fn coalesce(self, other: Expr) -> Expr {
         Coalesce(Box::new(self), Box::new(other))
     }

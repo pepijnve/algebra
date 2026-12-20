@@ -24,9 +24,13 @@ pub type Attrs = BTreeSet<Attr>;
 /// [`crate::expr::Expr::Eq`] instead.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Value {
+    /// SQL `NULL`: an unknown or missing value.
     Null,
+    /// A boolean, the result of a comparison.
     Bool(bool),
+    /// An integer.
     Int(i64),
+    /// A string.
     Str(String),
 }
 
@@ -68,6 +72,8 @@ impl Tuple {
         Tuple::default()
     }
 
+    /// The value of attribute `a`, or `None` if the tuple has no such
+    /// attribute.
     pub fn get(&self, a: &str) -> Option<&Value> {
         self.0.get(a)
     }

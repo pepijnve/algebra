@@ -182,6 +182,8 @@
 //!   operations.
 //! - [`unnest`]: the rewrites that remove dependent joins.
 
+#![warn(missing_docs)]
+
 pub mod expr;
 pub mod ops;
 pub mod rel;

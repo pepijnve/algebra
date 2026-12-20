@@ -28,8 +28,11 @@ fn set_str(s: &Attrs) -> String {
 
 /// A base table. Its attributes are `alias.column`.
 pub struct Scan {
+    /// The table's name in the query, the `alias` in `alias.column`.
     pub alias: String,
+    /// The attributes, already qualified with `alias`.
     pub attrs: Attrs,
+    /// The rows, each a tuple with exactly `attrs`.
     pub rows: Rc<Vec<Tuple>>,
 }
 
@@ -80,13 +83,17 @@ impl Relation for Scan {
 /// `ρ_n(input)`: give a relation the name `n`. Every attribute `x.col`
 /// becomes `n.col`, except those in `keep`. The rows are unchanged.
 pub struct Rename {
+    /// The relation to rename.
     pub input: Rel,
+    /// The new name, which replaces the part before the `.`.
     pub name: String,
     /// Attributes that keep their name. Empty for a rename in a query;
     /// general unnesting uses it to keep the attributes of `D`.
     pub keep: Attrs,
 }
 
+/// `ρ_n(input)`: rename every attribute `x.col` of `input` to `n.col`.
+/// Use it to scan the same table twice under different names.
 pub fn rename(input: Rel, name: &str) -> Rel {
     rename_keeping(input, name, Attrs::new())
 }
@@ -101,6 +108,7 @@ pub fn rename_keeping(input: Rel, name: &str, keep: Attrs) -> Rel {
 /// `rename(exams, "e")`. `Rel` is an `Rc`, which can't have methods of its
 /// own here, so this trait adds one.
 pub trait RenameExt {
+    /// `rename(self, name)`.
     fn rename(self, name: &str) -> Rel;
 }
 
@@ -153,8 +161,11 @@ impl Relation for Rename {
 // Selection  σ_p(T)
 // ---------------------------------------------------------------------------
 
+/// `σ_p(T)`: the tuples of `T` for which `p` holds. See [`select`].
 pub struct Select {
+    /// The relation to filter.
     pub input: Rel,
+    /// The predicate. A tuple is kept only if it is `true`, not NULL.
     pub pred: Expr,
 }
 
@@ -200,11 +211,17 @@ impl Relation for Select {
 
 /// `χ_{a:e}(T)`: add a computed attribute `a` to every tuple.
 pub struct Map {
+    /// The relation to extend.
     pub input: Rel,
+    /// The name of the new attribute.
     pub name: Attr,
+    /// The expression that computes its value from each tuple.
     pub expr: Expr,
 }
 
+/// `χ_{name:expr}(input)`: add the attribute `name`, computed by `expr`,
+/// to every tuple of `input`. `expr` may read outer attributes, which then
+/// become free variables.
 pub fn map(input: Rel, name: &str, expr: Expr) -> Rel {
     Rc::new(Map { input, name: name.to_string(), expr })
 }
@@ -243,9 +260,14 @@ impl Relation for Map {
 // Projection  Π_A(T)  (bag)  and set projection  Π^set_A(T)  (dedup)
 // ---------------------------------------------------------------------------
 
+/// `Π_A(T)`: keep only the attributes `A`. See [`project`] and
+/// [`set_project`].
 pub struct Project {
+    /// The relation to project.
     pub input: Rel,
+    /// The attributes to keep.
     pub attrs: Attrs,
+    /// Whether duplicate tuples are removed: `true` for [`set_project`].
     pub distinct: bool,
 }
 
@@ -307,8 +329,11 @@ pub enum Agg {
     CountStar,
     /// `count(a)`: number of non-NULL values.
     Count(Attr),
+    /// `sum(a)`: the sum of the non-NULL values, NULL if there are none.
     Sum(Attr),
+    /// `min(a)`: the smallest non-NULL value, NULL if there are none.
     Min(Attr),
+    /// `max(a)`: the largest non-NULL value, NULL if there are none.
     Max(Attr),
 }
 
@@ -361,9 +386,15 @@ impl std::fmt::Display for Agg {
     }
 }
 
+/// `Γ_{A; a:f}(T)`: group the tuples of `T` and aggregate each group. See
+/// [`group_by`].
 pub struct GroupBy {
+    /// The relation to group.
     pub input: Rel,
+    /// The grouping attributes `A`. Empty for an aggregate without
+    /// `GROUP BY`.
     pub group: Attrs,
+    /// The aggregates, each with the name of the attribute it produces.
     pub aggs: Vec<(Attr, Agg)>,
 }
 
@@ -571,9 +602,13 @@ fn join_label(kind: &JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> Strin
 /// A regular join. The right side is evaluated **once**, in the same
 /// environment as the left side. It cannot see the left tuple.
 pub struct Join {
+    /// Which join this is: inner, semi, anti and so on.
     pub kind: JoinKind,
+    /// The left input. Every join kind outputs its attributes.
     pub left: Rel,
+    /// The right input.
     pub right: Rel,
+    /// The join predicate, evaluated against `env ∘ l ∘ r`.
     pub pred: Expr,
     /// Attributes both sides have, joined on with IS semantics (see
     /// `combine`). Empty for most joins.
@@ -584,18 +619,26 @@ pub struct Join {
 pub fn join_with(kind: JoinKind, left: Rel, right: Rel, pred: Expr, natural: Attrs) -> Rel {
     Rc::new(Join { kind, left, right, pred, natural })
 }
+/// `left ⋈_pred right`: an inner join. With [`Expr::always`] as the
+/// predicate, it is a cross product.
 pub fn join(left: Rel, right: Rel, pred: Expr) -> Rel {
     join_with(JoinKind::Inner, left, right, pred, Attrs::new())
 }
+/// `left ⋉_pred right`: the left tuples with at least one match.
 pub fn semi_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     join_with(JoinKind::Semi, left, right, pred, Attrs::new())
 }
+/// `left ▷_pred right`: the left tuples without a match.
 pub fn anti_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     join_with(JoinKind::Anti, left, right, pred, Attrs::new())
 }
+/// `left ⟕_pred right`: an inner join, plus each left tuple without a
+/// match, with NULL for the right attributes.
 pub fn left_outer_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     join_with(JoinKind::LeftOuter, left, right, pred, Attrs::new())
 }
+/// `left ⟕¹_pred right`: a left outer join that panics when a left tuple
+/// has more than one match. See [`JoinKind::Single`].
 pub fn single_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     join_with(JoinKind::Single, left, right, pred, Attrs::new())
 }
@@ -650,31 +693,45 @@ impl Relation for Join {
 ///
 /// `L ⋈dep_p R := { l ∘ r | l ∈ L ∧ r ∈ R(l) ∧ p(l ∘ r) }`
 pub struct DependentJoin {
+    /// Which join this is: inner, semi, anti and so on.
     pub kind: JoinKind,
+    /// The left input. Its tuples bind the free variables of `right`.
     pub left: Rel,
+    /// The right input, evaluated once per left tuple.
     pub right: Rel,
+    /// The join predicate, evaluated against `env ∘ l ∘ r`.
     pub pred: Expr,
+    /// Attributes both sides have, joined on with IS semantics, as in
+    /// [`Join::natural`]. Empty for most joins.
     pub natural: Attrs,
 }
 
+/// The general constructor. The shorthands below cover the common cases.
 pub fn dep_join_with(kind: JoinKind, left: Rel, right: Rel, pred: Expr, natural: Attrs) -> Rel {
     Rc::new(DependentJoin { kind, left, right, pred, natural })
 }
+/// `left ⋈dep_pred right`: the dependent form of [`join`].
 pub fn dep_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     dep_join_with(JoinKind::Inner, left, right, pred, Attrs::new())
 }
+/// The dependent form of [`semi_join`], for `EXISTS`.
 pub fn dep_semi_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     dep_join_with(JoinKind::Semi, left, right, pred, Attrs::new())
 }
+/// The dependent form of [`anti_join`], for `NOT EXISTS`.
 pub fn dep_anti_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     dep_join_with(JoinKind::Anti, left, right, pred, Attrs::new())
 }
+/// The dependent form of [`left_outer_join`].
 pub fn dep_left_outer_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     dep_join_with(JoinKind::LeftOuter, left, right, pred, Attrs::new())
 }
+/// The dependent form of [`single_join`], for a scalar subquery.
 pub fn dep_single_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     dep_join_with(JoinKind::Single, left, right, pred, Attrs::new())
 }
+/// The dependent form of [`mark_join`], for a predicate subquery such as
+/// `EXISTS` inside an `OR`.
 pub fn dep_mark_join(left: Rel, right: Rel, marker: &str, pred: Expr) -> Rel {
     dep_join_with(JoinKind::Mark(marker.to_string()), left, right, pred, Attrs::new())
 }
@@ -744,9 +801,14 @@ pub enum SetOpKind {
 /// With `distinct`, as in SQL's default forms, `a` and `b` are at most 1 and
 /// so is the result: the same operation on the sets of tuples.
 pub struct SetOp {
+    /// Which operation this is: `∪`, `∩` or `∖`.
     pub kind: SetOpKind,
+    /// The left input.
     pub left: Rel,
+    /// The right input, with the same attributes as `left`.
     pub right: Rel,
+    /// Whether this is the set form, SQL's default, rather than the `ALL`
+    /// form.
     pub distinct: bool,
 }
 
