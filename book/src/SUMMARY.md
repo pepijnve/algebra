@@ -6,7 +6,6 @@
 - [Integer algebra](integer-algebra.md)
 - [Notation](notation.md)
 - [Relations](relations.md)
-- [Renaming (ρ)](renaming.md)
 - [Selection (σ)](selection.md)
 - [Projection (Π)](projection.md)
 - [Map (χ)](map.md)
