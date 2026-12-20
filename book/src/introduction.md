@@ -82,23 +82,12 @@ The `IN` query returns Ann twice, once for each student, and Bob once.
 The `DISTINCT` query returns Ann once, because `DISTINCT` removes copies by name and can't tell the two students apart.
 On the tables above, the two queries return the same rows only because no two students share a name.
 
+## The structure of a SELECT block
+
 Seeing why the `DISTINCT` rewrite is incorrect takes some work in SQL.
 You have to notice that `IN` keeps each student once, that the join keeps a row for every matching exam, and that `DISTINCT` compares names rather than students.
 None of that shows in the text of the queries.
 Knowing in advance which rewrites are correct is harder still, because each one needs its own argument.
-
-Relational algebra makes the mistake easier to find, and the correct rewrites easier to know.
-In the algebra, `IN` is a *semi join*.
-A join followed by `DISTINCT` is a different expression.
-The algebra has rewrite rules that relate expressions like these.
-Each rule states the condition under which it always holds.
-Applying a rule is mechanical: check the condition, then replace one expression with the other.
-For this rewrite, the condition is that the columns `DISTINCT` keeps identify each student, for example by keeping `s.id` next to `s.name`.
-We'll come back to this rewrite in chapter 12, where we show the rule and apply it.
-
-<!-- REVIEW: Forward reference: chapter 12 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
-
-## The structure of a SELECT block
 
 Both the `IN` query and the `DISTINCT` query are short and look reasonable.
 On the example tables, they return the same rows.
@@ -129,9 +118,16 @@ Each step applies a law, and the law's condition says when the step is allowed.
 You check each step on its own, and if every step is correct, the whole chain is correct.
 Chapter 2 shows how that works with plain integers, and chapter 7 rewrites a first query this way.
 
-The algebra's notation is terse and takes some getting used to.
-Chapter 3 collects it in one place.
-You can skip that chapter and come back to it when a formula is hard to read.
+Relational algebra makes the mistake easier to find, and the correct rewrites easier to know.
+In the algebra, `IN` is a *semi join*.
+A join followed by `DISTINCT` is a different expression.
+The algebra has rewrite rules that relate expressions like these.
+Each rule states the condition under which it always holds.
+Applying a rule is mechanical: check the condition, then replace one expression with the other.
+For this rewrite, the condition is that the columns `DISTINCT` keeps identify each student, for example by keeping `s.id` next to `s.name`.
+We'll come back to this rewrite in chapter 12, where we show the rule and apply it.
+
+<!-- REVIEW: Forward reference: chapter 12 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
 
 ## Counting in a correlated subquery
 
@@ -201,6 +197,10 @@ We don't assume any math beyond school algebra, and we don't assume you've read 
 - **Chapters 13 to 16** cover correlated subqueries and Neumann's unnesting.
 - **Chapter 17** maps everything back onto DataFusion's `LogicalPlan`.
 - **The bibliography** lists the papers and other sources the book cites.
+
+The algebra's notation is terse and takes some getting used to.
+Chapter 3 collects it in one place.
+You can skip that chapter and come back to it when a formula is hard to read.
 
 > Every code snippet in the book is also a test in the library (`tests/book.rs`), so the text can't drift from the code.
 > The results the book quotes, such as the rows of the queries above, are checked by those tests too.
