@@ -62,6 +62,27 @@ fn projection_keeps_duplicates_and_set_projection_removes_them() {
 }
 
 #[test]
+fn not_equivalent_returns_the_copies_each_side_has_extra() {
+    let bag_p = project(exams(), attrs(&["e.sid"])); // 1, 1, 1, 2, 2, NULL
+    let set_p = set_project(exams(), attrs(&["e.sid"])); // 1, 2, NULL
+    let sids = |rows| bag(&scan("e", &["sid"], rows));
+    assert_eq!(
+        assert_not_equivalent(&bag_p, &set_p),
+        BagDifference { only_lhs: sids(vec![row![1], row![1], row![2]]), only_rhs: vec![] }
+    );
+    assert_eq!(
+        assert_not_equivalent(&set_p, &bag_p),
+        BagDifference { only_lhs: vec![], only_rhs: sids(vec![row![1], row![1], row![2]]) }
+    );
+}
+
+#[test]
+#[should_panic(expected = "both sides return the same bag")]
+fn not_equivalent_fails_on_equal_bags() {
+    assert_not_equivalent(&exams(), &exams_table().rename("e"));
+}
+
+#[test]
 fn set_projection_treats_nulls_as_equal() {
     let t = scan("t", &["a"], vec![row![Value::Null], row![Value::Null], row![1]]);
     assert_eq!(run(&set_project(t, attrs(&["t.a"]))).len(), 2);

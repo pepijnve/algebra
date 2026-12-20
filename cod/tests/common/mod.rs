@@ -17,6 +17,50 @@ pub fn assert_equivalent(lhs: &Rel, rhs: &Rel) {
     );
 }
 
+/// The rows two bags don't share, counting copies: a row that appears three
+/// times in `lhs` and once in `rhs` is in `only_lhs` twice.
+#[derive(Debug, PartialEq)]
+pub struct BagDifference {
+    pub only_lhs: Vec<Tuple>,
+    pub only_rhs: Vec<Tuple>,
+}
+
+/// Check that a rewrite is wrong: `lhs` and `rhs` give different bags.
+/// Prints the rows that differ, so the text can quote them, and returns
+/// them, so a test can assert which named row is missing or extra.
+pub fn assert_not_equivalent(lhs: &Rel, rhs: &Rel) -> BagDifference {
+    let (l, r) = (bag(lhs), bag(rhs));
+    assert!(
+        l != r,
+        "expected different results, but both sides return the same bag\n\nlhs expression:\n{}\nrhs expression:\n{}\nresult:\n{}",
+        explain(lhs),
+        explain(rhs),
+        show(&l)
+    );
+    let diff = bag_difference(&l, &r);
+    print!("only in lhs:\n{}only in rhs:\n{}", show(&diff.only_lhs), show(&diff.only_rhs));
+    diff
+}
+
+/// Both multiset differences of two sorted bags, in one merge pass.
+fn bag_difference(l: &[Tuple], r: &[Tuple]) -> BagDifference {
+    let mut diff = BagDifference { only_lhs: vec![], only_rhs: vec![] };
+    let (mut i, mut j) = (0, 0);
+    while i < l.len() || j < r.len() {
+        if j == r.len() || (i < l.len() && l[i] < r[j]) {
+            diff.only_lhs.push(l[i].clone());
+            i += 1;
+        } else if i == l.len() || r[j] < l[i] {
+            diff.only_rhs.push(r[j].clone());
+            j += 1;
+        } else {
+            i += 1;
+            j += 1;
+        }
+    }
+    diff
+}
+
 /// students(id, name, major, year), from the 2015 paper's running example.
 /// Includes a student with a NULL id.
 pub fn students() -> Rel {
