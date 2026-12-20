@@ -1,5 +1,14 @@
 # Introduction
 
+Rewriting queries is everyday work on a query engine.
+An optimizer rule replaces a plan with a cheaper one that should give the same answer.
+A developer rewrites a slow query by hand for the same reason.
+Either way, the new query has to return the same rows as the old one for every possible content of the tables, not only for the data at hand.
+
+This chapter starts with a small rewrite that returns the right rows on example data and is still wrong.
+It then looks at why SQL makes mistakes like that one hard to see, and at what relational algebra offers instead.
+It ends with a harder rewrite, which the book comes back to in chapter 15.
+
 ## Rewriting an IN subquery as a join
 
 Here's a query on two small tables.
