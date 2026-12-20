@@ -151,7 +151,7 @@ let rhs = project(select(exams(), p.clone()), a.clone());
 assert_equivalent(&lhs, &rhs);
 ```
 
-## A first rewrite
+## Simplifying a nested query
 
 The filter law from chapter 6 and the laws above are already enough to simplify a nested query.
 The query below keeps the DB exams with their student id and grade.
@@ -235,11 +235,10 @@ For a query over one table, iterators are as easy to change as the algebra.
 The difference shows once a query combines tables, as the loops at the end of chapter 2 showed.
 Chapter 10 rewrites a query with a join, using the same kind of small steps.
 
-## A step that fails
+## Dropping a set projection
 
-One more step looks just as routine, but is wrong.
 Collapsing projections is a law about two plain projections.
-Applied with a $\Pi^{\mathrm{set}}$ inside, it drops the deduplication:
+A tempting step applies it with a $\Pi^{\mathrm{set}}$ inside, which drops the deduplication:
 
 <div class="f">$\Pi_{\mathrm{e.sid}}(\Pi^{\mathrm{set}}_{\mathrm{e.sid}, \mathrm{e.course}}(\mathrm{exams})) \not\equiv \Pi_{\mathrm{e.sid}}(\mathrm{exams})$</div>
 

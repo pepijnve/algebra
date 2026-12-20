@@ -2,7 +2,7 @@
 
 # Introduction
 
-## A rewrite that looks routine
+## Rewriting an IN subquery as a join
 
 Here's a query on two small tables.
 The `students` table has four students: Ann with id 1, Bob with id 2, Cid with id 3, and Dee, whose id is NULL.
@@ -59,9 +59,9 @@ Chapter 12 states this as a law, with that condition next to it.
 
 <!-- REVIEW: Forward reference: chapter 12 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
 
-## Why SQL makes changes hard
+## The structure of a SELECT block
 
-SQL gave no hint that the second rewrite was wrong.
+SQL gave no hint that the `DISTINCT` rewrite was wrong.
 Both queries are short and look reasonable.
 On the example tables, they return the same rows.
 To find the difference, you had to think of data the tables don't contain.
@@ -75,9 +75,9 @@ A block is also written in one order and evaluated in another: it's written `SEL
 To check a change, you first reorder the query in your head, and nested subqueries are read from the inside out.
 CTEs and `LATERAL` make composition easier to write, but a rewrite still has to be checked against the whole query.
 
-## What the algebra changes
+## Laws and their conditions
 
-Relational algebra has one operator for each of those operations.
+Relational algebra has one operator for each part of a `SELECT` block.
 Every operator takes any expression as its input, so operators combine without a fixed shape.
 A rewrite becomes a chain of small steps.
 Each step applies a law, and the law's condition says when the step is allowed.
@@ -88,9 +88,9 @@ The algebra's notation is terse and takes some getting used to.
 Chapter 3 collects it in one place.
 You can skip that chapter and come back to it when a formula is hard to read.
 
-## A harder case
+## Counting in a correlated subquery
 
-The hardest test of these laws is the correlated subquery: a subquery that refers to the row of the outer query.
+The hardest test of the algebra's laws is the correlated subquery: a subquery that refers to the row of the outer query.
 This query finds the students who took no exams:
 
 ```sql
@@ -116,7 +116,7 @@ Chapter 15 answers it, with the law that the rewrite breaks.
 
 <!-- REVIEW: Forward reference: chapter 15 explains the count bug for its own rewrite, not for this GROUP BY query. Step 4 of the refocus plan makes it the tempting mistake and answers this question there. -->
 
-## Where this leads
+## Neumann's unnesting papers
 
 The last chapters of the book follow Thomas Neumann's technique for *unnesting* correlated subqueries, which rewrites any subquery into ordinary joins.
 It comes from the group behind the HyPer database, and three papers describe it: *Unnesting Arbitrary Queries* [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)], *The Complete Story of Joins (in HyPer)* [[Neumann et al. 2017](bibliography.md#ref-neumann2017)] and *Improving Unnesting of Complex Queries* [[Neumann 2025](bibliography.md#ref-neumann2025)].
@@ -124,12 +124,14 @@ The technique rests on the laws this book builds up, and after the book you shou
 Chapter 17 shows what the ideas could look like in DataFusion.
 The bibliography at the end of the book lists every source.
 
+## The `cod` library
+
 Every idea in this book also comes with code.
 For that we use `cod`, a small library written for this book.
 It implements each operator of the algebra in a few lines, along with the rewrite rules from the papers.
 It's deliberately separate from DataFusion, so that the ideas aren't hidden behind the complexity of a highly optimised codebase.
 
-## What we assume you know
+## Prerequisites
 
 - **SQL.**
   We assume you're comfortable reading SQL queries, including joins, aggregation and subqueries.
@@ -143,7 +145,7 @@ It's deliberately separate from DataFusion, so that the ideas aren't hidden behi
 
 We don't assume any math beyond school algebra, and we don't assume you've read the papers.
 
-## How it's organized
+## Chapter overview
 
 - **Chapter 2** shows what makes an algebra useful, using plain integers and Rust iterators.
 - **Chapter 3** introduces the mathematical notation the rest of the book uses.
