@@ -42,8 +42,7 @@ BTW 2025.
 <a id="ref-moerkotte"></a>**Moerkotte**
 Guido Moerkotte.
 *Building Query Compilers.*
-Draft book, University of Mannheim.
-Chapter 2 and Figure 2.1 define the algebra in the notation this book uses.
+Draft book, University of Mannheim. Chapter 2 and Figure 2.1 define the algebra in the notation this book uses.
 <https://pi3.informatik.uni-mannheim.de/~moer/querycompiler.pdf>
 
 <a id="ref-datafusion"></a>**DataFusion**

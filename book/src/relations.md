@@ -142,8 +142,7 @@ SELECT * FROM exams
 <figure class="alg">
 <figcaption>Algebra</figcaption>
 
-$$\mathrm{exams}$$
-
+<div class="f">$\mathrm{exams}$</div>
 <p class="small">$A(\mathrm{exams}) = \{\mathrm{exams.sid},\allowbreak \mathrm{exams.course},\allowbreak \mathrm{exams.curriculum},\allowbreak \mathrm{exams.date},\allowbreak \mathrm{exams.grade}\}$</p>
 
 </figure>

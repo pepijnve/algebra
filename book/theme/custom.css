@@ -6,17 +6,34 @@ main > h1:first-child + p {
     font-size: 1.15em;
 }
 
+/* The book's summary, above the first chapter. */
+.syn {
+    font-size: 1.05em;
+    opacity: 0.85;
+}
+
 /* Wide blocks may grow past the text column, up to the width of the
    content area, which they measure as a size container. */
 .content {
     container-type: inline-size;
 }
+.tri, .ladders, .rules, .two, .ba {
+    --wide: min(1150px, 100cqi - 160px);
+    width: var(--wide);
+    margin-left: calc(50% - var(--wide) / 2);
+}
+
+/* Formulas shown on their own, such as in panels, rules and before/after
+   blocks. Inline KaTeX can wrap after operators, display math can't. */
+.f {
+    font-size: 1.2em;
+    line-height: 1.6;
+}
 
 /* Three-way examples: SQL, algebra and Rust side by side. */
 .tri {
-    --wide: min(1150px, 100cqi - 160px);
-    width: var(--wide);
-    margin: 1.5em 0 1.5em calc(50% - var(--wide) / 2);
+    margin-top: 1.5em;
+    margin-bottom: 1.5em;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.3fr);
     border: 1px solid var(--table-border-color);
@@ -32,6 +49,10 @@ main > h1:first-child + p {
 .tri figure:first-child {
     border-left: 0;
 }
+.tri figure.alg .f {
+    text-align: center;
+    margin: 0.5em 0;
+}
 .tri figcaption {
     font-weight: 600;
     font-size: 0.85em;
@@ -41,24 +62,182 @@ main > h1:first-child + p {
 .tri pre {
     margin: 0;
 }
-.tri .katex-display {
-    margin: 0.5em 0;
-}
-@media (max-width: 860px) {
-    .tri {
-        grid-template-columns: minmax(0, 1fr);
-    }
-    .tri figure {
-        border-left: 0;
-        border-top: 1px solid var(--table-border-color);
-    }
-    .tri figure:first-child {
-        border-top: 0;
-    }
+.tri-note {
+    font-size: 0.95em;
+    opacity: 0.75;
 }
 
 .small {
     font-size: 0.85em;
+}
+
+/* Laws: a formula, an optional name and an optional condition. */
+.laws {
+    margin: 1em 0 1.4em;
+}
+.law {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25em 1em;
+    padding: 0.75em 1em;
+    margin: 0.6em 0;
+    border-left: 3px solid var(--links);
+    background: var(--quote-bg);
+    border-radius: 0 6px 6px 0;
+}
+.law .lname {
+    flex-basis: 100%;
+    font-size: 0.8em;
+    opacity: 0.75;
+}
+.law .lf {
+    font-size: 1.15em;
+}
+.law .cond {
+    font-style: italic;
+    color: var(--links);
+}
+
+/* Rewrite ladders: one expression per step, each with its reason. */
+.ladders {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 1.25em;
+    margin-top: 0.5em;
+    margin-bottom: 2em;
+}
+.ladders.one {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+}
+.ladder-note p:last-child {
+    margin-bottom: 0;
+}
+.ladder {
+    background: var(--quote-bg);
+    border-radius: 10px;
+    padding: 1em 1.25em 0.5em;
+    overflow-x: auto;
+}
+.ladder ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.ladder li {
+    position: relative;
+    padding: 0.6em 0 0.7em 1.4em;
+    border-top: 1px solid var(--table-border-color);
+}
+.ladder li:first-child {
+    border-top: 0;
+}
+.ladder li::before {
+    content: "=";
+    position: absolute;
+    left: 0;
+    top: 0.6em;
+    opacity: 0.6;
+    font-size: 1.2em;
+}
+.ladder ol.equiv li::before {
+    content: "≡";
+}
+.ladder ol.impl li::before {
+    content: "⇒";
+}
+.ladder li:first-child::before {
+    content: "";
+}
+.ladder .ex {
+    display: block;
+    font-size: 1.2em;
+}
+.ladder.long .ex {
+    font-size: 1.05em;
+}
+.ladder .why {
+    display: block;
+    font-size: 0.8em;
+    opacity: 0.75;
+    margin-top: 2px;
+}
+.ladder li.bad .why {
+    color: #b42318;
+    opacity: 1;
+}
+.coal .ladder li.bad .why, .navy .ladder li.bad .why, .ayu .ladder li.bad .why {
+    color: #ff8a80;
+}
+
+/* Rule cards, such as the rules of integer arithmetic. */
+.rules {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.9em;
+    margin-top: 1.25em;
+    margin-bottom: 1.75em;
+}
+.rule {
+    background: var(--quote-bg);
+    border-radius: 10px;
+    padding: 1em 1.1em;
+}
+.rule h3 {
+    margin: 0 0 0.6em;
+    font-size: 0.95em;
+    color: var(--links);
+}
+.rule p {
+    font-size: 0.9em;
+    opacity: 0.8;
+    margin: 0.5em 0 0;
+}
+@media (max-width: 900px) {
+    .rules {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Before and after a rewrite. */
+.ba {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 1em;
+    align-items: center;
+    margin-top: 1.25em;
+    margin-bottom: 1.5em;
+}
+.ba > div:not(.arrow) {
+    background: var(--quote-bg);
+    border-radius: 10px;
+    padding: 0.9em 1.1em;
+}
+.ba .arrow {
+    font-size: 1.75em;
+    color: var(--links);
+}
+
+/* Two code blocks side by side. */
+.two {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1em;
+    align-items: start;
+}
+
+/* Labels above code blocks, such as "Output". */
+.lab {
+    font-size: 0.8em;
+    opacity: 0.75;
+    margin-bottom: 0.25em;
+}
+.code {
+    margin: 1em 0;
+}
+.code pre {
+    margin-top: 0;
 }
 
 /* Captions under tables. */
@@ -70,4 +249,26 @@ main > h1:first-child + p {
 /* A highlighted row in an example table. */
 tr.hi td {
     background: color-mix(in srgb, #f0c94a 35%, transparent);
+}
+
+/* On narrow screens, side-by-side blocks stack. */
+@media (max-width: 860px) {
+    .tri, .ladders, .ladders.one, .two, .ba {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .tri figure {
+        border-left: 0;
+        border-top: 1px solid var(--table-border-color);
+    }
+    .tri figure:first-child {
+        border-top: 0;
+    }
+    .ba .arrow {
+        text-align: center;
+    }
+}
+@media (max-width: 520px) {
+    .rules {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

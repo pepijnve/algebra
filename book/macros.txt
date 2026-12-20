@@ -1,0 +1,3 @@
+\leftouterjoin:{\mathbin{\text{⟕}}}
+\antijoin:{\mathbin{\text{▷}}}
+\str:{\mathrm{\char"27}\text{#1}\mathrm{\char"27}}

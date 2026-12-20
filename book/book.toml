@@ -5,9 +5,14 @@ src = "src"
 
 [preprocessor.katex]
 after = ["links"]
+# macros.txt defines symbols KaTeX lacks (\leftouterjoin, \antijoin) and \str{...},
+# a quoted string with straight quotes.
+macros = "macros.txt"
 
 [output.html]
 additional-css = ["theme/custom.css"]
+# Keep quotes and dashes exactly as written.
+smart-punctuation = false
 
 # Snippets use the cod crate, which the Rust Playground doesn't have.
 [output.html.playground]
