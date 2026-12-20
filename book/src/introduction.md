@@ -106,12 +106,19 @@ To find the difference, you had to think of data the tables don't contain.
 
 The way SQL is built is part of the reason the difference is hard to see.
 A single `SELECT` block mixes several operations: joins in `FROM`, filters in `WHERE`, grouping in `GROUP BY`, a second filter in `HAVING`, and the columns to keep or compute in the `SELECT` list.
-A change to one of them has to be reasoned about inside the whole block.
-The block also has a fixed shape.
+Because they share one block, a change to one of them has to be reasoned about together with the others.
+Moving a condition from `WHERE` to `HAVING`, for example, depends on the `GROUP BY`: it's only correct when the condition reads nothing but grouping columns.
+
+A `SELECT` block also has a fixed shape.
+Each clause appears at most once, in a fixed order.
 To filter the result of a `GROUP BY` or a `DISTINCT` again, you need a subquery or a common table expression (CTE).
-A block is also written in one order and evaluated in another: it's written `SELECT`, `FROM`, `WHERE`, but evaluated `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `SELECT`.
-To check a change, you first reorder the query in your head, and nested subqueries are read from the inside out.
-CTEs and `LATERAL` make composition easier to write, but a rewrite still has to be checked against the whole query.
+CTEs and `LATERAL` make that kind of composition easier to write.
+They don't make a rewrite easier to check, because the rewrite still has to be checked against the whole query.
+
+A `SELECT` block is also written in one order and evaluated in another.
+It's written `SELECT`, `FROM`, `WHERE`, but evaluated `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `SELECT`.
+To check a change, you first reorder the query in your head.
+Nested subqueries add to that, because they're read from the inside out.
 
 ## Laws and their conditions
 
