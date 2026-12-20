@@ -1,4 +1,4 @@
-# Back to DataFusion
+# DataFusion
 
 Everything in this book maps onto DataFusion's `LogicalPlan`.
 The `cod` library is an unoptimised, row-at-a-time `LogicalPlan` and `ExecutionPlan` rolled into one, and the algebra is shorthand for both.

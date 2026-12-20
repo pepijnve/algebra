@@ -1,4 +1,4 @@
-# Rewriting a query step by step
+# Rewriting a query
 
 <!-- REVIEW: Placeholder chapter.
 The example and the derivation are a first sketch to show where the book makes its case for the algebra.
