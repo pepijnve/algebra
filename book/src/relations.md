@@ -327,11 +327,13 @@ In Rust, the helpers `students()` and `exams()` return the renamed tables.
 
 Two expressions are *equivalent* when they produce the same bag of rows for every possible content of the tables they read.
 The algebra writes $T_{1} \equiv T_{2}$.
-With the multiplicity from [chapter 3](notation.md#collections), $T_{1} \equiv T_{2}$ means that every tuple $t$ has the same number of copies on both sides: $m_{T_{1}}(t) = m_{T_{2}}(t)$.
+Equivalence is stated with the multiplicity from [chapter 3](notation.md#collections).
+The multiplicity $m_{T}(t)$ is the number of copies of the tuple $t$ in $T$, or 0 if $t$ isn't in $T$.
+$T_{1} \equiv T_{2}$ means that every tuple $t$ has the same number of copies on both sides: $m_{T_{1}}(t) = m_{T_{2}}(t)$.
 The order of the rows doesn't matter, but the number of copies does.
 
 An equivalence written with variables, such as $T$ for any table expression, is a *law*: it holds whatever the variables stand for.
-Laws are the relational counterpart of the integer laws in chapter 2.
+The word means the same as in chapter 2, where $a + b = b + a$ holds whatever integers $a$ and $b$ stand for.
 Renaming has a simple one: renaming twice is the same as renaming once, to the last name.
 
 <div class="law"><span class="lname">renames collapse</span><span class="lf">$\rho_{n}(\rho_{k}(T)) \equiv \rho_{n}(T)$</span></div>
@@ -355,6 +357,12 @@ assert_equivalent(&lhs, &rhs);
 A test like this checks the law on one content of the tables.
 The law itself holds because of the definition, for every content.
 The same test checks that `exams()` is equivalent to `exams_table().rename("e")`.
+
+Every law in this book is justified by counting copies, as for renames collapse.
+The text writes the multiplicity of a tuple on each side in terms of the multiplicities in the inputs.
+It then shows that the two counts are equal for every tuple and every content of the tables.
+These arguments are short and written in prose.
+Full proofs, which go through every case of the definitions, NULL included, are beyond the scope of this book.
 
 The next chapters introduce the operators that compute new results.
 Each one takes one or two table expressions and produces a new one, which is what lets operators nest.
