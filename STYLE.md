@@ -19,6 +19,7 @@ These rules come from reviews of the book. Apply them to every chapter.
 - Avoid indirect references. Don't start a paragraph with "That's", "This" or "It" when they point to a heading or an earlier paragraph. Name the thing instead. Inside a paragraph, a reference to the previous sentence is fine.
 - Avoid "the code" or "the library" before it has been introduced. Use "code" in general, or name the thing.
 - When the text sets a case aside, such as errors, volatile functions or the environment of `eval`, say so where it does, and say where the book returns to it. Then return to it there.
+- Keep DataFusion detail in the DataFusion chapter and in asides marked as such. An early example doesn't stop to say how DataFusion handles it, because the reader hasn't seen plans yet.
 
 ## Explanations
 
@@ -27,12 +28,14 @@ These rules come from reviews of the book. Apply them to every chapter.
 - Prefer the simplest example that makes the point. A two-step example the reader can verify beats a clever one that needs extra techniques.
 - Introduce structure before rules. For an algebra, first say what the values are (the domain) and which operations exist and stay inside the domain (closure). Then give the rules that relate the operations. Chapter 4 mirrors this for relations.
 - A rule with a condition states the condition next to the rule, and the text shows what goes wrong when the condition is ignored.
-- Next to each law with a condition, show a tempting incorrect rewrite: one that a careful engineer could plausibly make. It looks like an ordinary application of a law and is incorrect only in a detail, such as a duplicate, a NULL or an empty group. A rewrite that is obviously incorrect teaches nothing. Run both sides on the example tables, and name the row that is missing, extra or changed, and why. The incorrect rewrite is a test too: it asserts that the two sides differ.
+- Next to each law with a condition, show a tempting incorrect rewrite: one that a careful engineer could plausibly make. It looks like an ordinary application of a law and is incorrect only in a detail, such as a duplicate, a NULL or an empty group. A rewrite that is obviously incorrect teaches nothing. Before showing that it fails, call it plausible and say in one sentence what it would gain, such as fewer comparisons or a smaller input to a join; don't call it routine or obvious. Run both sides on the example tables, and name the row that is missing, extra or changed, and why. The incorrect rewrite is a test too: it asserts that the two sides differ.
 - When an example's result matters to the argument, say how many rows it has and which named rows they are: "Five rows: Ann has three exams and Bob has two." When two results differ, name the row that differs.
 - A row count is a summary, not evidence. A result can have the correct number of rows and still be incorrect. When the text claims two results are equal, it shows the rows or says that a test compares them. Tests compare full bags, never only their sizes.
 - Justify laws by counting copies. Write $m_T(t)$ for the number of copies of $t$ in $T$, as the notation chapter introduces it, and show that both sides give every tuple the same count. Two expressions are equivalent when every tuple has the same count in both, for every input. A proof by counting is checked by a test that compares the full bags.
 - To explain why a law or a step holds, first follow one named row through both sides, then state the general reason. Follow only the row that shows the point, in a sentence or two. Don't walk every row through every step.
 - Every row and column in the example tables has a job that the text names. To show a case the tables don't cover, add a row in that example only, and say which row and why.
+- Use the same `students` and `exams` tables throughout the book. Don't switch to a new dataset for a chapter: extend the existing tables locally instead, as the previous rule describes.
+- To show how a change affects a result, show a sequence of tested variants in which each differs from the previous in a single line, and say what that line changes.
 - Use precise but plain words: "on specific numbers", not "on numbers".
 - A *law* is an equation or equivalence that holds for every value, possibly under a condition, and works in both directions: the integer laws, the iterator law, every $\equiv$. A *rewrite rule* is a law applied in one direction by an optimizer or by `cod`, such as DataFusion's optimizer rules and the push-down rules. Don't call a law a rule. "Rule" in its everyday sense (set-builder notation "describes a collection by a rule") is fine.
 - Judge a rewrite or a result with "correct" and "incorrect", not "right" and "wrong". A rewrite is correct when it returns the same rows for every possible content of the tables. A rewrite that only holds on the example tables "returns the correct answer on the example data, but is incorrect in general". Everyday phrases that don't judge a specific rewrite, such as "where rewrites go wrong", can stay.
@@ -44,6 +47,7 @@ These rules come from reviews of the book. Apply them to every chapter.
 - Every Rust snippet in the book is a test in `cod/tests/book.rs`. Change both together.
 - Explain every helper the first time it appears (`exams()`, `run`, `col`, `lit`, `assert_equivalent`, `explain`, and so on).
 - Write in full sentences. Avoid fragments, arrow chains and em-dashes in prose.
+- Don't split running argument into one- or two-sentence paragraphs under short headings. Keep a claim and its reasons in the same paragraph. Short steps suit a step-by-step derivation, not an argument.
 - Say which kind of evidence supports a claim: it follows from the definitions, a test checks it on the example tables, it was recorded by running DataFusion at a named revision, or it was read from source code. Never present a test as a proof, or one recorded plan as a rule. Hedge claims that were inferred rather than checked.
 - Avoid formulaic, generic phrasing: slogans, lists of three, "one X at a time", "From A to B". Say concretely what the text does, the way a person would describe their own book.
 - A section may open one paragraph with its main claim in bold, if the next sentences give the reason. Use this rarely, at most once per section and not in every section. A bold sentence that would make sense in any book, or that has no reason after it, is a slogan: rewrite it as a plain claim.
@@ -58,6 +62,7 @@ These rules come from reviews of the book. Apply them to every chapter.
 
 ## Math mode for algebra
 - Every piece of algebra in running prose goes in math mode (`$…$`, rendered by KaTeX): variables (T, L, R, D, l, p, x), operator symbols (σ, Π, χ, ⋈, Γ, ⟕), and expressions such as A(T), F(t), Γ<sub>∅</sub>, a + b. Never write the same thing in plain text in one sentence and math mode in the next.
+- Write operators with the algebra's symbols, not ad hoc names such as `Apply`, `Filter` or `CountBy`. The book argues that the notation itself is the tool, so it keeps the notation and explains it.
 - Code identifiers stay in backticks. Headings and chapter titles in `SUMMARY.md` write symbols as plain Unicode, such as "Selection (σ)".
 - Definitions use `:=` (thing being defined := definition), written `\coloneqq`. Laws use ≡ (`\equiv`), plain facts use =.
 - Algebra captions under three-way examples are math mode too (`<p class="small">$…$</p>`).
