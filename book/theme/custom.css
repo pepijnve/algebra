@@ -1,15 +1,39 @@
-/* Layouts that Markdown can't express. Colours come from mdBook's theme
-   variables, so every block follows the light and dark themes. */
+/* Typography, and layouts that Markdown can't express. Colours come from
+   mdBook's theme variables, so every block follows the light and dark
+   themes. */
+
+/* Inter for text and Libre Caslon Text for headings, both declared in
+   theme/fonts/fonts.css. The serif headings sit well next to KaTeX's
+   serif formulas. */
+html {
+    font-family: Inter, system-ui, sans-serif;
+}
+.light {
+    --fg: #14161a;
+}
+.content main {
+    font-size: 1.65rem;
+}
+.content p, .content ol, .content ul {
+    line-height: 1.6;
+}
+.content h1, .content h2 {
+    font-family: "Libre Caslon Text", Georgia, serif;
+}
+.content h1 {
+    font-weight: 400;
+    font-size: 2.6em;
+    line-height: 1.1;
+}
+.content h2 {
+    font-size: 1.5em;
+    line-height: 1.25;
+    margin-block-start: 1.8em;
+}
 
 /* The first paragraph of a chapter is its lede. */
 main > h1:first-child + p {
     font-size: 1.15em;
-}
-
-/* The book's summary, above the first chapter. */
-.syn {
-    font-size: 1.05em;
-    opacity: 0.85;
 }
 
 /* Wide blocks may grow past the text column, up to the width of the

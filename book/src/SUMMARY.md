@@ -1,5 +1,7 @@
 # Summary
 
+[About this book](about.md)
+
 - [Introduction](introduction.md)
 - [Integer algebra](integer-algebra.md)
 - [Notation](notation.md)

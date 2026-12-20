@@ -1,5 +1,3 @@
-<p class="syn">SQL is a good language for asking a question. It is a poor one for working out whether a changed query still asks the same question. Relational algebra is the theory behind relational queries. It writes a query as a formula with symbols such as $\sigma$, $\Pi$ and $\bowtie$. Its laws say which changes keep the answer the same, and the condition each change needs. This book introduces the algebra next to SQL and a small Rust library. It ends with the hardest test of those laws: turning correlated subqueries into joins, following Thomas Neumann's papers.</p>
-
 # Introduction
 
 ## Rewriting an IN subquery as a join
