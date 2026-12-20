@@ -126,3 +126,44 @@ fn explain_shows_attributes_and_free_variables() {
     assert!(text.contains("σ[s.id = e.sid]"));
     assert!(text.contains("F={s.id}"));
 }
+
+/// `(SELECT e.grade FROM exams e WHERE e.sid = s.id AND e.course = c)` as a
+/// single join, keeping each student's name and that grade.
+fn grade_in(course: &str) -> Rel {
+    let on = col("s.id").eq(col("e.sid")).and(col("e.course").eq(lit(course)));
+    project(single_join(students(), exams(), on), attrs(&["s.name", "e.grade"]))
+}
+
+/// Rows of (s.name, e.grade), sorted like `bag`.
+fn name_grades(rows: &[(&str, Value)]) -> Vec<Tuple> {
+    let mut out: Vec<Tuple> = rows
+        .iter()
+        .map(|(n, g)| {
+            Tuple([("s.name".to_string(), Value::from(*n)), ("e.grade".to_string(), g.clone())].into())
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn single_join_pads_a_student_without_a_match_with_nulls() {
+    // Only Bob took AI. The AI exam with a NULL sid matches nobody.
+    assert_eq!(
+        bag(&grade_in("AI")),
+        name_grades(&[("Ann", Value::Null), ("Bob", Value::Int(5)), ("Cid", Value::Null), ("Dee", Value::Null)])
+    );
+}
+
+#[test]
+#[should_panic(expected = "has 2 matches")]
+fn single_join_fails_when_a_student_has_two_matches() {
+    // Ann took DB twice, so "her DB grade" is not a single value.
+    bag(&grade_in("DB"));
+}
+
+#[test]
+fn explain_shows_the_single_join() {
+    let text = explain(&grade_in("AI"));
+    assert!(text.contains("⟕¹[(s.id = e.sid AND e.course = 'AI')]"), "{text}");
+}

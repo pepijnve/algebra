@@ -417,6 +417,10 @@ pub enum JoinKind {
     Anti,
     /// `⟕`: like inner, but `l ∘ NULLs` if there is no match.
     LeftOuter,
+    /// `⟕¹`: like left outer, but more than one match is an error. This is
+    /// how HyPer translates a scalar subquery, which must return at most one
+    /// row. `cod` has no error path, so evaluation panics.
+    Single,
 }
 
 impl JoinKind {
@@ -426,6 +430,7 @@ impl JoinKind {
             JoinKind::Semi => "⋉",
             JoinKind::Anti => "▷",
             JoinKind::LeftOuter => "⟕",
+            JoinKind::Single => "⟕¹",
         }
     }
 }
@@ -448,16 +453,22 @@ fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple>
         JoinKind::Inner => matches,
         JoinKind::Semi => if matches.is_empty() { vec![] } else { vec![l.clone()] },
         JoinKind::Anti => if matches.is_empty() { vec![l.clone()] } else { vec![] },
-        JoinKind::LeftOuter => {
-            if matches.is_empty() {
-                let pad = j.right_attrs.difference(&j.natural);
-                let nulls = Tuple(pad.map(|a| (a.clone(), Value::Null)).collect());
-                vec![l.concat(&nulls)]
-            } else {
-                matches
-            }
-        }
+        JoinKind::LeftOuter => if matches.is_empty() { vec![padded(j, l)] } else { matches },
+        JoinKind::Single => match matches.len() {
+            0 => vec![padded(j, l)],
+            1 => matches,
+            n => panic!(
+                "single join: left tuple {l} has {n} matches, \
+                 but a scalar subquery must return at most one row"
+            ),
+        },
     }
+}
+
+/// `l ∘ NULLs`: `l` with NULL for every right attribute it doesn't share.
+fn padded(j: &JoinSpec, l: &Tuple) -> Tuple {
+    let pad = j.right_attrs.difference(&j.natural);
+    l.concat(&Tuple(pad.map(|a| (a.clone(), Value::Null)).collect()))
 }
 
 /// Everything `combine` needs, captured once per `eval`.
@@ -472,7 +483,7 @@ struct JoinSpec {
 fn join_attrs(kind: JoinKind, left: &Rel, right: &Rel) -> Attrs {
     match kind {
         JoinKind::Semi | JoinKind::Anti => left.attrs(),
-        JoinKind::Inner | JoinKind::LeftOuter => {
+        JoinKind::Inner | JoinKind::LeftOuter | JoinKind::Single => {
             let mut a = left.attrs();
             a.extend(right.attrs());
             a
@@ -525,6 +536,9 @@ pub fn anti_join(left: Rel, right: Rel, pred: Expr) -> Rel {
 }
 pub fn left_outer_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     join_with(JoinKind::LeftOuter, left, right, pred, Attrs::new())
+}
+pub fn single_join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    join_with(JoinKind::Single, left, right, pred, Attrs::new())
 }
 
 impl Relation for Join {
