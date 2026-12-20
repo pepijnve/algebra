@@ -1,33 +1,133 @@
-<p class="syn">Relational algebra is the theory behind relational queries. SQL is one way to write those queries down. The algebra is another: it writes a query as a short mathematical formula, with symbols such as $\sigma$, $\Pi$ and $\bowtie$. Those formulas take some getting used to. This book introduces the algebra next to SQL and a small Rust library. It shows how the algebra's laws let you rewrite a query and check every step. The last chapters apply these ideas to a harder problem: turning correlated subqueries into joins, following Thomas Neumann's papers.</p>
+<p class="syn">SQL is a good language for asking a question. It is a poor one for working out whether a changed query still asks the same question. Relational algebra is the theory behind relational queries. It writes a query as a formula with symbols such as $\sigma$, $\Pi$ and $\bowtie$. Its laws say which changes keep the answer the same, and the condition each change needs. This book introduces the algebra next to SQL and a small Rust library. It ends with the hardest test of those laws: turning correlated subqueries into joins, following Thomas Neumann's papers.</p>
 
 # Introduction
 
-If you haven't worked with relational algebra much, a query written as $\sigma$, $\Pi$ and $\bowtie$ with subscripts everywhere looks less like a query and more like an incantation from a book of spells.
-The notation is dense, the ideas are abstract, and most material assumes this is all obvious.
-This book tries to make that material approachable for people who build query engines but have never needed the math behind them.
+## A rewrite that looks routine
 
-<!-- REVIEW: Style: "most material assumes this is all obvious" uses a word STYLE.md asks to avoid ("obvious"). -->
+Here's a query on two small tables.
+The `students` table has four students: Ann with id 1, Bob with id 2, Cid with id 3, and Dee, whose id is NULL.
+The `exams` table records which student took which exam: Ann has three exam rows, Bob has two and Cid has none.
+The query finds the students who took at least one exam:
 
-## What this book is about
+```sql
+SELECT s.name
+FROM students s
+WHERE s.id IN (SELECT e.sid FROM exams e)
+```
 
-The end goal of this book is to help you read and understand three academic papers.
-They come from the group behind the HyPer database, and describe Thomas Neumann's technique for *unnesting* correlated subqueries.
-Unnesting rewrites any subquery into ordinary joins.
-The papers are *Unnesting Arbitrary Queries* [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)], *The Complete Story of Joins (in HyPer)* [[Neumann et al. 2017](bibliography.md#ref-neumann2017)] and *Improving Unnesting of Complex Queries* [[Neumann 2025](bibliography.md#ref-neumann2025)].
+It returns two rows: Ann and Bob.
+Dee isn't in the result: comparing her NULL id with an exam's student id gives unknown rather than true.
+
+A common hand rewrite replaces the subquery with a join:
+
+```sql
+SELECT s.name
+FROM students s JOIN exams e ON s.id = e.sid
+```
+
+This returns five rows: Ann three times and Bob twice.
+The join produces one row for every matching exam, where `IN` produced one row for every student.
+Most readers will catch this mistake, and the routine fix is `DISTINCT`:
+
+```sql
+SELECT DISTINCT s.name
+FROM students s JOIN exams e ON s.id = e.sid
+```
+
+Now the result is Ann and Bob again.
+Is this query equivalent to the `IN` query?
+Take a moment to think about it before you open the answer.
+
+<details>
+<summary>The answer</summary>
+
+No.
+Suppose a second student called Ann, with id 4, has taken one exam.
+The `IN` query returns Ann twice, once for each student, and Bob once.
+The `DISTINCT` query returns Ann once, because `DISTINCT` removes copies by name and can't tell the two students apart.
+On the tables above, the two queries return the same rows only because no two students share a name.
+
+</details>
+
+The `DISTINCT` query is not equivalent to the `IN` query.
+A second student named Ann makes it return one row too few.
+The algebra explains why.
+`IN` is a *semi join*: it keeps each student once, if at least one exam matches.
+A join followed by `DISTINCT` is a different expression.
+The two agree only when the columns that `DISTINCT` keeps identify each student, for example when it keeps `s.id` next to `s.name`.
+Chapter 12 states this as a law, with that condition next to it.
+
+<!-- REVIEW: Forward reference: chapter 12 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
+
+## Why SQL makes changes hard
+
+SQL gave no hint that the second rewrite was wrong.
+Both queries are short and look reasonable.
+On the example tables, they return the same rows.
+To find the difference, you had to think of data the tables don't contain.
+
+The way SQL is built is part of the reason.
+A single `SELECT` block mixes several operations: joins in `FROM`, filters in `WHERE`, grouping in `GROUP BY`, a second filter in `HAVING`, and the columns to keep or compute in the `SELECT` list.
+A change to one of them has to be reasoned about inside the whole block.
+The block also has a fixed shape.
+To filter the result of a `GROUP BY` or a `DISTINCT` again, you need a subquery or a common table expression (CTE).
+A block is also written in one order and evaluated in another: it's written `SELECT`, `FROM`, `WHERE`, but evaluated `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `SELECT`.
+To check a change, you first reorder the query in your head, and nested subqueries are read from the inside out.
+CTEs and `LATERAL` make composition easier to write, but a rewrite still has to be checked against the whole query.
+
+## What the algebra changes
+
+Relational algebra has one operator for each of those operations.
+Every operator takes any expression as its input, so operators combine without a fixed shape.
+A rewrite becomes a chain of small steps.
+Each step applies a law, and the law's condition says when the step is allowed.
+You check each step on its own, and if every step is right, the whole chain is right.
+Chapter 2 shows how that works with plain integers, and chapter 7 rewrites a first query this way.
+
+The algebra's notation is terse and takes some getting used to.
+Chapter 3 collects it in one place.
+You can skip that chapter and come back to it when a formula is hard to read.
+
+## A harder case
+
+The hardest test of these laws is the correlated subquery: a subquery that refers to the row of the outer query.
+This query finds the students who took no exams:
+
+```sql
+SELECT s.name
+FROM students s
+WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0
+```
+
+It returns Cid and Dee, because no exam row has their id.
+A natural rewrite counts the exams of every student once, with `GROUP BY`, and joins the counts to the students:
+
+```sql
+SELECT s.name
+FROM students s
+  JOIN (SELECT e.sid, count(*) AS n FROM exams e GROUP BY e.sid) c
+    ON s.id = c.sid
+WHERE c.n = 0
+```
+
+Does it return the same students?
+Keep the question in mind.
+Chapter 15 answers it, with the law that the rewrite breaks.
+
+<!-- REVIEW: Forward reference: chapter 15 explains the count bug for its own rewrite, not for this GROUP BY query. Step 4 of the refocus plan makes it the tempting mistake and answers this question there. -->
+
+## Where this leads
+
+The last chapters of the book follow Thomas Neumann's technique for *unnesting* correlated subqueries, which rewrites any subquery into ordinary joins.
+It comes from the group behind the HyPer database, and three papers describe it: *Unnesting Arbitrary Queries* [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)], *The Complete Story of Joins (in HyPer)* [[Neumann et al. 2017](bibliography.md#ref-neumann2017)] and *Improving Unnesting of Complex Queries* [[Neumann 2025](bibliography.md#ref-neumann2025)].
+The technique rests on the laws this book builds up, and after the book you should be able to read the papers.
+Chapter 17 shows what the ideas could look like in DataFusion.
 The bibliography at the end of the book lists every source.
-The technique depends on a particular way of modelling queries: every subquery, whatever its SQL syntax, becomes a kind of join.
-We want to explain why that modelling works so well, how the unnesting algorithm works, and what it would take to do the same in DataFusion.
 
-Reading those papers requires relational algebra as a working tool, not as a formality.
-Most of this book builds the algebra up from scratch.
-It starts with a single table and adds one operator per chapter.
-
-Notation alone can leave too much to the imagination.
-That's why every idea in this book also comes with code.
+Every idea in this book also comes with code.
 For that we use `cod`, a small library written for this book.
 It implements each operator of the algebra in a few lines, along with the rewrite rules from the papers.
-It's deliberately separate from DataFusion: the point is to show the ideas without the complexity of a highly optimised codebase in the way.
-Chapter 17 shows what these ideas could look like when applied to DataFusion.
+It's deliberately separate from DataFusion, so that the ideas aren't hidden behind the complexity of a highly optimised codebase.
 
 ## What we assume you know
 
@@ -45,17 +145,17 @@ We don't assume any math beyond school algebra, and we don't assume you've read 
 
 ## How it's organized
 
-- **Chapter 2** explains why thinking in algebra helps at all, using plain integers.
+- **Chapter 2** shows what makes an algebra useful, using plain integers and Rust iterators.
 - **Chapter 3** introduces the mathematical notation the rest of the book uses.
 - **Chapters 4 to 12** introduce relations and the operators.
-  Chapter 10 pauses after the join to rewrite a query step by step, the way chapter 2 rewrites an integer expression.
+  Chapter 7 ends with a first rewrite of a query.
+  Chapter 10 rewrites a query with a join, the way chapter 2 rewrites an integer expression.
   Each concept appears three ways: the SQL, how the algebra writes it, and the Rust code that implements it.
 - **Chapters 13 to 16** cover correlated subqueries and Neumann's unnesting.
 - **Chapter 17** maps everything back onto DataFusion's `LogicalPlan`.
 - **The bibliography** lists the papers and other sources the book cites.
 
 > Every code snippet in the book is also a test in the library (`tests/book.rs`), so the text can't drift from the code.
-> There's no need to memorize symbols up front.
-> Chapter 3 collects the general notation for reference, and each later chapter introduces its operator next to the equivalent SQL.
+> The results the book quotes, such as the rows of the queries above, are checked by those tests too.
 
 Before we get to relational algebra, the next chapter starts with something that's probably more familiar: the algebra of integers.

@@ -5,6 +5,92 @@ mod common;
 use common::*;
 use cod::*;
 
+/// A bag of `s.name` rows, for comparing results by student name.
+fn names(ns: &[&str]) -> Vec<Tuple> {
+    bag(&scan("s", &["name"], ns.iter().map(|n| row![*n]).collect()))
+}
+
+#[test]
+fn introduction_in_versus_join() {
+    let on = || col("s.id").eq(col("e.sid"));
+    let name = || attrs(&["s.name"]);
+
+    // SELECT s.name FROM students s WHERE s.id IN (SELECT e.sid FROM exams e)
+    let in_query = |s: Rel, e: Rel| project(semi_join(s, e, on()), name());
+    // SELECT s.name FROM students s JOIN exams e ON s.id = e.sid
+    let joined = |s: Rel, e: Rel| project(join(s, e, on()), name());
+    // SELECT DISTINCT s.name FROM students s JOIN exams e ON s.id = e.sid
+    let distinct = |s: Rel, e: Rel| set_project(join(s, e, on()), name());
+    // SELECT s.name FROM (SELECT DISTINCT s.id, s.name FROM students s JOIN exams e ON ...)
+    let distinct_by_id = |s: Rel, e: Rel| {
+        project(set_project(join(s, e, on()), attrs(&["s.id", "s.name"])), name())
+    };
+
+    assert_eq!(bag(&in_query(students(), exams())), names(&["Ann", "Bob"]));
+    assert_eq!(bag(&joined(students(), exams())), names(&["Ann", "Ann", "Ann", "Bob", "Bob"]));
+    // On the example tables, DISTINCT looks like a fix.
+    assert_equivalent(&in_query(students(), exams()), &distinct(students(), exams()));
+
+    // A second student called Ann, with id 4 and one exam.
+    let students2 = || {
+        scan(
+            "s",
+            &["id", "name", "major", "year"],
+            vec![
+                row![1, "Ann", "CS", 2],
+                row![2, "Bob", "Games Eng", 3],
+                row![3, "Cid", "Math", 1],
+                row![Value::Null, "Dee", "CS", 2],
+                row![4, "Ann", "Math", 1],
+            ],
+        )
+    };
+    let exams2 = || {
+        scan(
+            "e",
+            &["sid", "course", "curriculum", "date", "grade"],
+            vec![
+                row![1, "DB", "CS", 1, 2],
+                row![1, "DB", "CS", 1, 2],
+                row![1, "OS", "CS", 2, 4],
+                row![2, "DB", "Games Eng", 1, 1],
+                row![2, "AI", "Games Eng", 2, 5],
+                row![Value::Null, "AI", "CS", 1, 3],
+                row![4, "DB", "Math", 1, 3],
+            ],
+        )
+    };
+    assert_eq!(bag(&in_query(students2(), exams2())), names(&["Ann", "Ann", "Bob"]));
+    assert_eq!(bag(&distinct(students2(), exams2())), names(&["Ann", "Bob"]));
+    let diff = assert_not_equivalent(&in_query(students2(), exams2()), &distinct(students2(), exams2()));
+    assert_eq!(diff, BagDifference { only_lhs: names(&["Ann"]), only_rhs: vec![] });
+    // Keeping s.id identifies each student, and the rewrite is right again.
+    assert_equivalent(&in_query(students2(), exams2()), &distinct_by_id(students2(), exams2()));
+}
+
+#[test]
+fn introduction_count_bug_teaser() {
+    // SELECT s.name FROM students s
+    // WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0
+    let sub = group_by(select(exams(), col("e.sid").eq(col("s.id"))), attrs(&[]), vec![("n", Agg::CountStar)]);
+    let nested = project(
+        select(dep_join(students(), sub, Expr::always()), col("n").eq(lit(0))),
+        attrs(&["s.name"]),
+    );
+    assert_eq!(bag(&nested), names(&["Cid", "Dee"]));
+
+    // SELECT s.name FROM students s
+    //   JOIN (SELECT e.sid, count(*) AS n FROM exams e GROUP BY e.sid) c ON s.id = c.sid
+    // WHERE c.n = 0
+    let counts = group_by(exams(), attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
+    let rewrite = project(
+        select(join(students(), counts, col("s.id").eq(col("e.sid"))), col("n").eq(lit(0))),
+        attrs(&["s.name"]),
+    );
+    let diff = assert_not_equivalent(&nested, &rewrite);
+    assert_eq!(diff, BagDifference { only_lhs: names(&["Cid", "Dee"]), only_rhs: vec![] });
+}
+
 #[test]
 fn reading_a_table() {
     let exams = exams_table();
