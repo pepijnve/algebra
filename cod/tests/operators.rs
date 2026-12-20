@@ -208,3 +208,41 @@ fn explain_shows_the_mark_join_and_its_marker() {
     assert!(text.contains("⋈ᴹ[took: s.id = e.sid]"), "{text}");
     assert!(text.contains("A={s.id, s.major, s.name, took}"), "{text}");
 }
+
+/// Student ids from all exams (1, 1, 1, 2, 2, NULL) and from AI exams (2, NULL).
+fn all_and_ai_sids() -> (Rel, Rel) {
+    let sids = |e: Rel| project(e, attrs(&["e.sid"]));
+    (sids(exams()), sids(select(exams(), col("e.course").eq(lit("AI")))))
+}
+
+/// A bag of `e.sid` values.
+fn sids(values: Vec<Value>) -> Vec<Tuple> {
+    bag(&scan("e", &["sid"], values.into_iter().map(|v| vec![v]).collect()))
+}
+
+#[test]
+fn set_operations_count_copies_and_match_null_with_null() {
+    let (all, ai) = all_and_ai_sids();
+    let null = || Value::Null;
+    let i = Value::Int;
+    // Bag forms (ALL): a + b, min(a, b), max(a - b, 0) copies.
+    assert_eq!(
+        bag(&union_all(all.clone(), ai.clone())),
+        sids(vec![i(1), i(1), i(1), i(2), i(2), i(2), null(), null()])
+    );
+    assert_eq!(bag(&intersect_all(all.clone(), ai.clone())), sids(vec![i(2), null()]));
+    assert_eq!(bag(&except_all(all.clone(), ai.clone())), sids(vec![i(1), i(1), i(1), i(2)]));
+    // Set forms: each tuple at most once. EXCEPT drops 2 entirely because
+    // the AI exams contain it, even though the bag form keeps one copy.
+    assert_eq!(bag(&union(all.clone(), ai.clone())), sids(vec![i(1), i(2), null()]));
+    assert_eq!(bag(&intersect(all.clone(), ai.clone())), sids(vec![i(2), null()]));
+    assert_eq!(bag(&except(all, ai)), sids(vec![i(1)]));
+}
+
+#[test]
+#[should_panic(expected = "same attributes")]
+fn set_operations_need_inputs_with_the_same_attributes() {
+    let sids = project(exams(), attrs(&["e.sid"]));
+    let ids = project(students(), attrs(&["s.id"]));
+    union(sids, ids).free();
+}

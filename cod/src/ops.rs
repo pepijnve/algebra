@@ -5,7 +5,8 @@
 //!
 //! Semantics follow Neumann's papers: everything is a bag (duplicates are
 //! kept), except [`set_project`], the duplicate-eliminating projection the
-//! papers use to compute the domain `D`.
+//! papers use to compute the domain `D`, and the distinct forms of the set
+//! operations, such as [`union`].
 //!
 //! Fields are public so that the rewrite rules in [`crate::unnest`] can take
 //! nodes apart.
@@ -708,6 +709,120 @@ impl Relation for DependentJoin {
     }
     fn label(&self) -> String {
         join_label(&self.kind, true, &self.pred, &self.natural)
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.left.clone(), self.right.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Set operations  T1 ∪ T2,  T1 ∩ T2,  T1 ∖ T2
+// ---------------------------------------------------------------------------
+
+/// The set operations. Like the joins, they share one struct and differ in
+/// how many copies of a tuple they output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetOpKind {
+    /// `∪`: SQL `UNION`.
+    Union,
+    /// `∩`: SQL `INTERSECT`.
+    Intersect,
+    /// `∖`: SQL `EXCEPT`.
+    Except,
+}
+
+/// `T1 ∪ T2`, `T1 ∩ T2` or `T1 ∖ T2`. Both inputs must have the same
+/// attributes; rename them to the same name if they come from different
+/// tables. Tuples compare with IS semantics (NULL matches NULL), as in SQL.
+///
+/// By default these are bag operations, SQL's `ALL` forms. For a tuple
+/// that appears `a` times in `left` and `b` times in `right`, `∪` outputs
+/// `a + b` copies, `∩` outputs `min(a, b)`, and `∖` outputs `max(a - b, 0)`.
+/// With `distinct`, as in SQL's default forms, `a` and `b` are at most 1 and
+/// so is the result: the same operation on the sets of tuples.
+pub struct SetOp {
+    pub kind: SetOpKind,
+    pub left: Rel,
+    pub right: Rel,
+    pub distinct: bool,
+}
+
+/// The general constructor. The shorthands below cover the six SQL forms.
+pub fn set_op(kind: SetOpKind, left: Rel, right: Rel, distinct: bool) -> Rel {
+    Rc::new(SetOp { kind, left, right, distinct })
+}
+/// SQL `UNION ALL`.
+pub fn union_all(left: Rel, right: Rel) -> Rel {
+    set_op(SetOpKind::Union, left, right, false)
+}
+/// SQL `UNION`.
+pub fn union(left: Rel, right: Rel) -> Rel {
+    set_op(SetOpKind::Union, left, right, true)
+}
+/// SQL `INTERSECT ALL`.
+pub fn intersect_all(left: Rel, right: Rel) -> Rel {
+    set_op(SetOpKind::Intersect, left, right, false)
+}
+/// SQL `INTERSECT`.
+pub fn intersect(left: Rel, right: Rel) -> Rel {
+    set_op(SetOpKind::Intersect, left, right, true)
+}
+/// SQL `EXCEPT ALL`.
+pub fn except_all(left: Rel, right: Rel) -> Rel {
+    set_op(SetOpKind::Except, left, right, false)
+}
+/// SQL `EXCEPT`.
+pub fn except(left: Rel, right: Rel) -> Rel {
+    set_op(SetOpKind::Except, left, right, true)
+}
+
+impl Relation for SetOp {
+    fn attrs(&self) -> Attrs {
+        self.left.attrs()
+    }
+    fn free(&self) -> Attrs {
+        assert_eq!(
+            self.left.attrs(),
+            self.right.attrs(),
+            "{} needs inputs with the same attributes; rename them to the same name",
+            self.label()
+        );
+        let mut f = self.left.free();
+        f.extend(self.right.free());
+        f
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        // Count the copies of every tuple on both sides.
+        let mut counts: BTreeMap<Tuple, (usize, usize)> = BTreeMap::new();
+        for t in self.left.eval(env) {
+            counts.entry(t).or_default().0 += 1;
+        }
+        for t in self.right.eval(env) {
+            counts.entry(t).or_default().1 += 1;
+        }
+
+        let (kind, distinct) = (self.kind, self.distinct);
+        Box::new(counts.into_iter().flat_map(move |(t, (a, b))| {
+            let (a, b) = if distinct { (a.min(1), b.min(1)) } else { (a, b) };
+            let n = match kind {
+                SetOpKind::Union => a + b,
+                SetOpKind::Intersect => a.min(b),
+                SetOpKind::Except => a.saturating_sub(b),
+            };
+            let n = if distinct { n.min(1) } else { n };
+            std::iter::repeat_n(t, n)
+        }))
+    }
+    fn label(&self) -> String {
+        let symbol = match self.kind {
+            SetOpKind::Union => "∪",
+            SetOpKind::Intersect => "∩",
+            SetOpKind::Except => "∖",
+        };
+        if self.distinct { format!("{symbol}_set") } else { symbol.to_string() }
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
