@@ -2,7 +2,7 @@
 
 Relational algebra is written in mathematical notation, most of it borrowed from set theory.
 This chapter collects that notation in one place, with an example for every symbol.
-You can skip it, and come back whenever a formula in a later chapter is hard to read.
+You can skip it, and come back whenever a formula in a later chapter proves hard to read.
 The symbols of relational algebra itself, such as $\sigma$ and $\Pi$, aren't in this chapter.
 Each one is introduced in the chapter about its operator.
 
