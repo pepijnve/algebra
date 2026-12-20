@@ -17,10 +17,32 @@ It ends with a harder rewrite, which the book comes back to in chapter 15.
 
 ## Rewriting an IN subquery as a join
 
-Here's a query on two small tables.
-The `students` table has four students: Ann with id 1, Bob with id 2, Cid with id 3, and Dee, whose id is NULL.
-The `exams` table records which student took which exam: Ann has three exam rows, Bob has two and Cid has none.
-The query finds the students who took at least one exam:
+The examples in this book use two small tables, `students` and `exams`.
+Each exam row records the id of the student who took it.
+Here are the columns this chapter needs:
+
+| id   | name |
+|------|------|
+| 1    | Ann  |
+| 2    | Bob  |
+| 3    | Cid  |
+| NULL | Dee  |
+
+<p class="cap">The <code>students</code> table.</p>
+
+| sid  | course |
+|------|--------|
+| 1    | DB     |
+| 1    | DB     |
+| 1    | OS     |
+| 2    | DB     |
+| 2    | AI     |
+| NULL | AI     |
+
+<p class="cap">The <code>exams</code> table.</p>
+
+Chapter 4 shows both tables in full.
+This query finds the students who took at least one exam:
 
 ```sql
 SELECT s.name
