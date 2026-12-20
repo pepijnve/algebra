@@ -404,6 +404,25 @@ fn scalar_aggregate_single_join_needs_d() {
     );
 }
 
+/// The count bug under a single join. Unnesting the scalar aggregate gives
+/// one row per student, with 0 for Cid and Dee, so the single join sees
+/// exactly one match for everyone.
+///
+/// ```sql
+/// select s.name, (select count(*) from exams e where e.sid = s.id) as n
+/// from students s
+/// ```
+#[test]
+fn count_bug_under_a_single_join() {
+    let sub = group_by(select(exams(), corr("e")), attrs(&[]), vec![("n", Agg::CountStar)]);
+    let q = project(dep_single_join(students(), sub, Expr::always()), attrs(&["s.name", "n"]));
+    let out = check_decorrelate(&q);
+    assert_eq!(
+        name_and(&out, "n"),
+        vec![("Ann".into(), 3.into()), ("Bob".into(), 2.into()), ("Cid".into(), 0.into()), ("Dee".into(), 0.into())]
+    );
+}
+
 /// The paper's motivating example for the mark join: `EXISTS` inside a
 /// disjunction, which a semi join can't express.
 ///
