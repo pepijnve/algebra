@@ -69,6 +69,20 @@ fn introduction_in_versus_join() {
 }
 
 #[test]
+fn introduction_exists_is_correlated() {
+    // SELECT s.name FROM students s
+    // WHERE EXISTS (SELECT * FROM exams e WHERE e.sid = s.id)
+    let body = select(exams(), col("e.sid").eq(col("s.id")));
+    assert_eq!(body.free(), attrs(&["s.id"])); // the subquery refers to the outer student
+    let exists = project(dep_semi_join(students(), body, Expr::always()), attrs(&["s.name"]));
+    assert_eq!(bag(&exists), names(&["Ann", "Bob"]));
+
+    // Same rows as the IN query.
+    let in_query = project(semi_join(students(), exams(), col("s.id").eq(col("e.sid"))), attrs(&["s.name"]));
+    assert_equivalent(&exists, &in_query);
+}
+
+#[test]
 fn introduction_count_bug_teaser() {
     // SELECT s.name FROM students s
     // WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0

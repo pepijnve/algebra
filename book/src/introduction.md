@@ -1,15 +1,12 @@
 # Introduction
 
-Rewriting queries is everyday work on a query engine.
-An optimizer rule replaces a plan with a cheaper one that should give the same answer.
+Rewriting queries is everyday work, both for a query engine's optimizer and for the people who write queries.
+An optimizer rule replaces a plan with a faster one that should give the same answer.
 A developer rewrites a slow query by hand for the same reason.
-Either way, the new query has to return the same rows as the old one for every possible content of the tables, not only for the data at hand.
+Either way, the rewritten query has to return the same rows as the original for every possible content of the tables, not only for the data at hand.
 
-With numbers, a rewrite can be checked without knowing the values.
-Replacing $2 \cdot x + 3 \cdot x$ with $5 \cdot x$ is correct whatever $x$ is, because the step follows a law that holds for every number.
-Merging two `.filter` calls on an iterator into one is correct in the same way, whatever the elements are.
-A query rewrite needs an argument of the same kind.
-Running both queries on some example tables can show that a rewrite is incorrect, but never that it's correct for every possible table.
+Running the original query and the rewritten one on some example tables can show whether a rewrite is correct or incorrect for that data, but never that it's correct for every possible table.
+That requires an argument that holds whatever the tables contain, the way $2 \cdot x + 3 \cdot x = 5 \cdot x$ holds whatever integer value $x$ has.
 The next section shows a rewrite that returns the correct answer on some example data, but is incorrect in general.
 
 ## Rewriting an IN subquery as a join
@@ -57,7 +54,8 @@ WHERE s.id IN (SELECT e.sid FROM exams e)
 It returns two rows: Ann and Bob.
 Dee isn't in the result: comparing her NULL id with an exam's student id gives unknown rather than true.
 
-A common hand rewrite replaces the subquery with a join:
+A plausible manual rewrite eliminates the subquery by turning it into a join.
+The optimizer can then choose a join algorithm and the order in which to join the tables:
 
 ```sql
 SELECT s.name
@@ -79,7 +77,7 @@ The `IN` query returns Ann twice, once for each student, and Bob once.
 The `DISTINCT` query returns Ann once, because `DISTINCT` removes copies by name and can't tell the two students apart.
 On the tables above, the two queries return the same rows only because no two students share a name.
 
-## The structure of a SELECT block
+## SELECT blocks and iterator code
 
 The `IN` query and the `DISTINCT` query are both short and look reasonable.
 On the example tables, they return the same rows.
@@ -100,24 +98,33 @@ Because they share one block, a change to one of them has to be reasoned about t
 In the `DISTINCT` query, the join in `FROM` multiplies the rows.
 `DISTINCT` in the `SELECT` list has to remove the extra copies again, but it sees only the columns that the list keeps.
 
-The shape of a `SELECT` block is fixed: each clause appears at most once, in a set order.
+The shape of a `SELECT` block is fixed.
+It's the template that the [about page](about.md) mentions: each clause appears at most once, in a set order.
 Queries combine by nesting one block inside another, the way the `IN` query nests its subquery.
 Turning that subquery into a join meant restructuring the whole block rather than replacing one part of it.
 Common table expressions (CTEs) and `LATERAL` make this kind of composition easier to write.
 They don't make a rewrite easier to check, because the rewrite still has to be checked against the whole query.
 Nested subqueries add to the reordering in your head, because they're read from the inside out.
 
-In SQL, each rewrite therefore needs its own argument, made against the whole query.
-Knowing in advance which rewrites are correct is harder still.
+With experience, you start to recognise patterns in SQL rewrites, such as turning an `IN` subquery into a join.
+Describing such a pattern precisely is much harder.
+In the `IN` rewrite, the pattern is spread over the nested block of the original query and the `FROM` clause and `SELECT` list of the rewritten one.
+The condition that makes it correct, that the columns `DISTINCT` keeps identify each student, appears nowhere in the text of the query.
+
+Writing the query as Rust code instead removes the template, but not the problem.
+The `IN` query becomes nested loops or a hash map.
+Chapter 2 shows that no short list of laws covers code like that.
+The steps of an iterator chain do have laws, but each step is a closure.
+Rust code can't look inside a closure without resorting to macros, so a rewrite can't tell which fields a condition reads.
+A closure can also have side effects, which makes even swapping two `filter` calls depend on what the closures do.
 
 ## Laws and their conditions
 
-Relational algebra gives queries laws of the kind that numbers have, which say in advance which rewrites are correct.
-It has one operator for each part of a `SELECT` block.
+Relational algebra has one operator for each part of a `SELECT` block.
 Every operator takes any expression as its input, so operators combine without a fixed shape.
-A *law* states that two expressions return the same rows for every possible content of the tables.
-Unlike the law behind $2 \cdot x + 3 \cdot x = 5 \cdot x$, many laws for queries hold only under a condition.
-The law states that condition next to it.
+A *law* of the algebra says that two such expressions return the same rows for every possible content of the tables.
+Each law describes a pattern precisely, the way $2 \cdot x + 3 \cdot x = 5 \cdot x$ does for numbers.
+Many laws for queries also have a condition, which they state next to the pattern.
 
 A rewrite in the algebra is a chain of small steps.
 Each step applies a law, after checking the law's condition.
@@ -134,11 +141,24 @@ We'll come back to this rewrite in chapter 11, where we show the law and apply i
 
 <!-- REVIEW: Forward reference: chapter 11 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
 
-## Counting in a correlated subquery
+## Correlated subqueries
 
-In the `IN` rewrite, the condition is easy to state once you've seen the second Ann.
-Correlated subqueries are a harder test of the algebra's laws.
-A correlated subquery refers to the row of the outer query.
+The subquery in the `IN` query can be run on its own: `SELECT e.sid FROM exams e` doesn't depend on the student.
+The same question can also be written with a subquery that refers to the outer query:
+
+```sql
+SELECT s.name
+FROM students s
+WHERE EXISTS (SELECT * FROM exams e WHERE e.sid = s.id)
+```
+
+The subquery now mentions `s.id`, the id of the student that the outer query is looking at.
+A subquery like that is *correlated*.
+It has no result on its own, only for a given student.
+You can read the query as a loop: for each student, run the subquery with that student's id, and keep the student if it returns a row.
+The query returns Ann and Bob, like the `IN` query.
+
+A correlated subquery can do more than check for a match.
 This query finds the students who took no exams:
 
 ```sql
@@ -148,7 +168,8 @@ WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0
 ```
 
 It returns Cid and Dee, because no exam row has their id.
-A natural rewrite counts the exams of every student once, with `GROUP BY`, and joins the counts to the students:
+Read as a loop, the query runs the count once for every student.
+A plausible rewrite counts the exams of all students in one pass, with `GROUP BY`, and joins the counts to the students:
 
 ```sql
 SELECT s.name
@@ -159,17 +180,29 @@ WHERE c.n = 0
 ```
 
 Does it return the same students?
-Keep the question in mind.
-Chapter 14 answers it, with the law that the rewrite breaks.
+We'll leave that question unanswered for now.
+Chapter 14 comes back to it.
 
 <!-- REVIEW: Forward reference: chapter 14 explains the count bug for its own rewrite, not for this GROUP BY query. Step 4 of the refocus plan makes it the tempting mistake and answers this question there. -->
 
 ## Neumann's unnesting papers
 
-The answer in chapter 14 comes from Thomas Neumann's technique for *unnesting* correlated subqueries, which rewrites any subquery into ordinary joins.
-The last chapters of the book follow that technique.
-It comes from the group behind the HyPer database, and three papers describe it: *Unnesting Arbitrary Queries* [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)], *The Complete Story of Joins (in HyPer)* [[Neumann et al. 2017](bibliography.md#ref-neumann2017)] and *Improving Unnesting of Complex Queries* [[Neumann 2025](bibliography.md#ref-neumann2025)].
-The technique rests on the laws this book builds up, and after the book you should be able to read the papers.
+The `IN` query needed only one law, because its subquery can be run on its own.
+A correlated subquery can't.
+Read literally, it runs once for every row of the outer query, which is slow on large tables.
+Rewriting such a subquery into ordinary joins is called *unnesting*.
+The `GROUP BY` rewrite above is an attempt at unnesting by hand.
+
+Thomas Neumann and colleagues, the group behind the HyPer database, developed a technique that unnests any subquery.
+Three papers describe it:
+
+- *Unnesting Arbitrary Queries* [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)]
+- *The Complete Story of Joins (in HyPer)* [[Neumann et al. 2017](bibliography.md#ref-neumann2017)]
+- *Improving Unnesting of Complex Queries* [[Neumann 2025](bibliography.md#ref-neumann2025)]
+
+The last chapters of this book follow that technique, built from the laws of the earlier chapters.
+Chapter 14 uses it to answer the question about the `count(*)` query.
+After reading this book, we hope you'll have a good grasp of how these techniques work, and be able to read these papers and others like them on your own.
 Chapter 16 shows what the ideas could look like in DataFusion.
 
 ## Chapter overview
@@ -177,7 +210,7 @@ Chapter 16 shows what the ideas could look like in DataFusion.
 - **Chapter 2** shows what makes an algebra useful, using plain integers and Rust iterators.
 - **Chapter 3** introduces the mathematical notation the rest of the book uses.
   The notation is terse and takes some getting used to.
-  You can skip the chapter and come back to it when a formula is hard to read.
+  You can skip the chapter and come back to it when a formula proves hard to read.
 - **Chapters 4 to 11** introduce relations and the operators.
   Chapter 6 ends with a first rewrite of a query.
   Chapter 9 rewrites a query with a join, the way chapter 2 rewrites an integer expression.
