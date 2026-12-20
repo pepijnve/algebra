@@ -1,0 +1,14 @@
+[book]
+title = "Relational algebra for Rust developers"
+language = "en"
+src = "src"
+
+[preprocessor.katex]
+after = ["links"]
+
+[output.html]
+additional-css = ["theme/custom.css"]
+
+# Snippets use the cod crate, which the Rust Playground doesn't have.
+[output.html.playground]
+runnable = false

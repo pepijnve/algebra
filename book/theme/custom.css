@@ -1,0 +1,73 @@
+/* Layouts that Markdown can't express. Colours come from mdBook's theme
+   variables, so every block follows the light and dark themes. */
+
+/* The first paragraph of a chapter is its lede. */
+main > h1:first-child + p {
+    font-size: 1.15em;
+}
+
+/* Wide blocks may grow past the text column, up to the width of the
+   content area, which they measure as a size container. */
+.content {
+    container-type: inline-size;
+}
+
+/* Three-way examples: SQL, algebra and Rust side by side. */
+.tri {
+    --wide: min(1150px, 100cqi - 160px);
+    width: var(--wide);
+    margin: 1.5em 0 1.5em calc(50% - var(--wide) / 2);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.3fr);
+    border: 1px solid var(--table-border-color);
+    border-radius: 8px;
+    overflow: hidden;
+}
+.tri figure {
+    margin: 0;
+    padding: 0.75em 1em;
+    border-left: 1px solid var(--table-border-color);
+    overflow-x: auto;
+}
+.tri figure:first-child {
+    border-left: 0;
+}
+.tri figcaption {
+    font-weight: 600;
+    font-size: 0.85em;
+    color: var(--links);
+    margin-bottom: 0.5em;
+}
+.tri pre {
+    margin: 0;
+}
+.tri .katex-display {
+    margin: 0.5em 0;
+}
+@media (max-width: 860px) {
+    .tri {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .tri figure {
+        border-left: 0;
+        border-top: 1px solid var(--table-border-color);
+    }
+    .tri figure:first-child {
+        border-top: 0;
+    }
+}
+
+.small {
+    font-size: 0.85em;
+}
+
+/* Captions under tables. */
+.cap {
+    font-size: 0.9em;
+    opacity: 0.75;
+}
+
+/* A highlighted row in an example table. */
+tr.hi td {
+    background: color-mix(in srgb, #f0c94a 35%, transparent);
+}
