@@ -109,13 +109,13 @@ A single `SELECT` block mixes several operations: joins in `FROM`, filters in `W
 Because they share one block, a change to one of them has to be reasoned about together with the others.
 Moving a condition from `WHERE` to `HAVING`, for example, depends on the `GROUP BY`: it's only correct when the condition reads nothing but grouping columns.
 
-A `SELECT` block also has a fixed shape.
+The shape of a `SELECT` block is fixed.
 Each clause appears at most once, in a fixed order.
 To filter the result of a `GROUP BY` or a `DISTINCT` again, you need a subquery or a common table expression (CTE).
 CTEs and `LATERAL` make that kind of composition easier to write.
 They don't make a rewrite easier to check, because the rewrite still has to be checked against the whole query.
 
-A `SELECT` block is also written in one order and evaluated in another.
+The order in which a `SELECT` block is written differs from the order in which it's evaluated.
 It's written `SELECT`, `FROM`, `WHERE`, but evaluated `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `SELECT`.
 To check a change, you first reorder the query in your head.
 Nested subqueries add to that, because they're read from the inside out.
