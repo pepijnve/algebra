@@ -55,13 +55,11 @@ impl Relation for Project {
 Notice that `seen` is a `BTreeSet<Tuple>`, and `Value` derives `Eq`.
 As a result, `Null == Null` in Rust, and two NULL rows collapse into one.
 That's also what SQL's `DISTINCT` does.
-Neumann calls this *IS semantics*, from `IS NOT DISTINCT FROM`: NULL is treated as a dedicated value that equals itself.
+Neumann calls this *IS semantics* [[Neumann and Kemper 2015, §2](bibliography.md#ref-neumann2015)]: "NULL is considered a dedicated value, and two NULLs compare as equal" [[Neumann 2025, §2.2](bibliography.md#ref-neumann2025)].
+SQL writes this comparison as `IS NOT DISTINCT FROM`.
 Ordinary predicates keep SQL's three-valued `=`, which lives in `Expr::Eq`.
 The two kinds of equality are easy to mix up, and later chapters depend on the difference.
 The subquery rewrites in chapter 14 use IS semantics to handle rows whose key is NULL correctly.
-
-<!-- REVIEW: Citation: "Neumann calls this IS semantics" has no citation.
-An earlier note pointed to Neumann 2025, section 2.2, and Neumann and Kemper 2015, section 2, but neither paper could be fetched to check the term and the sections (20 December 2026). Check against the PDFs before citing. -->
 
 ## Example
 

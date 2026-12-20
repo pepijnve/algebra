@@ -6,7 +6,7 @@ Second, because that set of values has no duplicates, a set of laws becomes vali
 
 ## Step 1: introduce the domain D
 
-Neumann calls this set of values the *domain* $D$, in the same sense as chapter 2: the values the subquery can be asked about.
+Neumann calls this set of values the *domain* $D$ [[Neumann and Kemper 2015, §3.2](bibliography.md#ref-neumann2015)], in the same sense as chapter 2: the values the subquery can be asked about.
 It holds the distinct values of the left side's attributes that the subquery reads:
 
 <!-- REVIEW: Misleading analogy: in chapter 2 the domain is the set of all values an algebra works with (all integers).
