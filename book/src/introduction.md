@@ -82,22 +82,29 @@ The `IN` query returns Ann twice, once for each student, and Bob once.
 The `DISTINCT` query returns Ann once, because `DISTINCT` removes copies by name and can't tell the two students apart.
 On the tables above, the two queries return the same rows only because no two students share a name.
 
-The algebra explains why.
-`IN` is a *semi join*: it keeps each student once, if at least one exam matches.
+Seeing why the `DISTINCT` rewrite is incorrect takes some work in SQL.
+You have to notice that `IN` keeps each student once, that the join keeps a row for every matching exam, and that `DISTINCT` compares names rather than students.
+None of that shows in the text of the queries.
+Knowing in advance which rewrites are correct is harder still, because each one needs its own argument.
+
+Relational algebra makes the mistake easier to find, and the correct rewrites easier to know.
+In the algebra, `IN` is a *semi join*.
 A join followed by `DISTINCT` is a different expression.
-The two agree only when the columns that `DISTINCT` keeps identify each student, for example when it keeps `s.id` next to `s.name`.
-Chapter 12 states this as a law, with that condition next to it.
+The algebra has rewrite rules that relate expressions like these.
+Each rule states the condition under which it always holds.
+Applying a rule is mechanical: check the condition, then replace one expression with the other.
+For this rewrite, the condition is that the columns `DISTINCT` keeps identify each student, for example by keeping `s.id` next to `s.name`.
+Chapter 12 states the rule.
 
 <!-- REVIEW: Forward reference: chapter 12 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
 
 ## The structure of a SELECT block
 
-SQL gave no hint that the `DISTINCT` rewrite was wrong.
-Both queries are short and look reasonable.
+Both the `IN` query and the `DISTINCT` query are short and look reasonable.
 On the example tables, they return the same rows.
 To find the difference, you had to think of data the tables don't contain.
 
-The way SQL is built is part of the reason.
+The way SQL is built is part of the reason the difference is hard to see.
 A single `SELECT` block mixes several operations: joins in `FROM`, filters in `WHERE`, grouping in `GROUP BY`, a second filter in `HAVING`, and the columns to keep or compute in the `SELECT` list.
 A change to one of them has to be reasoned about inside the whole block.
 The block also has a fixed shape.
