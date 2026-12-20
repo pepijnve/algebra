@@ -274,11 +274,6 @@ fn notation_conditions() {
     assert!(p(x) && q(x));    // p(x) ∧ q(x), that is x > 1 ∧ x < 3
     assert!(p(x) || q(x));    // p(x) ∨ q(x)
     assert!(!(x == 3));       // ¬(x = 3)
-
-    // Rust has no implication operator: p ⇒ q is !p || q.
-    for x in -5..=5 {
-        assert!(!(x > 3) || x > 1);   // x > 3 ⇒ x > 1, for every x tried
-    }
 }
 
 #[test]

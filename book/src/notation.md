@@ -53,7 +53,6 @@ In Rust terms, it's a function that returns a `bool`.
 | $p \land q$ | $p$ and $q$ both hold             | $x > 1 \land x < 3$                                        |
 | $p \lor q$  | at least one of $p$ and $q$ holds | $x < 1 \lor x > 3$                                         |
 | $\lnot p$   | $p$ does not hold                 | $\lnot(x = 3)$                                             |
-| $p \Rightarrow q$ | if $p$ holds, $q$ holds too | $x > 3 \Rightarrow x > 1$                                  |
 
 ```rust
 // p(x) := x > 1 and q(x) := x < 3
@@ -67,11 +66,6 @@ let x = 2;
 assert!(p(x) && q(x));    // p(x) ∧ q(x), that is x > 1 ∧ x < 3
 assert!(p(x) || q(x));    // p(x) ∨ q(x)
 assert!(!(x == 3));       // ¬(x = 3)
-
-// Rust has no implication operator: p ⇒ q is !p || q.
-for x in -5..=5 {
-    assert!(!(x > 3) || x > 1);   // x > 3 ⇒ x > 1, for every x tried
-}
 ```
 
 ## Collections
