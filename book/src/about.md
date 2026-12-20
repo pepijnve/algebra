@@ -19,12 +19,18 @@ Data frame APIs, such as DataFusion's `DataFrame` or Polars, express the same id
 `filter`, `select`, `join` and `aggregate` each take a data frame and return a new one, which the next call builds on.
 
 The mathematical idea behind all of these is an *algebra*.
-An algebra is a set of values together with operations on them.
-Each operation takes values from the set and produces a new value in the same set.
-Because every result is again a value of the same kind, operations can be chained and nested freely.
-The integers with addition and multiplication are an algebra.
-An algebra also has laws: equations that hold for every value, such as $a + b = b + a$.
-The laws are what let you rewrite an expression without changing its value.
+An algebra is a collection of values together with operations for combining them, where combining values from the collection always gives back a value in the collection.
+Adding or multiplying two integers always gives another integer.
+In clock arithmetic, 9 o'clock plus 5 hours is 2 o'clock: you never leave the clock face.
+Combining true and false with AND, OR and NOT always gives true or false.
+Because every result is again a value of the same kind, operations can be chained and nested freely, the way every step of an iterator chain returns another iterator.
+
+The operations don't have to obey any particular laws.
+A law is an equation that holds for every value, such as $a + b = b + a$ for the integers.
+Which laws hold is what separates one kind of algebra from another.
+Mathematicians use the word for a family of related ideas, such as linear algebra and Boolean algebra.
+This book uses it in the general sense above.
+For working with expressions, the laws matter most: they let you rewrite an expression without changing its value.
 
 The algebra behind database queries is *relational algebra*.
 Its values are tables.
