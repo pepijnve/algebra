@@ -58,6 +58,20 @@ fn rule_rename() {
 }
 
 #[test]
+fn rule_set_operations() {
+    // Only the left side reads D; the right side still needs D's attributes.
+    let courses = |e: Rel| project(e, attrs(&["e.course"]));
+    let taken = || courses(select(exams(), corr("e")));
+    let good = || courses(select(exams(), col("e.grade").lt(lit(3))));
+    for kind in [SetOpKind::Union, SetOpKind::Intersect, SetOpKind::Except] {
+        for distinct in [false, true] {
+            check_rule(set_op(kind, taken(), good(), distinct));
+            check_rule(set_op(kind, good(), taken(), distinct));
+        }
+    }
+}
+
+#[test]
 fn rule_map() {
     check_rule(map(select(exams(), corr("e")), "e.next", col("e.grade").plus(lit(1))));
 }
@@ -531,4 +545,43 @@ fn correlated_derived_table_with_an_alias() {
     // Only Ann took a course (DB) twice.
     let names: Vec<Value> = bag(&out).iter().map(|t| t.get("s.name").unwrap().clone()).collect();
     assert_eq!(names, vec![Value::from("Ann")]);
+}
+
+/// The number of courses in `op(taken, good)` per student, where `taken`
+/// are the courses of the student's exams and `good` those with a grade
+/// below 3. Both sides read `s.id`, below an aggregate, so this needs D.
+///
+/// ```sql
+/// select s.name, (select count(*) from (
+///          select e.course from exams e where e.sid = s.id
+///          <op>
+///          select e2.course from exams e2 where e2.sid = s.id and e2.grade < 3) c) as n
+/// from students s
+/// ```
+fn courses_per_student(op: fn(Rel, Rel) -> Rel) -> Vec<(Value, Value)> {
+    let taken = project(select(exams(), corr("e")), attrs(&["e.course"])).rename("c");
+    let good = project(
+        select(exams_as("e2"), corr("e2").and(col("e2.grade").lt(lit(3)))),
+        attrs(&["e2.course"]),
+    )
+    .rename("c");
+    let n = group_by(op(taken, good), attrs(&[]), vec![("n", Agg::CountStar)]);
+    let q = project(dep_join(students(), n, Expr::always()), attrs(&["s.name", "n"]));
+    let out = check_decorrelate(&q);
+    name_and(&out, "n")
+}
+
+#[test]
+fn set_operations_in_a_correlated_subquery() {
+    // Ann took DB, DB, OS with good grades in DB, DB.
+    // Bob took DB, AI with a good grade in DB. Cid and Dee took nothing.
+    let counts = |ann: i64, bob: i64| {
+        vec![("Ann".into(), ann.into()), ("Bob".into(), bob.into()), ("Cid".into(), 0.into()), ("Dee".into(), 0.into())]
+    };
+    assert_eq!(courses_per_student(union_all), counts(5, 3));
+    assert_eq!(courses_per_student(union), counts(2, 2));
+    assert_eq!(courses_per_student(intersect_all), counts(2, 1));
+    assert_eq!(courses_per_student(intersect), counts(1, 1));
+    assert_eq!(courses_per_student(except_all), counts(1, 1));
+    assert_eq!(courses_per_student(except), counts(1, 1));
 }

@@ -205,6 +205,13 @@ pub fn push_down(d: &Rel, t: &Rel) -> Rel {
         };
     }
 
+    // D ⋈dep (T1 ∪ T2)  ≡  (D ⋈dep T1) ∪ (D ⋈dep T2), and the same for ∩ and ∖.
+    // D goes into both sides even if only one reads it, so that both have
+    // A(D) and every output tuple is matched within its own binding.
+    if let Some(s) = downcast::<SetOp>(t) {
+        return set_op(s.kind, push_down(d, &s.left), push_down(d, &s.right), s.distinct);
+    }
+
     // Anything else (a dependent join that wasn't unnested first, or an
     // operator without a rule): leave the dependent join in place.
     dep_join(d.clone(), t.clone(), Expr::always())
@@ -265,6 +272,8 @@ pub fn with_inputs(rel: &Rel, inputs: Vec<Rel>) -> Rel {
         regroup(one(), g.group.clone(), &g.aggs)
     } else if let Some(j) = downcast::<Join>(rel) {
         join_with(j.kind.clone(), inputs[0].clone(), inputs[1].clone(), j.pred.clone(), j.natural.clone())
+    } else if let Some(s) = downcast::<SetOp>(rel) {
+        set_op(s.kind, inputs[0].clone(), inputs[1].clone(), s.distinct)
     } else if let Some(j) = downcast::<DependentJoin>(rel) {
         dep_join_with(j.kind.clone(), inputs[0].clone(), inputs[1].clone(), j.pred.clone(), j.natural.clone())
     } else {
