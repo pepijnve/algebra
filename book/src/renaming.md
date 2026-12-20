@@ -89,7 +89,6 @@ SELECT * FROM exams AS e
 <figcaption>Algebra</figcaption>
 
 <div class="f">$\rho_{e}(\mathrm{exams})$</div>
-<p class="small">$A(\rho_{e}(\mathrm{exams})) = \{\mathrm{e.sid},\allowbreak \mathrm{e.course},\allowbreak \mathrm{e.curriculum},\allowbreak \mathrm{e.date},\allowbreak \mathrm{e.grade}\}$</p>
 
 </figure>
 <figure>

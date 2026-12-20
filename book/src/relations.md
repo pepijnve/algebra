@@ -143,7 +143,6 @@ SELECT * FROM exams
 <figcaption>Algebra</figcaption>
 
 <div class="f">$\mathrm{exams}$</div>
-<p class="small">$A(\mathrm{exams}) = \{\mathrm{exams.sid},\allowbreak \mathrm{exams.course},\allowbreak \mathrm{exams.curriculum},\allowbreak \mathrm{exams.date},\allowbreak \mathrm{exams.grade}\}$</p>
 
 </figure>
 <figure>
@@ -156,6 +155,9 @@ run(&exams) // 6 tuples
 
 </figure>
 </div>
+
+The expression has the table's five columns as its attributes, each qualified with the table's name:
+$A(\mathrm{exams}) = \{\mathrm{exams.sid}, \mathrm{exams.course}, \mathrm{exams.curriculum}, \mathrm{exams.date}, \mathrm{exams.grade}\}$.
 
 ## The example tables {#example-tables}
 
