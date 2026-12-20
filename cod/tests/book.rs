@@ -174,8 +174,10 @@ fn projection() {
     // SELECT DISTINCT e.sid FROM exams e   -- set
     let sids = project(exams(), attrs(&["e.sid"]));
     let distinct = set_project(exams(), attrs(&["e.sid"]));
-    assert_eq!(run(&sids).len(), 6); // 1, 1, 1, 2, 2, NULL
-    assert_eq!(run(&distinct).len(), 3); // 1, 2, NULL
+    let sid_rows = |rows| bag(&scan("e", &["sid"], rows));
+    // 1 three times for Ann, 2 twice for Bob, NULL for the exam without a student id
+    assert_eq!(bag(&sids), sid_rows(vec![row![1], row![1], row![1], row![2], row![2], row![Value::Null]]));
+    assert_eq!(bag(&distinct), sid_rows(vec![row![1], row![2], row![Value::Null]]));
     print!("{}", show(&bag(&distinct)));
 }
 
@@ -349,6 +351,16 @@ fn notation_collections() {
     let m = |s: &[i64], x: i64| s.iter().filter(|&&y| y == x).count();
     assert_eq!(m(&bag, 2), 2);                  // m_S(2) = 2 for S = {1, 2, 2, 3}
     assert_eq!(m(&bag, 5), 0);                  // m_S(5) = 0
+}
+
+#[test]
+fn law_projections_collapse_and_deduplication_is_idempotent() {
+    // Π_A(Π_B(T)) ≡ Π_A(T)   if A ⊆ B
+    let a = attrs(&["e.sid"]);
+    let b = attrs(&["e.sid", "e.course"]);
+    assert_equivalent(&project(project(exams(), b.clone()), a.clone()), &project(exams(), a.clone()));
+    // Π^set_A(Π^set_A(T)) ≡ Π^set_A(T)
+    assert_equivalent(&set_project(set_project(exams(), b.clone()), b.clone()), &set_project(exams(), b));
 }
 
 #[test]

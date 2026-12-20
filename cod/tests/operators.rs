@@ -57,8 +57,9 @@ fn a_regular_join_does_not_bind_anything() {
 fn projection_keeps_duplicates_and_set_projection_removes_them() {
     let bag_p = project(exams(), attrs(&["e.sid"]));
     let set_p = set_project(exams(), attrs(&["e.sid"]));
-    assert_eq!(run(&bag_p).len(), 6); // 1, 1, 1, 2, 2, NULL
-    assert_eq!(run(&set_p).len(), 3); // 1, 2, NULL
+    let sids = |rows| bag(&scan("e", &["sid"], rows));
+    assert_eq!(bag(&bag_p), sids(vec![row![1], row![1], row![1], row![2], row![2], row![Value::Null]]));
+    assert_eq!(bag(&set_p), sids(vec![row![1], row![2], row![Value::Null]]));
 }
 
 #[test]

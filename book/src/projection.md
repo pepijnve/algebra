@@ -61,9 +61,12 @@ The two kinds of equality are easy to mix up, and later chapters depend on the d
 The subquery rewrites in chapter 14 use IS semantics to handle rows whose key is NULL correctly.
 
 <!-- REVIEW: Citation: "Neumann calls this IS semantics" has no citation.
-The README quotes Neumann 2025, section 2.2, and Neumann and Kemper 2015, section 2. -->
+An earlier note pointed to Neumann 2025, section 2.2, and Neumann and Kemper 2015, section 2, but neither paper could be fetched to check the term and the sections (20 December 2026). Check against the PDFs before citing. -->
 
 ## Example
+
+In Rust, `attrs(&[...])` builds a set of attribute names: the $A$ in $\Pi_{A}$.
+It's a different thing from the method `.attrs()`, which returns $A(T)$, the attributes an expression produces.
 
 <div class="tri">
 <figure>
@@ -90,7 +93,7 @@ project(exams(), attrs(&["e.sid"]))
 </figure>
 </div>
 
-<p class="tri-note">Six rows: 1, 1, 1, 2, 2, NULL.</p>
+<p class="tri-note">Six rows: 1 three times for Ann's exams, 2 twice for Bob's, and NULL for the exam without a student id.</p>
 
 <div class="tri">
 <figure>
@@ -117,27 +120,28 @@ set_project(exams(), attrs(&["e.sid"]))
 </figure>
 </div>
 
-<p class="tri-note">Three rows: NULL, 1, 2.</p>
-
-<!-- REVIEW: Naming: the helper attrs(&[...]) has the same name as the method .attrs() that returns A(T), and the text doesn't explain it.
-Explain it here, or rename the helper. -->
+<p class="tri-note">Three rows: 1, 2 and NULL, each once.</p>
 
 ## Laws
 
 <div class="law"><span class="lname">projections collapse</span><span class="lf">$\Pi_{A}(\Pi_{B}(T)) \equiv \Pi_{A}(T)$</span><span class="cond">if $A \subseteq B$</span></div>
 
-Projecting to $B$ and then to $A$ gives the same rows as projecting to $A$ directly, because $\Pi$ only drops columns and never touches the number of rows.
-The condition $A \subseteq B$ is needed because the outer projection can only keep columns that the inner one kept.
+Projecting to $B$ and then to $A$ gives the same rows as projecting to $A$ directly.
+Count copies: each copy of a tuple $t$ in $T$ produces one copy of $(\mathrm{t.B}).A$ on the left, and one copy of $\mathrm{t.A}$ on the right.
+When $A \subseteq B$, those are the same tuple, so every tuple of the result has the same number of copies on both sides.
+The condition is needed because the outer projection can only keep columns that the inner one kept.
 
-<div class="law"><span class="lf">$\Pi^{\mathrm{set}}_{A}(\Pi^{\mathrm{set}}_{A}(T)) \equiv \Pi^{\mathrm{set}}_{A}(T)$</span></div>
+<div class="law"><span class="lname">deduplication is idempotent</span><span class="lf">$\Pi^{\mathrm{set}}_{A}(\Pi^{\mathrm{set}}_{A}(T)) \equiv \Pi^{\mathrm{set}}_{A}(T)$</span></div>
 
-Removing duplicates a second time changes nothing, because after the first time there are none left.
+Removing duplicates a second time changes nothing.
+After the first time, every tuple has exactly one copy, and the second $\Pi^{\mathrm{set}}$ keeps that copy.
 
 <div class="law"><span class="lname">filter through projection</span><span class="lf">$\sigma_{p}(\Pi_{A}(T)) \equiv \Pi_{A}(\sigma_{p}(T))$</span><span class="cond">if $p$ reads only $A$</span></div>
 
 A filter and a projection can swap places.
 $\Pi$ never removes rows, and it works on each row by itself.
-A predicate that reads only attributes in $A$ gives the same answer on $t$ as on $\mathrm{t.A}$, so it keeps the same rows on either side of the projection.
+A predicate that reads only attributes in $A$ gives the same answer on $t$ as on $\mathrm{t.A}$.
+Each copy of $t$ therefore produces one copy of $\mathrm{t.A}$ on both sides when the predicate holds, and none on either side when it doesn't.
 Read from left to right, the condition always holds, because above $\Pi_{A}$ only the attributes in $A$ exist.
 Read from right to left, it says that a filter can move above a projection only if it doesn't read a column the projection drops.
 The same law holds for $\Pi^{\mathrm{set}}$: rows that agree on $A$ either all pass the filter or all fail it, so removing duplicates before or after the filter gives the same result.
@@ -272,7 +276,7 @@ only in rhs:
 </div>
 
 The extra row is Ann's duplicate DB exam.
-Like cancelling a factor of 0 in chapter 2, the wrong step looks like an ordinary application of a law.
+Like cancelling a factor of 0 in chapter 2, the incorrect step looks like an ordinary application of a law.
 The law it applies is about two plain projections, and here the inner projection removes duplicates.
 
 The difference between the two projections matters later in the book.
