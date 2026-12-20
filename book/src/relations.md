@@ -5,8 +5,9 @@ Relational algebra has the same two parts.
 Its values are *relations*, which you can think of as tables.
 Its operations take one or two relations and produce a new relation.
 Because the result is always a relation again, operations can be nested, like $(a + b) \cdot c$.
-This chapter is about the values of relational algebra: relations.
-The operations follow in the next chapters, one per chapter.
+This chapter is about the values of relational algebra, relations, and about the simplest operation on them: giving a relation a new name.
+It also says what it means for two expressions to be equivalent.
+The operations that compute new results follow in the next chapters.
 
 Edgar F. Codd introduced the relational model in 1970 [[Codd 1970](bibliography.md#ref-codd1970)].
 In his model a relation is a mathematical set of *tuples*.
@@ -79,6 +80,7 @@ pub type Rel = Rc<dyn Relation>;
 
 Base tables and operators all implement `Relation`.
 An operator holds its inputs as `Rel`s, so an expression forms a tree: tables at the leaves, operators above them.
+[Chapter 3](notation.md#reading-nested-formulas-and-trees) shows how to read such a tree.
 
 The trait uses a few basic types.
 A tuple is a map from attribute name to value.
@@ -162,8 +164,12 @@ $A(\mathrm{exams}) = \{\mathrm{exams.sid}, \mathrm{exams.course}, \mathrm{exams.
 ## The example tables {#example-tables}
 
 The examples in this book use two small tables.
-The first holds students.
-Each row records an id, a name and a major:
+The `students` table records an id, a name and a major for each student.
+The `exams` table records the id of the student who took each exam, the course and the grade.
+Each student id in `exams` refers to a row in `students`:
+
+<div class="tables">
+<div>
 
 | id   | name | major     |
 |------|------|-----------|
@@ -173,13 +179,8 @@ Each row records an id, a name and a major:
 | NULL | Dee  | CS        |
 
 <p class="cap">The <code>students</code> table.</p>
-
-One student, Dee, has no id.
-She is there on purpose, because NULLs are where rewrites usually go wrong.
-
-The second holds exam results.
-Each row records the id of the student who took the exam, a course and a grade.
-Each student id refers to a row in the students table:
+</div>
+<div>
 
 <table class="data">
 <thead><tr><th>sid</th><th>course</th><th>grade</th></tr></thead>
@@ -193,21 +194,22 @@ Each student id refers to a row in the students table:
 </tbody>
 </table>
 
-<p class="cap">The <code>exams</code> table used throughout.</p>
+<p class="cap">The <code>exams</code> table.</p>
+</div>
+</div>
 
-Two rows in this table are there on purpose, like Dee.
-The highlighted row is an exact copy of the row above it: Ann's DB exam appears twice.
+Three rows are there on purpose.
+Dee, a student without an id, is there because NULLs are where rewrites usually go wrong.
+In `exams`, the highlighted row is an exact copy of the row above it: Ann's DB exam appears twice.
 Because relations are bags, the copy is a real second row.
 `COUNT(*)` counts it, and `SUM` over the grades adds its grade twice.
-The last exam has no student id.
+The last exam has no student id, so it belongs to no student.
 
 Both tables are adapted from the running example in Neumann and Kemper's paper on unnesting [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)], keeping only the columns this book's examples read.
 
 ## Renaming (ρ)
 
-<!-- REVIEW: Fold: this was the lede of the renaming chapter. Rework the transition into this section in step 3. -->
-
-The first operator is rename, written $\rho$ (rho).
+The simplest operator on a relation is rename, written $\rho$ (rho).
 It keeps the rows of its input as they are and gives the attributes a new qualifier.
 For example, the attributes of $\rho_{e}(\mathrm{exams})$ are `e.sid`, `e.course` and so on.
 
@@ -264,7 +266,7 @@ impl Relation for Rename {
 The function `rename(input, "e")` builds a `Rename`.
 The method `input.rename("e")` does the same and reads left to right, like `exams AS e` in SQL.
 
-### Why rename
+### Uses of renaming
 
 A rename plays the same role as a local variable name in Rust.
 A `let` binding gives a value a name that suits the code around it, and $\rho$ does the same for a table expression.
@@ -319,17 +321,42 @@ The rewrites in this book never need to rename anything themselves.
 The rest of the book therefore renames every table up front and leaves $\rho$ out of the formulas.
 The SQL gives `students` the alias `s` and `exams` the alias `e`.
 The algebra writes `students` and `exams`, but their attributes are `s.id`, `e.sid` and so on.
-In Rust, the helpers `students()` and `exams()` return the renamed tables: `exams()` is equivalent to `exams_table().rename("e")`, and a test checks that.
+In Rust, the helpers `students()` and `exams()` return the renamed tables.
 
-## Next: operators
+## Equivalent expressions
 
-<!-- REVIEW: Fold: renaming now comes before this section, so "the only table expression is a single table" no longer holds. Reword in step 3. -->
+Two expressions are *equivalent* when they produce the same bag of rows for every possible content of the tables they read.
+The algebra writes $T_{1} \equiv T_{2}$.
+With the multiplicity from [chapter 3](notation.md#collections), $T_{1} \equiv T_{2}$ means that every tuple $t$ has the same number of copies on both sides: $m_{T_{1}}(t) = m_{T_{2}}(t)$.
+The order of the rows doesn't matter, but the number of copies does.
 
-Up to now, the only table expression is a single table.
-The following chapters introduce the operators, one per chapter.
-Each operator takes one or two table expressions and produces a new one, which is what lets operators nest.
-Every chapter shows the operator in SQL, in the algebra and in `cod`, and, where there are any, the laws that relate it to the operators before it.
+An equivalence written with variables, such as $T$ for any table expression, is a *law*: it holds whatever the variables stand for.
+Laws are the relational counterpart of the integer rules in chapter 2.
+Renaming has a simple one: renaming twice is the same as renaming once, to the last name.
 
-The next chapter starts with another simple operator: one that gives a table expression a new name.
+<div class="law"><span class="lname">renames collapse</span><span class="lf">$\rho_{n}(\rho_{k}(T)) \equiv \rho_{n}(T)$</span></div>
 
-<!-- REVIEW: Fold: renaming is now a section of this chapter, and the next chapter is selection. Reword in step 3. -->
+The law follows from the definition by counting copies.
+Both sides turn each copy of a tuple $t$ of $T$ into one tuple, and it's the same tuple on both sides: every attribute $\mathrm{x.c}$ ends up as $\mathrm{n.c}$, with its value unchanged.
+Follow Ann's DB exam.
+It has two copies in `exams`, so both sides produce two copies of `[e.course: 'DB', e.grade: 2, e.sid: 1]` when $n$ is `e`.
+Every tuple of the result is counted the same way on both sides, so the two bags are equal.
+
+In `cod`, a test checks a law on the example tables with `assert_equivalent`.
+It evaluates both expressions and compares their rows as bags, copies included:
+
+```rust
+// ρ_e(ρ_x(exams)) ≡ ρ_e(exams)
+let lhs = exams_table().rename("x").rename("e");
+let rhs = exams_table().rename("e");
+assert_equivalent(&lhs, &rhs);
+```
+
+A test like this checks the law on one content of the tables.
+The law itself holds because of the definition, for every content.
+The same test checks that `exams()` is equivalent to `exams_table().rename("e")`.
+
+The next chapters introduce the operators that compute new results.
+Each one takes one or two table expressions and produces a new one, which is what lets operators nest.
+Each chapter shows its operator in SQL, in the algebra and in `cod`, together with the laws that say which changes to an expression keep its result.
+The first of them, selection, keeps only some of the rows.

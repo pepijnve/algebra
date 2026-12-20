@@ -118,6 +118,10 @@ fn renaming() {
     assert_eq!(e.attrs(), attrs(&["e.sid", "e.course", "e.grade"]));
     // The helpers return the tables already renamed: exams() is ρ_e(exams).
     assert_equivalent(&e, &exams());
+    // ρ_e(ρ_x(exams)) ≡ ρ_e(exams)
+    let lhs = exams_table().rename("x").rename("e");
+    let rhs = exams_table().rename("e");
+    assert_equivalent(&lhs, &rhs);
     // Two copies of the same table, with distinct names.
     let e1 = exams_table().rename("e1");
     let e2 = exams_table().rename("e2");
