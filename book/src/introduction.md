@@ -5,6 +5,12 @@ An optimizer rule replaces a plan with a cheaper one that should give the same a
 A developer rewrites a slow query by hand for the same reason.
 Either way, the new query has to return the same rows as the old one for every possible content of the tables, not only for the data at hand.
 
+With numbers, a rewrite can be checked without knowing the values.
+Replacing $2 \cdot x + 3 \cdot x$ with $5 \cdot x$ is correct whatever $x$ is, because the step follows a rule that holds for every number.
+Merging two `.filter` calls on an iterator into one is correct in the same way, whatever the elements are.
+A query rewrite needs an argument of the same kind.
+Running both queries on some example tables can show that a rewrite is incorrect, but never that it's correct for every possible table.
+
 This chapter starts with a small rewrite that returns the correct answer on some example data, but is incorrect in general.
 It then looks at why SQL makes mistakes like that one hard to see, and at what relational algebra offers instead.
 It ends with a harder rewrite, which the book comes back to in chapter 15.
