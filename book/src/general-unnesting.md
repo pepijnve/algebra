@@ -147,8 +147,8 @@ Dee's id is NULL, so `e.sid = s.id` never holds for her and her count is 0 as we
 Each piece of the "after" plan comes from one law: $D = \Pi^{\mathrm{set}}_{\mathrm{s.id}}(\mathrm{students})$ from step 1, pushed through $\sigma$, then the $\Gamma_{\emptyset}$ law, and finally $D \times \mathrm{exams}$ where the dependency ends.
 The library's tests also check that the $\Gamma_{\emptyset}$ law is needed: if it's replaced by the ordinary $\Gamma$ law, the count-bug tests fail.
 
-> A final optional step, from the 2015 paper [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)]: when every attribute of $D$ is bound by an equality like `e.sid = s.id`, the join with $D$ can be replaced by computing `s.id` from `e.sid`.
+> A final optional step, from the 2015 paper [[Neumann and Kemper 2015, §3.3](bibliography.md#ref-neumann2015)]: when every attribute of $D$ is bound by an equality like `e.sid = s.id`, the join with $D$ can be replaced by computing `s.id` from `e.sid`.
 > Whether that's faster depends on how selective $D$ is, so it's an optimizer choice.
 > The library doesn't do it.
 
-The same machinery handles query Q2 from the 2015 paper [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)], whose correlation is a disjunction over three outer columns: `tests/unnesting.rs`, `paper_q2_disjunctive_correlation`.
+The same machinery handles query Q2 from the 2015 paper [[Neumann and Kemper 2015, §1](bibliography.md#ref-neumann2015)], whose correlation is a disjunction over three outer columns: `tests/unnesting.rs`, `paper_q2_disjunctive_correlation`.

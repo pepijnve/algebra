@@ -62,9 +62,10 @@ The snippet also uses a q that no snippet defines. -->
 
 ## What the 2025 paper changes
 
-In *Improving Unnesting of Complex Queries* [[Neumann 2025](bibliography.md#ref-neumann2025)], Neumann shows that this bottom-up order can degenerate on deeply nested queries, such as SQL generated from user-defined functions.
+In *Improving Unnesting of Complex Queries* [[Neumann 2025, §2.3](bibliography.md#ref-neumann2025)], Neumann shows that this bottom-up order can degenerate on deeply nested queries, such as SQL generated from user-defined functions.
 In his example, after unnesting the lower dependent join, the outer pass ends up evaluating the inner query over the *cross product* of two domains: every combination of values from both, instead of only the combinations that actually occur together.
-With a few thousand values in each domain, that's millions of evaluations instead of thousands.
+The result is still correct, because a later join removes the combinations that don't occur, but computing them is wasted work.
+If each domain has a few thousand values, the cross product has millions of combinations, while the join of the two tables may have only thousands.
 The paper proposes a top-down variant that avoids this.
 
 > The library implements only the 2015 bottom-up algorithm so far.

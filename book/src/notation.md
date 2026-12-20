@@ -119,7 +119,9 @@ In a set, every multiplicity is 0 or 1.
 The tables so far list the elements of a collection one by one.
 Set-builder notation describes a collection by a rule instead.
 It's the most important formula in this chapter: later chapters define most relational operators with it.
-Those definitions follow the notation of Moerkotte's *Building Query Compilers* [[Moerkotte, Figure 2.1](bibliography.md#ref-moerkotte)].
+Those definitions follow the notation of Moerkotte's *Building Query Compilers* [[Moerkotte, §7.1.2](bibliography.md#ref-moerkotte)].
+Moerkotte calls the notation a *bag constructor* when it builds a bag, and marks it with a subscript: $\{ x \mid x \in B \}_{b}$.
+This book leaves the subscript out, because its definitions all build bags.
 
 The notation has two parts, separated by a vertical bar.
 The right of the bar says where values come from and which conditions they must meet.

@@ -16,21 +16,26 @@ Because a relation is a set, every tuple in it is distinct.
 Duplicate tuples aren't allowed.
 
 SQL came a few years later, and it grew directly out of Codd's work.
-In 1972, Donald Chamberlin of IBM attended a tutorial on the relational model and met Codd there [[Chamberlin 2024](bibliography.md#ref-chamberlin2024)].
+In December 1972, Donald Chamberlin of IBM attended Chris Date's tutorial on relational databases at the COINS-72 symposium.
+He met Codd there for the first time [[Chamberlin 2024](bibliography.md#ref-chamberlin2024)].
 He and his IBM colleague Raymond Boyce dropped their work on the older network data model and started designing a query language for Codd's relations.
-They thought Codd's ideas would get more traction if they were expressed in terms that were familiar to people who weren't mathematicians.
+They thought Codd's ideas might get more traction if they were expressed in terms that were familiar to people who weren't mathematicians.
 The result, in 1974, was SEQUEL [[Chamberlin and Boyce 1974](bibliography.md#ref-chamberlin1974)].
-They wanted people with no programming experience to be able to read it, so they modelled it on a small subset of English.
-SEQUEL was developed further in IBM's System R project and later renamed SQL.
+They wanted a user with no programming experience to understand a simple query by reading it, so they made queries resemble English.
+SEQUEL evolved further in IBM's System R project.
+In 1977, its name was shortened to SQL [[Chamberlin 2024](bibliography.md#ref-chamberlin2024)].
 
 SQL ended up making a different choice about duplicates: a SQL table, unlike Codd's relation, can contain the same row more than once.
 Chamberlin explains the reasoning as a trade-off [[Chamberlin 2024](bibliography.md#ref-chamberlin2024)].
-Removing duplicates means sorting or hashing every row, and many queries can't produce duplicates in practice anyway, so SQL leaves the choice to the query writer.
+Removing duplicates means sorting or hashing every row.
+In many queries, duplicates are unlikely or the user doesn't mind a few, so SQL leaves the choice to the query writer.
 Plain `SELECT` keeps duplicates, and `SELECT DISTINCT` removes them.
 The same applies to stored data.
 If a shopping cart holds three identical cartons of milk, a table can hold three identical rows instead of one row with a count.
 Codd objected to that.
-He is often quoted as saying "If something is true, saying it again doesn't make it any truer" [[Darwen](bibliography.md#ref-darwen)].
+In 1990 he listed duplicate rows as the first of three serious flaws in SQL [[Codd 1990, §23.1](bibliography.md#ref-codd1990)].
+His position was that "duplicate rows within relations ought to be prohibited".
+He argued that "a fact is a fact, and in a computer its truth is adequately claimed by one assertion: the claim of its truth is not enhanced by repeated assertions" [[Codd 1990, §23.2.1](bibliography.md#ref-codd1990)].
 
 Chapter 3 gave each choice a name.
 A set contains each element at most once.
@@ -205,7 +210,8 @@ Because relations are bags, the copy is a real second row.
 `COUNT(*)` counts it, and `SUM` over the grades adds its grade twice.
 The last exam has no student id, so it belongs to no student.
 
-Both tables are adapted from the running example in Neumann and Kemper's paper on unnesting [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)], keeping only the columns this book's examples read.
+Both tables are adapted from the schema of the running example in Neumann and Kemper's paper on unnesting [[Neumann and Kemper 2015, §1](bibliography.md#ref-neumann2015)], keeping only the columns this book's examples read.
+The rows are this book's own.
 
 ## Renaming (ρ)
 
@@ -312,7 +318,7 @@ exams_table().rename("e")
 
 ### Renaming once, up front
 
-Neumann and Kemper assume that "all relations occuring in a query will have unique attribute names, even if they reference the same physical table" [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)].
+Neumann and Kemper assume that "all relations occuring in a query will have unique attribute names, even if they reference the same physical table" [[Neumann and Kemper 2015, §2](bibliography.md#ref-neumann2015)].
 One way to meet that assumption is to rename every table an expression reads, once, before any rewriting starts.
 Because no two inputs then share an attribute name, combining a row from one input with a row from another never produces two attributes with the same name.
 Joins, in chapter 8, rely on that.

@@ -22,7 +22,7 @@ The `cod` library is an unoptimised, row-at-a-time `LogicalPlan` and `ExecutionP
 ## DataFusion today does simple unnesting
 
 DataFusion's decorrelation rules (`DecorrelatePredicateSubquery`, `ScalarSubqueryToJoin` and `DecorrelateLateralJoin`) are built on `PullUpCorrelatedExpr`.
-Its doc comment says that it pulls up "the correlated expressions (contains outer reference columns) from the inner subquery's 'Filter'", and adds the needed columns to the subquery's projection or aggregate so they can become join keys.
+Its doc comment says that it pulls up "the correlated expressions(contains outer reference columns) from the inner subquery's 'Filter'", and adds the needed columns to the subquery's projection or aggregate so they can become join keys.
 It also has dedicated handling for the count bug.
 In this book's terms, that's predicate pull-up from chapter 13, plus a special case for the $\Gamma_{\emptyset}$ problem from chapter 14.
 

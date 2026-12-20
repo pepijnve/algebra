@@ -121,5 +121,7 @@ Revisit that example here and show that the definitions make the difference visi
 Ann appears once in one and three times in the other.
 That answers chapter 2's claim that there is "no small law to apply". -->
 
-> HyPer has two more kinds [[Neumann et al. 2017](bibliography.md#ref-neumann2017)], the single join (for scalar subqueries that must return at most one row) and the mark join (for `EXISTS` inside a disjunction).
+> HyPer has two more kinds.
+> The single join is for scalar subqueries, which must return at most one row [[Neumann et al. 2017, §3.2](bibliography.md#ref-neumann2017)].
+> The mark join is for predicate subqueries such as `EXISTS` that a semi join can't express, for example inside a disjunction [[Neumann et al. 2017, §3.3](bibliography.md#ref-neumann2017)].
 > The `cod` library doesn't implement them.
