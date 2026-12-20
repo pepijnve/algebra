@@ -343,3 +343,105 @@ fn two_levels_of_nesting() {
     let out = check_decorrelate(&q);
     println!("{}", explain_short(&out));
 }
+
+/// Each row's `s.name` with the value of `attr`, sorted by name.
+fn name_and(rel: &Rel, attr: &str) -> Vec<(Value, Value)> {
+    let mut pairs: Vec<(Value, Value)> =
+        run(rel).iter().map(|t| (t.get("s.name").unwrap().clone(), t.get(attr).unwrap().clone())).collect();
+    pairs.sort();
+    pairs
+}
+
+/// A scalar subquery whose correlation is a filter: simple unnesting turns
+/// the dependent single join into a regular one.
+///
+/// ```sql
+/// select s.name, (select e.grade from exams e
+///                 where e.sid = s.id and e.course = 'AI') as ai
+/// from students s
+/// ```
+#[test]
+fn scalar_subquery_is_a_single_join() {
+    let sub = project(
+        select(exams(), corr("e").and(col("e.course").eq(lit("AI")))),
+        attrs(&["e.grade"]),
+    );
+    let q = project(dep_single_join(students(), sub, Expr::always()), attrs(&["s.name", "e.grade"]));
+    let out = check_decorrelate(&q);
+    let null = Value::Null;
+    assert_eq!(
+        name_and(&out, "e.grade"),
+        vec![("Ann".into(), null.clone()), ("Bob".into(), 5.into()), ("Cid".into(), null.clone()), ("Dee".into(), null)]
+    );
+}
+
+/// Decorrelating a single join keeps its error: Ann took DB twice.
+#[test]
+#[should_panic(expected = "has 2 matches")]
+fn decorrelated_single_join_still_fails_on_two_matches() {
+    let sub = project(select(exams(), corr("e").and(col("e.course").eq(lit("DB")))), attrs(&["e.grade"]));
+    let q = dep_single_join(students(), sub, Expr::always());
+    bag(&decorrelate(&q));
+}
+
+/// A scalar aggregate as a single join. The correlation sits below the
+/// aggregate, so this needs D.
+///
+/// ```sql
+/// select s.name, (select min(e.grade) from exams e where e.sid = s.id) as best
+/// from students s
+/// ```
+#[test]
+fn scalar_aggregate_single_join_needs_d() {
+    let sub = group_by(select(exams(), corr("e")), attrs(&[]), vec![("best", Agg::Min("e.grade".into()))]);
+    let q = project(dep_single_join(students(), sub, Expr::always()), attrs(&["s.name", "best"]));
+    let out = check_decorrelate(&q);
+    assert!(explain(&out).contains("Π_set"), "{}", explain(&out));
+    let null = Value::Null;
+    assert_eq!(
+        name_and(&out, "best"),
+        vec![("Ann".into(), 2.into()), ("Bob".into(), 1.into()), ("Cid".into(), null.clone()), ("Dee".into(), null)]
+    );
+}
+
+/// The paper's motivating example for the mark join: `EXISTS` inside a
+/// disjunction, which a semi join can't express.
+///
+/// ```sql
+/// select s.name from students s
+/// where exists (select * from exams e where e.sid = s.id) or s.major = 'Math'
+/// ```
+#[test]
+fn exists_in_a_disjunction_is_a_mark_join() {
+    let marked = dep_mark_join(students(), select(exams(), corr("e")), "has_exam", Expr::always());
+    let q = project(
+        select(marked, col("has_exam").or(col("s.major").eq(lit("Math")))),
+        attrs(&["s.name"]),
+    );
+    let out = check_decorrelate(&q);
+    // Ann and Bob have exams; Cid has none but studies Math.
+    let names: Vec<Value> = bag(&out).iter().map(|t| t.get("s.name").unwrap().clone()).collect();
+    assert_eq!(names, vec![Value::from("Ann"), Value::from("Bob"), Value::from("Cid")]);
+}
+
+/// A mark join whose correlation sits below an aggregate, so it needs D.
+///
+/// ```sql
+/// select s.name, exists (select e.course from exams e where e.sid = s.id
+///                        group by e.course having count(*) > 1) as retook
+/// from students s
+/// ```
+#[test]
+fn mark_join_with_correlation_below_an_aggregate_needs_d() {
+    let per_course = group_by(select(exams(), corr("e")), attrs(&["e.course"]), vec![("n", Agg::CountStar)]);
+    let retakes = select(per_course, lit(1).lt(col("n")));
+    let q = project(dep_mark_join(students(), retakes, "retook", Expr::always()), attrs(&["s.name", "retook"]));
+    let out = check_decorrelate(&q);
+    assert!(explain(&out).contains("Π_set"), "{}", explain(&out));
+    // Only Ann took a course (DB) twice.
+    let f = || Value::Bool(false);
+    assert_eq!(
+        name_and(&out, "retook"),
+        vec![("Ann".into(), Value::Bool(true)), ("Bob".into(), f()), ("Cid".into(), f()), ("Dee".into(), f())]
+    );
+}

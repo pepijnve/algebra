@@ -655,6 +655,12 @@ pub fn dep_anti_join(left: Rel, right: Rel, pred: Expr) -> Rel {
 pub fn dep_left_outer_join(left: Rel, right: Rel, pred: Expr) -> Rel {
     dep_join_with(JoinKind::LeftOuter, left, right, pred, Attrs::new())
 }
+pub fn dep_single_join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    dep_join_with(JoinKind::Single, left, right, pred, Attrs::new())
+}
+pub fn dep_mark_join(left: Rel, right: Rel, marker: &str, pred: Expr) -> Rel {
+    dep_join_with(JoinKind::Mark(marker.to_string()), left, right, pred, Attrs::new())
+}
 
 impl Relation for DependentJoin {
     fn attrs(&self) -> Attrs {
