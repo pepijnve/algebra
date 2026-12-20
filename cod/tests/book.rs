@@ -330,6 +330,77 @@ fn law_filter_through_projection() {
 }
 
 #[test]
+fn projection_first_rewrite() {
+    let db = col("e.course").eq(lit("DB"));
+    let good = col("e.grade").lt(lit(3));
+    let sid = attrs(&["e.sid"]);
+    let sid_grade = attrs(&["e.sid", "e.grade"]);
+
+    let steps = [
+        // start: Π_sid(σ_grade<3(Π_sid,grade(σ_course='DB'(exams))))
+        project(select(project(select(exams(), db.clone()), sid_grade.clone()), good.clone()), sid.clone()),
+        // filter through projection
+        project(project(select(select(exams(), db.clone()), good.clone()), sid_grade.clone()), sid.clone()),
+        // projections collapse
+        project(select(select(exams(), db.clone()), good.clone()), sid.clone()),
+        // filters merge
+        project(select(exams(), good.and(db)), sid.clone()),
+    ];
+    for pair in steps.windows(2) {
+        assert_equivalent(&pair[0], &pair[1]);
+    }
+    // Ann's DB exam, recorded twice, and Bob's DB exam.
+    let sids = |rows| bag(&scan("e", &["sid"], rows));
+    assert_eq!(bag(&steps[3]), sids(vec![row![1], row![1], row![2]]));
+}
+
+#[test]
+fn projection_first_rewrite_with_iterators() {
+    struct Exam { sid: Option<i64>, course: &'static str, grade: i64 }
+    let exams = vec![
+        Exam { sid: Some(1), course: "DB", grade: 2 },
+        Exam { sid: Some(1), course: "DB", grade: 2 },
+        Exam { sid: Some(1), course: "OS", grade: 4 },
+        Exam { sid: Some(2), course: "DB", grade: 1 },
+        Exam { sid: Some(2), course: "AI", grade: 5 },
+        Exam { sid: None, course: "AI", grade: 3 },
+    ];
+
+    // before
+    let db: Vec<(Option<i64>, i64)> = exams.iter()
+        .filter(|e| e.course == "DB")
+        .map(|e| (e.sid, e.grade))
+        .collect();
+    let before: Vec<Option<i64>> = db.iter()
+        .filter(|&&(_, grade)| grade < 3)
+        .map(|&(sid, _)| sid)
+        .collect();
+
+    // after
+    let after: Vec<Option<i64>> = exams.iter()
+        .filter(|e| e.course == "DB" && e.grade < 3)
+        .map(|e| e.sid)
+        .collect();
+
+    assert_eq!(before, after);
+    assert_eq!(after, vec![Some(1), Some(1), Some(2)]);
+}
+
+#[test]
+fn projection_tempting_collapse() {
+    // Π_sid(Π^set_sid,course(exams))  is not  Π_sid(exams)
+    let sid = attrs(&["e.sid"]);
+    let lhs = project(set_project(exams(), attrs(&["e.sid", "e.course"])), sid.clone());
+    let rhs = project(exams(), sid);
+    let diff = assert_not_equivalent(&lhs, &rhs);
+    // The extra row is Ann's duplicate DB exam.
+    let sids = |rows| bag(&scan("e", &["sid"], rows));
+    assert_eq!(diff, BagDifference { only_lhs: vec![], only_rhs: sids(vec![row![1]]) });
+    assert_eq!(run(&lhs).len(), 5);
+    assert_eq!(run(&rhs).len(), 6);
+}
+
+#[test]
 fn rewrite_step_by_step() {
     // SELECT s.name FROM students s, exams e
     // WHERE s.id = e.sid AND s.major = 'CS' AND e.grade < 3

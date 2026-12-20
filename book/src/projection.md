@@ -124,7 +124,7 @@ Explain it here, or rename the helper. -->
 
 ## Laws
 
-<div class="law"><span class="lf">$\Pi_{A}(\Pi_{B}(T)) \equiv \Pi_{A}(T)$</span><span class="cond">if $A \subseteq B$</span></div>
+<div class="law"><span class="lname">projections collapse</span><span class="lf">$\Pi_{A}(\Pi_{B}(T)) \equiv \Pi_{A}(T)$</span><span class="cond">if $A \subseteq B$</span></div>
 
 Projecting to $B$ and then to $A$ gives the same rows as projecting to $A$ directly, because $\Pi$ only drops columns and never touches the number of rows.
 The condition $A \subseteq B$ is needed because the outer projection can only keep columns that the inner one kept.
@@ -133,7 +133,7 @@ The condition $A \subseteq B$ is needed because the outer projection can only ke
 
 Removing duplicates a second time changes nothing, because after the first time there are none left.
 
-<div class="law"><span class="lf">$\sigma_{p}(\Pi_{A}(T)) \equiv \Pi_{A}(\sigma_{p}(T))$</span><span class="cond">if $p$ reads only $A$</span></div>
+<div class="law"><span class="lname">filter through projection</span><span class="lf">$\sigma_{p}(\Pi_{A}(T)) \equiv \Pi_{A}(\sigma_{p}(T))$</span><span class="cond">if $p$ reads only $A$</span></div>
 
 A filter and a projection can swap places.
 $\Pi$ never removes rows, and it works on each row by itself.
@@ -150,6 +150,131 @@ let lhs = select(project(exams(), a.clone()), p.clone());
 let rhs = project(select(exams(), p.clone()), a.clone());
 assert_equivalent(&lhs, &rhs);
 ```
+
+## A first rewrite
+
+The filter law from chapter 6 and the laws above are already enough to simplify a nested query.
+The query below keeps the DB exams with their student id and grade.
+From those, it keeps the exams with a grade below 3, and then only the student id:
+
+<div class="two">
+
+<div class="code">
+<div class="lab">Before</div>
+
+```sql
+SELECT t.sid
+FROM (SELECT e.sid, e.grade
+      FROM exams e
+      WHERE e.course = 'DB') AS t
+WHERE t.grade < 3
+```
+
+</div>
+
+<div class="code">
+<div class="lab">After</div>
+
+```sql
+SELECT e.sid
+FROM exams e
+WHERE e.course = 'DB' AND e.grade < 3
+```
+
+</div>
+
+</div>
+
+SQL needs a name, `t`, for the inner result before the outer query can read it.
+The algebra nests the inner expression directly, so its attributes keep their names.
+Each line below is equivalent to the line above it, by the law named next to it:
+
+<div class="ladder long">
+<ol class="equiv">
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">start: the SQL before the rewrite</span></li>
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.grade} < 3}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">filter through projection: e.grade &lt; 3 reads only {e.sid, e.grade}</span></li>
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams})))$</span><span class="why">projections collapse: {e.sid} ⊆ {e.sid, e.grade}</span></li>
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3 \land \mathrm{e.course} = \str{DB}}(\mathrm{exams}))$</span><span class="why">filters merge (chapter 6)</span></li>
+</ol>
+</div>
+
+Each step looks at one part of the expression and checks one condition.
+Both ends return three rows: `[e.sid: 1]` twice for Ann's DB exam, which is recorded twice, and `[e.sid: 2]` for Bob's DB exam.
+A test builds every line and checks it against the next one with `assert_equivalent`.
+
+In SQL, the same change removes the subquery and moves its condition into the outer `WHERE`.
+It's safe for the same two reasons.
+The outer condition reads only a column that the subquery keeps, and the subquery keeps one row for every exam it reads, because it has no `DISTINCT` or `GROUP BY`.
+The SQL shows neither reason, and no rule names them, so you have to find and check both yourself.
+
+With Rust iterators over a `Vec` of plain structs, as in chapter 2, the change looks like this:
+
+```rust
+// before
+let db: Vec<(Option<i64>, i64)> = exams.iter()
+    .filter(|e| e.course == "DB")
+    .map(|e| (e.sid, e.grade))
+    .collect();
+let before: Vec<Option<i64>> = db.iter()
+    .filter(|&&(_, grade)| grade < 3)
+    .map(|&(sid, _)| sid)
+    .collect();
+
+// after
+let after: Vec<Option<i64>> = exams.iter()
+    .filter(|e| e.course == "DB" && e.grade < 3)
+    .map(|e| e.sid)
+    .collect();
+```
+
+The iterator version uses the same laws.
+Merging the two `.filter` calls is the iterator law from chapter 2.
+Moving the grade filter before the `.map` is the filter through projection law.
+The compiler even checks part of its condition: a filter that read `course` wouldn't compile after the `.map`, because the tuples no longer have that field.
+For a query over one table, iterators are as easy to change as the algebra.
+The difference shows once a query combines tables, as the loops at the end of chapter 2 showed.
+Chapter 10 rewrites a query with a join, using the same kind of small steps.
+
+## A step that fails
+
+One more step looks just as routine, but is wrong.
+Collapsing projections is a law about two plain projections.
+Applied with a $\Pi^{\mathrm{set}}$ inside, it drops the deduplication:
+
+<div class="f">$\Pi_{\mathrm{e.sid}}(\Pi^{\mathrm{set}}_{\mathrm{e.sid}, \mathrm{e.course}}(\mathrm{exams})) \not\equiv \Pi_{\mathrm{e.sid}}(\mathrm{exams})$</div>
+
+In SQL, the left side is `SELECT t.sid FROM (SELECT DISTINCT e.sid, e.course FROM exams e) AS t`: each student's id once for every course they took.
+The right side is `SELECT e.sid FROM exams e`, which drops the `DISTINCT` because the outer query doesn't have one.
+Follow Ann.
+She has three exam rows: two identical DB rows and one OS row.
+$\Pi^{\mathrm{set}}$ keeps one row for each of her two courses, so the left side has `[e.sid: 1]` twice.
+The right side keeps all three rows, so it has `[e.sid: 1]` three times.
+The left side returns five rows and the right side six.
+
+The test uses `assert_not_equivalent`, the counterpart of `assert_equivalent`.
+It checks that the two sides return different bags, and prints the rows that only one side has, counting copies:
+
+```rust
+let sid = attrs(&["e.sid"]);
+let lhs = project(set_project(exams(), attrs(&["e.sid", "e.course"])), sid.clone());
+let rhs = project(exams(), sid);
+assert_not_equivalent(&lhs, &rhs);
+```
+
+<div class="code out">
+<div class="lab">Output</div>
+
+```text
+only in lhs:
+only in rhs:
+[e.sid: 1]
+```
+
+</div>
+
+The extra row is Ann's duplicate DB exam.
+Like cancelling a factor of 0 in chapter 2, the wrong step looks like an ordinary application of a law.
+The law it applies is about two plain projections, and here the inner projection removes duplicates.
 
 The difference between the two projections matters later in the book.
 The subquery rewrites in chapter 15 use $\Pi^{\mathrm{set}}$ to build a list of values without duplicates, and several of their laws are only valid *because* that list has no duplicates, the same way $x / x = 1$ needs $x \neq 0$.
