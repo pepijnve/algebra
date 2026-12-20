@@ -53,4 +53,10 @@ The claims in this chapter were checked against the main branch in December 2026
 
 In the `cod` library each step is small.
 In DataFusion they're bigger, because real plans have more node types and richer expressions.
-But the hard part was always knowing which rewrites are correct, and the algebra gives that as a short list of laws, each with a side condition that can be checked with `schema()` and outer references.
+The size of the code was never the hard part, though.
+The hard part is knowing which rewrites are correct.
+The introduction started with a rewrite from `IN` to a join that looked routine.
+Its `DISTINCT` fix returned the right rows, until a second student was called Ann.
+SQL gave no hint of either mistake.
+The algebra turns a rewrite into a chain of steps, each justified by a law, and the law's condition says when the step is allowed.
+In DataFusion, those conditions can be checked with `schema()` and outer references.
