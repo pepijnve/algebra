@@ -1,0 +1,61 @@
+# cod
+
+A teaching model of relational algebra, for explaining Neumann's correlated
+subquery unnesting to people who know Rust and DataFusion but not the math.
+
+The model in one sentence: a relational expression is a generator of tuples
+that may read some attributes (its free variables) from an environment, and
+a dependent join is the only operator that fills that environment.
+
+```rust
+pub trait Relation {
+    fn attrs(&self) -> Attrs;                                  // A(T)
+    fn free(&self) -> Attrs;                                   // F(T)
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>>;
+}
+```
+
+## Choices, and where they come from
+
+| Choice | Why |
+| --- | --- |
+| Tuples are `BTreeMap<attr name, Value>` | The papers assume globally unique attribute names, so `l ∘ r` is a map union and `env` lookups are by name. |
+| Bag semantics everywhere | The papers preserve SQL multiset semantics. Duplicates are kept by every operator. |
+| `set_project` dedups | Only the domain `D` is a set: "it is important to implement the projection in the true, duplicate-eliminating semantics" (2015, §3.2). |
+| `Value::Null == Value::Null` | The natural join on `D` and the `=_A` comparison use IS semantics: "NULL is considered a dedicated value, and two NULLs compare as equal" (2025, §2.2; 2015, §2). |
+| `Expr::Eq` is SQL `=` (NULL in, NULL out) | Ordinary predicates written in the query keep SQL's three-valued logic. `Expr::IsNotDistinct` is there for the `D` join. |
+| Nested loops, `Rc`, cloning | Readability over speed. No lifetimes in the public API. |
+
+## Layout
+
+- `src/value.rs`: `Value`, `Tuple`, `Attrs`
+- `src/expr.rs`: scalar predicates
+- `src/rel.rs`: the `Relation` trait, `run`, `bag`, `explain`
+- `src/ops.rs`: scan, σ, χ, Π, Π_set, Γ, ⋈ / ⋉ / ▷ / ⟕ and their dependent variants
+- `src/unnest.rs`: the rewrites. `decorrelate` runs the 2015 bottom-up algorithm:
+  simple unnesting (`pull_up_predicates`) first, then D and the push-down rules (`push_down`)
+- `tests/operators.rs`: what each operator does, and A(T) / F(T)
+- `tests/simple_unnesting.rs`: the simple unnesting identities, written out by hand
+- `tests/unnesting.rs`: every push-down rule, plus the paper's Q1 and Q2, the count bug and a two-level nesting,
+  each checked by evaluating the expression before and after `decorrelate`
+- `tests/book.rs`: every code sample from the relational algebra book, so the book cannot drift from the code
+
+Run `cargo test`. `explain(&rel)` prints an expression with A and F on each node (`explain_short` shows only non-empty F):
+
+```
+⋈dep[true]    A={e.course, e.grade, e.sid, s.id, s.major, s.name, s.year} F={}
+  scan s    A={s.id, s.major, s.name, s.year} F={}
+  σ[s.id = e.sid]    A={e.course, e.grade, e.sid} F={s.id}
+    scan e    A={e.course, e.grade, e.sid} F={}
+```
+
+## How the rewrites inspect expressions
+
+Expressions stay `Rc<dyn Relation>`. A rule pattern-matches with
+`downcast::<Select>(&rel)`, which is `Any::downcast_ref` under the hood,
+and rebuilds with the same constructors you use to write expressions.
+
+## Not yet
+
+The 2025 top-down variant (one D for stacked dependent joins), set
+operations, single and mark joins, and the DataFusion `LogicalPlan` mapping.

@@ -1,0 +1,170 @@
+//! Scalar expressions: the predicates in `σ_p` and `⋈_p`.
+//!
+//! An expression is evaluated against one tuple. For a join predicate that
+//! tuple is `env ∘ l ∘ r`, so a column reference can resolve to the left
+//! side, the right side, or an outer binding from a dependent join higher up.
+
+use crate::value::{Attr, Attrs, Tuple, Value};
+use std::fmt;
+
+#[derive(Clone, Debug)]
+pub enum Expr {
+    /// A column reference, e.g. `s.id`.
+    Col(Attr),
+    /// A constant.
+    Lit(Value),
+    /// SQL `=`: NULL if either side is NULL (three-valued logic).
+    Eq(Box<Expr>, Box<Expr>),
+    /// SQL `<`: NULL if either side is NULL.
+    Lt(Box<Expr>, Box<Expr>),
+    /// `IS NOT DISTINCT FROM`: never NULL, and NULL matches NULL.
+    /// This is the comparison the papers use for the join on `D`.
+    IsNotDistinct(Box<Expr>, Box<Expr>),
+    And(Box<Expr>, Box<Expr>),
+    Or(Box<Expr>, Box<Expr>),
+    Not(Box<Expr>),
+    /// Integer `+`: NULL if either side is NULL.
+    Add(Box<Expr>, Box<Expr>),
+    /// `COALESCE(a, b)`: `a` unless it is NULL, then `b`.
+    Coalesce(Box<Expr>, Box<Expr>),
+}
+
+use Expr::*;
+
+/// `col("s.id")`
+pub fn col(name: &str) -> Expr {
+    Col(name.to_string())
+}
+
+/// `lit(3)`, `lit("CS")`, `lit(Value::Null)`
+pub fn lit(v: impl Into<Value>) -> Expr {
+    Lit(v.into())
+}
+
+impl Expr {
+    pub fn eq(self, other: Expr) -> Expr {
+        Eq(Box::new(self), Box::new(other))
+    }
+    pub fn lt(self, other: Expr) -> Expr {
+        Lt(Box::new(self), Box::new(other))
+    }
+    pub fn is_not_distinct(self, other: Expr) -> Expr {
+        IsNotDistinct(Box::new(self), Box::new(other))
+    }
+    pub fn and(self, other: Expr) -> Expr {
+        And(Box::new(self), Box::new(other))
+    }
+    pub fn or(self, other: Expr) -> Expr {
+        Or(Box::new(self), Box::new(other))
+    }
+    pub fn negate(self) -> Expr {
+        Not(Box::new(self))
+    }
+    pub fn plus(self, other: Expr) -> Expr {
+        Add(Box::new(self), Box::new(other))
+    }
+    pub fn coalesce(self, other: Expr) -> Expr {
+        Coalesce(Box::new(self), Box::new(other))
+    }
+
+    /// The constant `true`, for an unconditional join (a cross product).
+    pub fn always() -> Expr {
+        Lit(Value::Bool(true))
+    }
+
+    /// Every attribute the expression reads.
+    ///
+    /// An operator's free variables are the attributes its predicate reads
+    /// that its inputs don't produce.
+    pub fn cols(&self) -> Attrs {
+        let mut out = Attrs::new();
+        self.collect_cols(&mut out);
+        out
+    }
+
+    fn collect_cols(&self, out: &mut Attrs) {
+        match self {
+            Col(a) => {
+                out.insert(a.clone());
+            }
+            Lit(_) => {}
+            Eq(a, b) | Lt(a, b) | IsNotDistinct(a, b) | And(a, b) | Or(a, b) | Add(a, b)
+            | Coalesce(a, b) => {
+                a.collect_cols(out);
+                b.collect_cols(out);
+            }
+            Not(a) => a.collect_cols(out),
+        }
+    }
+
+    /// Evaluate against one tuple.
+    ///
+    /// Panics on an unbound column. That is the runtime version of the papers'
+    /// remark that a free variable in `σ_{L.x<R.y}(R)` is a type error unless
+    /// a dependent join binds it.
+    pub fn eval(&self, t: &Tuple) -> Value {
+        match self {
+            Col(a) => t
+                .get(a)
+                .cloned()
+                .unwrap_or_else(|| panic!("unbound attribute {a} in {t}")),
+            Lit(v) => v.clone(),
+            Eq(a, b) => sql_cmp(a.eval(t), b.eval(t), |x, y| x == y),
+            Lt(a, b) => sql_cmp(a.eval(t), b.eval(t), |x, y| x < y),
+            IsNotDistinct(a, b) => Value::Bool(a.eval(t) == b.eval(t)),
+            And(a, b) => match (a.eval(t), b.eval(t)) {
+                (Value::Bool(false), _) | (_, Value::Bool(false)) => Value::Bool(false),
+                (Value::Bool(true), Value::Bool(true)) => Value::Bool(true),
+                _ => Value::Null,
+            },
+            Or(a, b) => match (a.eval(t), b.eval(t)) {
+                (Value::Bool(true), _) | (_, Value::Bool(true)) => Value::Bool(true),
+                (Value::Bool(false), Value::Bool(false)) => Value::Bool(false),
+                _ => Value::Null,
+            },
+            Not(a) => match a.eval(t) {
+                Value::Bool(b) => Value::Bool(!b),
+                _ => Value::Null,
+            },
+            Add(a, b) => match (a.eval(t), b.eval(t)) {
+                (Value::Int(x), Value::Int(y)) => Value::Int(x + y),
+                _ => Value::Null,
+            },
+            Coalesce(a, b) => match a.eval(t) {
+                Value::Null => b.eval(t),
+                v => v,
+            },
+        }
+    }
+
+    /// Does the predicate hold? NULL (unknown) counts as false, like a
+    /// SQL `WHERE`.
+    pub fn holds(&self, t: &Tuple) -> bool {
+        self.eval(t) == Value::Bool(true)
+    }
+}
+
+fn sql_cmp(a: Value, b: Value, f: impl Fn(&Value, &Value) -> bool) -> Value {
+    if a == Value::Null || b == Value::Null {
+        Value::Null
+    } else {
+        Value::Bool(f(&a, &b))
+    }
+}
+
+impl fmt::Display for Expr {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Col(a) => write!(f, "{a}"),
+            Lit(v) => write!(f, "{v}"),
+            Eq(a, b) => write!(f, "{a} = {b}"),
+            Lt(a, b) => write!(f, "{a} < {b}"),
+            IsNotDistinct(a, b) => write!(f, "{a} IS NOT DISTINCT FROM {b}"),
+            And(a, b) => write!(f, "({a} AND {b})"),
+            Or(a, b) => write!(f, "({a} OR {b})"),
+            Not(a) => write!(f, "NOT {a}"),
+            Add(a, b) => write!(f, "{a} + {b}"),
+            Coalesce(a, b) => write!(f, "COALESCE({a}, {b})"),
+        }
+    }
+}

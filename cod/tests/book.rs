@@ -1,0 +1,268 @@
+//! Every code sample in the book, so that the book can't drift from the crate.
+//! Run with `cargo test --test book -- --nocapture` to see the printed output.
+
+mod common;
+use common::*;
+use cod::*;
+
+#[test]
+fn reading_a_table() {
+    let exams = exams_as("exams");
+    println!("A(exams) = {:?}", exams.attrs());
+    print!("{}", show(&run(&exams)));
+    assert_eq!(run(&exams).len(), 6);
+    assert!(exams.attrs().contains("exams.sid"));
+}
+
+#[test]
+fn renaming() {
+    // SELECT * FROM exams e
+    let e = rename(exams_as("exams"), "e");
+    println!("A(ρ_e(exams)) = {:?}", e.attrs());
+    assert_eq!(run(&e).len(), 6);
+    assert_eq!(e.attrs(), attrs(&["e.sid", "e.course", "e.curriculum", "e.date", "e.grade"]));
+    // The helpers return the tables already renamed: exams() is ρ_e(exams).
+    assert_equivalent(&e, &exams());
+    // Two copies of the same table, with distinct names.
+    let e1 = rename(exams_as("exams"), "e1");
+    let e2 = rename(exams_as("exams"), "e2");
+    assert!(e1.attrs().is_disjoint(&e2.attrs()));
+}
+
+#[test]
+fn selection() {
+    // SELECT * FROM exams e WHERE e.grade < 3
+    let good = select(exams(), col("e.grade").lt(lit(3)));
+    print!("{}", show(&bag(&good)));
+    assert_eq!(run(&good).len(), 3);
+}
+
+#[test]
+fn law_filters_merge() {
+    // σ_p(σ_q(T)) ≡ σ_{p ∧ q}(T)
+    let p = col("e.grade").lt(lit(3));
+    let q = col("e.course").eq(lit("DB"));
+    let lhs = select(select(exams(), q.clone()), p.clone());
+    let rhs = select(exams(), p.and(q));
+    assert_equivalent(&lhs, &rhs);
+}
+
+#[test]
+fn projection() {
+    // SELECT e.sid FROM exams e            -- bag
+    // SELECT DISTINCT e.sid FROM exams e   -- set
+    let sids = project(exams(), attrs(&["e.sid"]));
+    let distinct = set_project(exams(), attrs(&["e.sid"]));
+    assert_eq!(run(&sids).len(), 6); // 1, 1, 1, 2, 2, NULL
+    assert_eq!(run(&distinct).len(), 3); // 1, 2, NULL
+    print!("{}", show(&bag(&distinct)));
+}
+
+#[test]
+fn map_adds_a_column() {
+    // SELECT *, e.grade + 1 AS g FROM exams e
+    let bumped = map(exams(), "g", col("e.grade").plus(lit(1)));
+    println!("A = {:?}", bumped.attrs());
+    assert!(bumped.attrs().contains("g"));
+}
+
+#[test]
+fn join_students_and_exams() {
+    // SELECT * FROM students s JOIN exams e ON s.id = e.sid
+    let q = join(students(), exams(), col("s.id").eq(col("e.sid")));
+    assert_eq!(run(&q).len(), 5);
+    // Dee (NULL id) does not meet the exam with NULL sid: SQL `=`.
+}
+
+#[test]
+fn law_filter_pushdown() {
+    // σ_p(L ⋈ R) ≡ σ_p(L) ⋈ R   if p only reads A(L)
+    let on = col("s.id").eq(col("e.sid"));
+    let p = col("s.major").eq(lit("CS"));
+    let lhs = select(join(students(), exams(), on.clone()), p.clone());
+    let rhs = join(select(students(), p), exams(), on);
+    assert_equivalent(&lhs, &rhs);
+}
+
+#[test]
+fn law_join_commutativity() {
+    let on = col("s.id").eq(col("e.sid"));
+    assert_equivalent(&join(students(), exams(), on.clone()), &join(exams(), students(), on));
+}
+
+#[test]
+fn grouping() {
+    // SELECT e.sid, count(*) AS n FROM exams e GROUP BY e.sid
+    let per_student = group_by(exams(), attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
+    print!("{}", show(&bag(&per_student)));
+    assert_eq!(run(&per_student).len(), 3);
+
+    // SELECT count(*) AS n FROM exams e WHERE e.grade > 100
+    let none = group_by(select(exams(), lit(100).lt(col("e.grade"))), attrs(&[]), vec![("n", Agg::CountStar)]);
+    print!("{}", show(&bag(&none)));
+    assert_eq!(run(&none).len(), 1);
+}
+
+#[test]
+fn join_kinds() {
+    let on = || col("s.id").eq(col("e.sid"));
+    assert_eq!(run(&semi_join(students(), exams(), on())).len(), 2);
+    assert_eq!(run(&anti_join(students(), exams(), on())).len(), 2);
+    assert_eq!(run(&left_outer_join(students(), exams(), on())).len(), 7);
+}
+
+#[test]
+fn free_variables() {
+    // The body of:  WHERE EXISTS (SELECT * FROM exams e WHERE e.sid = s.id)
+    let body = select(exams(), col("e.sid").eq(col("s.id")));
+    assert_eq!(body.free(), attrs(&["s.id"]));
+    // run(&body) panics: "cannot evaluate an expression with free variables"
+
+    let q = dep_semi_join(students(), body, Expr::always());
+    assert!(q.free().is_empty());
+    print!("{}", explain(&q));
+    assert_eq!(run(&q).len(), 2);
+}
+
+#[test]
+fn simple_unnesting() {
+    let body = select(exams(), col("e.sid").eq(col("s.id")));
+    let nested = dep_semi_join(students(), body, Expr::always());
+    let flat = decorrelate(&nested);
+    print!("{}", explain_short(&flat));
+    assert!(!contains_dependent_join(&flat));
+    assert_equivalent(&nested, &flat);
+}
+
+#[test]
+fn count_bug() {
+    // SELECT s.name FROM students s
+    // WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0
+    let sub = group_by(
+        select(exams(), col("e.sid").eq(col("s.id"))),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
+    let nested = project(
+        select(dep_join(students(), sub, Expr::always()), col("n").eq(lit(0))),
+        attrs(&["s.name"]),
+    );
+    print!("{}", explain_short(&nested));
+    let flat = decorrelate(&nested);
+    print!("{}", explain_short(&flat));
+    assert_equivalent(&nested, &flat);
+    print!("{}", show(&bag(&flat)));
+}
+
+#[test]
+fn notation_definitions() {
+    // sq(x) := x · x
+    fn sq(x: i64) -> i64 { x * x }
+    assert_eq!(sq(3), 9);
+
+    // x ↓ y := x if x ≤ y, otherwise y.
+    // Rust has no custom infix operators, so ↓ becomes a function.
+    fn down(x: i64, y: i64) -> i64 { if x <= y { x } else { y } }
+    assert_eq!(down(3, 5), 3);              // 3 ↓ 5 = 3
+}
+
+#[test]
+fn notation_conditions() {
+    // p(x) := x > 1 and q(x) := x < 3
+    fn p(x: i64) -> bool { x > 1 }
+    fn q(x: i64) -> bool { x < 3 }
+
+    assert!(p(2));            // p(2) holds
+    assert!(!p(0));           // ¬p(0): p(0) doesn't hold
+
+    let x = 2;
+    assert!(p(x) && q(x));    // p(x) ∧ q(x), that is x > 1 ∧ x < 3
+    assert!(p(x) || q(x));    // p(x) ∨ q(x)
+    assert!(!(x == 3));       // ¬(x = 3)
+}
+
+#[test]
+fn notation_set_builder() {
+    let s = [1, 2, 2, 3];        // S = {1, 2, 2, 3}
+
+    // { x | x ∈ S, x > 1 } = {2, 2, 3}
+    let big: Vec<i64> = s.into_iter().filter(|&x| x > 1).collect();
+    assert_eq!(big, vec![2, 2, 3]);
+    // the intro paragraph's one-liner
+    assert_eq!(s.into_iter().filter(|&x| x > 1).collect::<Vec<_>>(), big);
+
+    // { x · x | x ∈ S } = {1, 4, 4, 9}
+    let squares: Vec<i64> = s.into_iter().map(|x| x * x).collect();
+    assert_eq!(squares, vec![1, 4, 4, 9]);
+
+    // { (x, y) | x ∈ X, y ∈ Y }
+    let xs = [1, 2];       // X = {1, 2}
+    let ys = ['a', 'b'];   // Y = {a, b}
+    let pairs: Vec<(i64, char)> = xs.into_iter()
+        .flat_map(|x| ys.map(|y| (x, y)))
+        .collect();
+    assert_eq!(pairs, vec![(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]);
+}
+
+#[test]
+fn notation_collections() {
+    use std::collections::BTreeSet;
+    let set = BTreeSet::from([1, 2, 3]);   // {1, 2, 3}, a set
+    let bag = vec![1, 2, 2, 3];            // {1, 2, 2, 3}, a bag
+    assert!(bag.contains(&2));             // 2 ∈ {1, 2, 2, 3}
+
+    let a = BTreeSet::from([1, 2]);
+    let b = BTreeSet::from([2, 3]);
+    assert_eq!(&a | &b, set);                   // A ∪ B = {1, 2, 3}
+    assert_eq!(&a & &b, BTreeSet::from([2]));   // A ∩ B = {2}
+    assert_eq!(&a - &b, BTreeSet::from([1]));   // A ∖ B = {1}
+    assert!((&a - &a).is_empty());              // A ∖ A = ∅
+    assert!(BTreeSet::from([1]).is_subset(&a)); // {1} ⊆ A
+}
+
+#[test]
+fn law_filter_through_projection() {
+    // σ_p(Π_A(T)) ≡ Π_A(σ_p(T))   if p reads only A
+    let a = attrs(&["e.sid", "e.grade"]);
+    let p = col("e.grade").lt(lit(3));
+    let lhs = select(project(exams(), a.clone()), p.clone());
+    let rhs = project(select(exams(), p.clone()), a.clone());
+    assert_equivalent(&lhs, &rhs);
+    // the same for the set version
+    let lhs = select(set_project(exams(), a.clone()), p.clone());
+    let rhs = set_project(select(exams(), p), a);
+    assert_equivalent(&lhs, &rhs);
+}
+
+#[test]
+fn rewrite_step_by_step() {
+    // SELECT s.name FROM students s, exams e
+    // WHERE s.id = e.sid AND s.major = 'CS' AND e.grade < 3
+    let on = col("s.id").eq(col("e.sid"));
+    let cs = col("s.major").eq(lit("CS"));
+    let good = col("e.grade").lt(lit(3));
+    let name = attrs(&["s.name"]);
+    let cross = |l: Rel, r: Rel| join(l, r, Expr::always());   // L × R
+
+    let steps = [
+        // start: the SQL read literally
+        project(select(cross(students(), exams()),
+                       on.clone().and(cs.clone()).and(good.clone())), name.clone()),
+        // filters merge
+        project(select(select(select(cross(students(), exams()), good.clone()),
+                              cs.clone()), on.clone()), name.clone()),
+        // filter pushdown, right side
+        project(select(select(cross(students(), select(exams(), good.clone())),
+                              cs.clone()), on.clone()), name.clone()),
+        // filter pushdown, left side
+        project(select(cross(select(students(), cs.clone()), select(exams(), good.clone())),
+                       on.clone()), name.clone()),
+        // filter into join
+        project(join(select(students(), cs.clone()), select(exams(), good.clone()), on.clone()),
+                name.clone()),
+    ];
+    for pair in steps.windows(2) {
+        assert_equivalent(&pair[0], &pair[1]);
+    }
+    assert_eq!(run(&steps[4]).len(), 2);   // Ann twice
+}

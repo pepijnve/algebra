@@ -1,0 +1,7 @@
+[package]
+name = "cod"
+version = "0.1.0"
+edition = "2021"
+description = "A teaching model of relational algebra for explaining Neumann's subquery unnesting"
+
+[dependencies]

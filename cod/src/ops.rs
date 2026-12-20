@@ -1,0 +1,623 @@
+//! The operators.
+//!
+//! Every operator is a few lines of tuple-at-a-time code. Efficiency is not
+//! the point: joins are nested loops, and dedup uses a `BTreeSet`.
+//!
+//! Semantics follow Neumann's papers: everything is a bag (duplicates are
+//! kept), except [`set_project`], the duplicate-eliminating projection the
+//! papers use to compute the domain `D`.
+//!
+//! Fields are public so that the rewrite rules in [`crate::unnest`] can take
+//! nodes apart.
+
+use crate::expr::Expr;
+use crate::rel::{Rel, Relation};
+use crate::value::{Attr, Attrs, Tuple, Value};
+use std::any::Any;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+fn set_str(s: &Attrs) -> String {
+    s.iter().cloned().collect::<Vec<_>>().join(", ")
+}
+
+// ---------------------------------------------------------------------------
+// Scan
+// ---------------------------------------------------------------------------
+
+/// A base table. Its attributes are `alias.column`.
+pub struct Scan {
+    pub alias: String,
+    pub attrs: Attrs,
+    pub rows: Rc<Vec<Tuple>>,
+}
+
+/// `scan("s", &["id", "name"], vec![row![1, "Ann"], row![2, "Bob"]])`
+/// produces tuples with attributes `s.id` and `s.name`.
+pub fn scan(alias: &str, columns: &[&str], rows: Vec<Vec<Value>>) -> Rel {
+    let names: Vec<Attr> = columns.iter().map(|c| format!("{alias}.{c}")).collect();
+    let tuples = rows
+        .into_iter()
+        .map(|row| {
+            assert_eq!(row.len(), names.len(), "row width does not match columns");
+            Tuple(names.iter().cloned().zip(row).collect())
+        })
+        .collect();
+    Rc::new(Scan {
+        alias: alias.to_string(),
+        attrs: names.into_iter().collect(),
+        rows: Rc::new(tuples),
+    })
+}
+
+impl Relation for Scan {
+    fn attrs(&self) -> Attrs {
+        self.attrs.clone()
+    }
+    fn free(&self) -> Attrs {
+        Attrs::new()
+    }
+    fn eval(&self, _env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        let rows = self.rows.clone();
+        Box::new((0..rows.len()).map(move |i| rows[i].clone()))
+    }
+    fn label(&self) -> String {
+        format!("scan {}", self.alias)
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Rename  ρ_n(T)
+// ---------------------------------------------------------------------------
+
+/// `ρ_n(input)`: give a relation the name `n`. Every attribute `x.col`
+/// becomes `n.col`. The rows are unchanged.
+pub struct Rename {
+    pub input: Rel,
+    pub name: String,
+}
+
+pub fn rename(input: Rel, name: &str) -> Rel {
+    Rc::new(Rename { input, name: name.to_string() })
+}
+
+impl Rename {
+    fn new_name(&self, attr: &str) -> Attr {
+        let col = attr.rsplit('.').next().unwrap_or(attr);
+        format!("{}.{col}", self.name)
+    }
+}
+
+impl Relation for Rename {
+    fn attrs(&self) -> Attrs {
+        self.input.attrs().iter().map(|a| self.new_name(a)).collect()
+    }
+    fn free(&self) -> Attrs {
+        self.input.free()
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        let names: BTreeMap<Attr, Attr> =
+            self.input.attrs().iter().map(|a| (a.clone(), self.new_name(a))).collect();
+        Box::new(self.input.eval(env).map(move |t| {
+            Tuple(t.0.into_iter().map(|(a, v)| (names[&a].clone(), v)).collect())
+        }))
+    }
+    fn label(&self) -> String {
+        format!("ρ[{}]", self.name)
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.input.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Selection  σ_p(T)
+// ---------------------------------------------------------------------------
+
+pub struct Select {
+    pub input: Rel,
+    pub pred: Expr,
+}
+
+/// `σ_p(input)`. The predicate may mention outer attributes; those become
+/// free variables.
+pub fn select(input: Rel, pred: Expr) -> Rel {
+    Rc::new(Select { input, pred })
+}
+
+impl Relation for Select {
+    fn attrs(&self) -> Attrs {
+        self.input.attrs()
+    }
+    fn free(&self) -> Attrs {
+        // F(σ_p(T)) := F(T) ∪ (cols(p) ∖ A(T))
+        let mut f = self.input.free();
+        f.extend(self.pred.cols().difference(&self.input.attrs()).cloned());
+        f
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        let env = env.clone();
+        let pred = self.pred.clone();
+        Box::new(
+            self.input
+                .eval(&env)
+                .filter(move |t| pred.holds(&env.concat(t))),
+        )
+    }
+    fn label(&self) -> String {
+        format!("σ[{}]", self.pred)
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.input.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Map  χ_{a:e}(T)
+// ---------------------------------------------------------------------------
+
+/// `χ_{a:e}(T)`: add a computed attribute `a` to every tuple.
+pub struct Map {
+    pub input: Rel,
+    pub name: Attr,
+    pub expr: Expr,
+}
+
+pub fn map(input: Rel, name: &str, expr: Expr) -> Rel {
+    Rc::new(Map { input, name: name.to_string(), expr })
+}
+
+impl Relation for Map {
+    fn attrs(&self) -> Attrs {
+        let mut a = self.input.attrs();
+        a.insert(self.name.clone());
+        a
+    }
+    fn free(&self) -> Attrs {
+        let mut f = self.input.free();
+        f.extend(self.expr.cols().difference(&self.input.attrs()).cloned());
+        f
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        let (env, name, expr) = (env.clone(), self.name.clone(), self.expr.clone());
+        Box::new(self.input.eval(&env).map(move |mut t| {
+            let v = expr.eval(&env.concat(&t));
+            t.0.insert(name.clone(), v);
+            t
+        }))
+    }
+    fn label(&self) -> String {
+        format!("χ[{}: {}]", self.name, self.expr)
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.input.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Projection  Π_A(T)  (bag)  and set projection  Π^set_A(T)  (dedup)
+// ---------------------------------------------------------------------------
+
+pub struct Project {
+    pub input: Rel,
+    pub attrs: Attrs,
+    pub distinct: bool,
+}
+
+/// Bag projection: keeps duplicates, like SQL `SELECT` without `DISTINCT`.
+pub fn project(input: Rel, attrs: Attrs) -> Rel {
+    Rc::new(Project { input, attrs, distinct: false })
+}
+
+/// Set projection: removes duplicates. NULLs count as equal (IS semantics),
+/// so `{NULL, NULL}` collapses to one row. The papers compute the domain
+/// `D` with this operator.
+pub fn set_project(input: Rel, attrs: Attrs) -> Rel {
+    Rc::new(Project { input, attrs, distinct: true })
+}
+
+impl Relation for Project {
+    fn attrs(&self) -> Attrs {
+        self.attrs.clone()
+    }
+    fn free(&self) -> Attrs {
+        // Projecting an attribute the input doesn't have would read it from
+        // the environment, which is not allowed here. Keep it simple.
+        assert!(self.attrs.is_subset(&self.input.attrs()), "projecting unknown attributes");
+        self.input.free()
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        let attrs = self.attrs.clone();
+        let projected = self.input.eval(env).map(move |t| t.project(&attrs));
+        if self.distinct {
+            let mut seen = BTreeSet::new();
+            Box::new(projected.filter(move |t| seen.insert(t.clone())))
+        } else {
+            Box::new(projected)
+        }
+    }
+    fn label(&self) -> String {
+        if self.distinct {
+            format!("Π_set[{}]", set_str(&self.attrs))
+        } else {
+            format!("Π[{}]", set_str(&self.attrs))
+        }
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.input.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Group by  Γ_{A; a:f}(T)
+// ---------------------------------------------------------------------------
+
+/// An aggregate function.
+#[derive(Clone, Debug)]
+pub enum Agg {
+    /// `count(*)`: number of tuples.
+    CountStar,
+    /// `count(a)`: number of non-NULL values.
+    Count(Attr),
+    Sum(Attr),
+    Min(Attr),
+    Max(Attr),
+}
+
+impl Agg {
+    fn input_attr(&self) -> Option<&Attr> {
+        match self {
+            Agg::CountStar => None,
+            Agg::Count(a) | Agg::Sum(a) | Agg::Min(a) | Agg::Max(a) => Some(a),
+        }
+    }
+
+    /// Aggregate a group. SQL rules: NULLs are ignored, and `sum`, `min`
+    /// and `max` of nothing are NULL.
+    pub fn compute(&self, group: &[Tuple]) -> Value {
+        let values = || {
+            let a = self.input_attr().unwrap();
+            group.iter().map(move |t| t.get(a).unwrap().clone()).filter(|v| *v != Value::Null)
+        };
+        match self {
+            Agg::CountStar => Value::Int(group.len() as i64),
+            Agg::Count(_) => Value::Int(values().count() as i64),
+            Agg::Sum(_) => values()
+                .map(|v| match v {
+                    Value::Int(i) => i,
+                    other => panic!("sum of {other}"),
+                })
+                .reduce(|x, y| x + y)
+                .map_or(Value::Null, Value::Int),
+            Agg::Min(_) => values().min().unwrap_or(Value::Null),
+            Agg::Max(_) => values().max().unwrap_or(Value::Null),
+        }
+    }
+
+    /// `f(∅)`: the value over an empty input. This is NULL except for the
+    /// counts, which is exactly what causes the "count bug".
+    pub fn empty_value(&self) -> Value {
+        self.compute(&[])
+    }
+}
+
+impl std::fmt::Display for Agg {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Agg::CountStar => write!(f, "count(*)"),
+            Agg::Count(a) => write!(f, "count({a})"),
+            Agg::Sum(a) => write!(f, "sum({a})"),
+            Agg::Min(a) => write!(f, "min({a})"),
+            Agg::Max(a) => write!(f, "max({a})"),
+        }
+    }
+}
+
+pub struct GroupBy {
+    pub input: Rel,
+    pub group: Attrs,
+    pub aggs: Vec<(Attr, Agg)>,
+}
+
+/// `Γ_{A; a1:f1, a2:f2}(input)`. With an empty `group`, it always produces
+/// exactly one tuple, even for an empty input, like SQL without `GROUP BY`.
+pub fn group_by(input: Rel, group: Attrs, aggs: Vec<(&str, Agg)>) -> Rel {
+    let aggs = aggs.into_iter().map(|(n, f)| (n.to_string(), f)).collect();
+    Rc::new(GroupBy { input, group, aggs })
+}
+
+impl Relation for GroupBy {
+    fn attrs(&self) -> Attrs {
+        let mut a = self.group.clone();
+        a.extend(self.aggs.iter().map(|(n, _)| n.clone()));
+        a
+    }
+    fn free(&self) -> Attrs {
+        let input_attrs = self.input.attrs();
+        assert!(self.group.is_subset(&input_attrs), "grouping by unknown attributes");
+        for (_, f) in &self.aggs {
+            if let Some(a) = f.input_attr() {
+                assert!(input_attrs.contains(a), "aggregating unknown attribute {a}");
+            }
+        }
+        self.input.free()
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        let mut groups: BTreeMap<Tuple, Vec<Tuple>> = BTreeMap::new();
+        for t in self.input.eval(env) {
+            groups.entry(t.project(&self.group)).or_default().push(t);
+        }
+        if self.group.is_empty() && groups.is_empty() {
+            groups.insert(Tuple::empty(), vec![]);
+        }
+        let aggs = self.aggs.clone();
+        Box::new(groups.into_iter().map(move |(mut key, rows)| {
+            for (name, f) in &aggs {
+                key.0.insert(name.clone(), f.compute(&rows));
+            }
+            key
+        }))
+    }
+    fn label(&self) -> String {
+        let aggs: Vec<String> = self.aggs.iter().map(|(n, f)| format!("{n}: {f}")).collect();
+        format!("Γ[{}; {}]", set_str(&self.group), aggs.join(", "))
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.input.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Joins
+// ---------------------------------------------------------------------------
+
+/// The join variants. Each one is a different answer to "what do I output
+/// for a left tuple, given its matching right tuples?".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoinKind {
+    /// `⋈`: one output per match, `l ∘ r`.
+    Inner,
+    /// `⋉`: `l` once if there is at least one match.
+    Semi,
+    /// `▷`: `l` once if there is no match.
+    Anti,
+    /// `⟕`: like inner, but `l ∘ NULLs` if there is no match.
+    LeftOuter,
+}
+
+impl JoinKind {
+    fn symbol(self) -> &'static str {
+        match self {
+            JoinKind::Inner => "⋈",
+            JoinKind::Semi => "⋉",
+            JoinKind::Anti => "▷",
+            JoinKind::LeftOuter => "⟕",
+        }
+    }
+}
+
+/// The output for one left tuple. Shared by the regular and the dependent
+/// join: they differ only in how `rights` was produced.
+///
+/// A right tuple matches when the predicate holds **and** it agrees with
+/// `l` on the `natural` attributes. That is the papers' "natural join on
+/// D": the attributes have the same name on both sides, are compared with
+/// IS semantics (NULL matches NULL), and appear once in the output.
+fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple> {
+    let matches: Vec<Tuple> = rights
+        .iter()
+        .filter(|r| j.natural.iter().all(|a| l.get(a) == r.get(a)))
+        .map(|r| l.concat(r))
+        .filter(|lr| j.pred.holds(&env.concat(lr)))
+        .collect();
+    match j.kind {
+        JoinKind::Inner => matches,
+        JoinKind::Semi => if matches.is_empty() { vec![] } else { vec![l.clone()] },
+        JoinKind::Anti => if matches.is_empty() { vec![l.clone()] } else { vec![] },
+        JoinKind::LeftOuter => {
+            if matches.is_empty() {
+                let pad = j.right_attrs.difference(&j.natural);
+                let nulls = Tuple(pad.map(|a| (a.clone(), Value::Null)).collect());
+                vec![l.concat(&nulls)]
+            } else {
+                matches
+            }
+        }
+    }
+}
+
+/// Everything `combine` needs, captured once per `eval`.
+#[derive(Clone)]
+struct JoinSpec {
+    kind: JoinKind,
+    pred: Expr,
+    natural: Attrs,
+    right_attrs: Attrs,
+}
+
+fn join_attrs(kind: JoinKind, left: &Rel, right: &Rel) -> Attrs {
+    match kind {
+        JoinKind::Semi | JoinKind::Anti => left.attrs(),
+        JoinKind::Inner | JoinKind::LeftOuter => {
+            let mut a = left.attrs();
+            a.extend(right.attrs());
+            a
+        }
+    }
+}
+
+/// Attributes the predicate reads that neither side produces.
+fn pred_free(pred: &Expr, left: &Rel, right: &Rel) -> Attrs {
+    let mut produced = left.attrs();
+    produced.extend(right.attrs());
+    pred.cols().difference(&produced).cloned().collect()
+}
+
+fn join_label(kind: JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> String {
+    let dep = if dep { "dep" } else { "" };
+    if natural.is_empty() {
+        format!("{}{dep}[{pred}]", kind.symbol())
+    } else {
+        format!("{}{dep}[{pred}; natural {}]", kind.symbol(), set_str(natural))
+    }
+}
+
+// --- Regular join  L ⋈_p R ---------------------------------------------------
+
+/// A regular join. The right side is evaluated **once**, in the same
+/// environment as the left side. It cannot see the left tuple.
+pub struct Join {
+    pub kind: JoinKind,
+    pub left: Rel,
+    pub right: Rel,
+    pub pred: Expr,
+    /// Attributes both sides have, joined on with IS semantics (see
+    /// `combine`). Empty for most joins.
+    pub natural: Attrs,
+}
+
+/// The general constructor. The shorthands below cover the common cases.
+pub fn join_with(kind: JoinKind, left: Rel, right: Rel, pred: Expr, natural: Attrs) -> Rel {
+    Rc::new(Join { kind, left, right, pred, natural })
+}
+pub fn join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    join_with(JoinKind::Inner, left, right, pred, Attrs::new())
+}
+pub fn semi_join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    join_with(JoinKind::Semi, left, right, pred, Attrs::new())
+}
+pub fn anti_join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    join_with(JoinKind::Anti, left, right, pred, Attrs::new())
+}
+pub fn left_outer_join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    join_with(JoinKind::LeftOuter, left, right, pred, Attrs::new())
+}
+
+impl Relation for Join {
+    fn attrs(&self) -> Attrs {
+        join_attrs(self.kind, &self.left, &self.right)
+    }
+    fn free(&self) -> Attrs {
+        // F(L ⋈_p R) := F(L) ∪ F(R) ∪ (cols(p) ∖ A(L) ∖ A(R))
+        let mut f = self.left.free();
+        f.extend(self.right.free());
+        f.extend(pred_free(&self.pred, &self.left, &self.right));
+        f
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        let env = env.clone();
+        let spec = JoinSpec {
+            kind: self.kind,
+            pred: self.pred.clone(),
+            natural: self.natural.clone(),
+            right_attrs: self.right.attrs(),
+        };
+        // Evaluate R once. Note: `env`, not `env ∘ l`.
+        let rights: Vec<Tuple> = self.right.eval(&env).collect();
+        Box::new(
+            self.left
+                .eval(&env)
+                .flat_map(move |l| combine(&spec, &env, &l, &rights)),
+        )
+    }
+    fn label(&self) -> String {
+        join_label(self.kind, false, &self.pred, &self.natural)
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.left.clone(), self.right.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// --- Dependent join  L ⋈dep_p R -----------------------------------------------
+
+/// A dependent join. The right side is evaluated **once per left tuple**,
+/// with that tuple added to the environment. This is what makes the left
+/// side's attributes visible to a correlated subquery on the right:
+///
+/// `L ⋈dep_p R := { l ∘ r | l ∈ L ∧ r ∈ R(l) ∧ p(l ∘ r) }`
+pub struct DependentJoin {
+    pub kind: JoinKind,
+    pub left: Rel,
+    pub right: Rel,
+    pub pred: Expr,
+    pub natural: Attrs,
+}
+
+pub fn dep_join_with(kind: JoinKind, left: Rel, right: Rel, pred: Expr, natural: Attrs) -> Rel {
+    Rc::new(DependentJoin { kind, left, right, pred, natural })
+}
+pub fn dep_join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    dep_join_with(JoinKind::Inner, left, right, pred, Attrs::new())
+}
+pub fn dep_semi_join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    dep_join_with(JoinKind::Semi, left, right, pred, Attrs::new())
+}
+pub fn dep_anti_join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    dep_join_with(JoinKind::Anti, left, right, pred, Attrs::new())
+}
+pub fn dep_left_outer_join(left: Rel, right: Rel, pred: Expr) -> Rel {
+    dep_join_with(JoinKind::LeftOuter, left, right, pred, Attrs::new())
+}
+
+impl Relation for DependentJoin {
+    fn attrs(&self) -> Attrs {
+        join_attrs(self.kind, &self.left, &self.right)
+    }
+    fn free(&self) -> Attrs {
+        // F(L ⋈dep_p R) := F(L) ∪ (F(R) ∖ A(L)) ∪ (cols(p) ∖ A(L) ∖ A(R))
+        // The left side binds R's free variables; whatever it doesn't bind
+        // stays free and must come from further up.
+        let mut f = self.left.free();
+        f.extend(self.right.free().difference(&self.left.attrs()).cloned());
+        f.extend(pred_free(&self.pred, &self.left, &self.right));
+        f
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        let env = env.clone();
+        let right = self.right.clone();
+        let spec = JoinSpec {
+            kind: self.kind,
+            pred: self.pred.clone(),
+            natural: self.natural.clone(),
+            right_attrs: right.attrs(),
+        };
+        Box::new(self.left.eval(&env).flat_map(move |l| {
+            // Evaluate R again for every l, with l in scope: `env ∘ l`.
+            let rights: Vec<Tuple> = right.eval(&env.concat(&l)).collect();
+            combine(&spec, &env, &l, &rights)
+        }))
+    }
+    fn label(&self) -> String {
+        join_label(self.kind, true, &self.pred, &self.natural)
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.left.clone(), self.right.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
