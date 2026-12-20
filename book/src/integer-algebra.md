@@ -133,8 +133,13 @@ Two filters in a row keep the same elements as one filter on both conditions:
 
 ```rust
 let xs = vec![4, 1, 3, 2];
-let two_filters: Vec<i32> = xs.iter().copied().filter(|&x| x > 1).filter(|&x| x < 4).collect();
-let one_filter: Vec<i32> = xs.iter().copied().filter(|&x| x > 1 && x < 4).collect();
+let two_filters: Vec<i32> = xs.iter().copied()
+    .filter(|&x| x > 1)
+    .filter(|&x| x < 4)
+    .collect();
+let one_filter: Vec<i32> = xs.iter().copied()
+    .filter(|&x| x > 1 && x < 4)
+    .collect();
 assert_eq!(two_filters, one_filter); // [3, 2]
 ```
 
