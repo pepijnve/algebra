@@ -7,7 +7,7 @@ use cod::*;
 #[test]
 fn scan_produces_qualified_attributes_and_has_no_free_variables() {
     let s = students();
-    assert_eq!(s.attrs(), attrs(&["s.id", "s.major", "s.name", "s.year"]));
+    assert_eq!(s.attrs(), attrs(&["s.id", "s.major", "s.name"]));
     assert!(s.free().is_empty());
     assert_eq!(run(&s).len(), 4);
 }
@@ -110,7 +110,7 @@ fn join_kinds() {
     // Left outer: 5 matches plus Cid and Dee padded with NULLs.
     let lo = run(&left_outer_join(students(), exams(), on()));
     assert_eq!(lo.len(), 7);
-    assert!(lo.iter().all(|t| t.attrs().len() == 9));
+    assert!(lo.iter().all(|t| t.attrs().len() == 6)); // 3 student + 3 exam attributes
 }
 
 #[test]

@@ -61,22 +61,22 @@ fn bag_difference(l: &[Tuple], r: &[Tuple]) -> BagDifference {
     diff
 }
 
-/// students(id, name, major, year), from the 2015 paper's running example.
-/// Includes a student with a NULL id.
+/// students(id, name, major), adapted from the 2015 paper's running example,
+/// with only the columns the book reads. Includes a student with a NULL id.
 pub fn students() -> Rel {
     scan(
         "s",
-        &["id", "name", "major", "year"],
+        &["id", "name", "major"],
         vec![
-            row![1, "Ann", "CS", 2],
-            row![2, "Bob", "Games Eng", 3],
-            row![3, "Cid", "Math", 1],
-            row![Value::Null, "Dee", "CS", 2],
+            row![1, "Ann", "CS"],
+            row![2, "Bob", "Games Eng"],
+            row![3, "Cid", "Math"],
+            row![Value::Null, "Dee", "CS"],
         ],
     )
 }
 
-/// exams(sid, course, curriculum, date, grade). Ann took one course twice
+/// exams(sid, course, grade). Ann took one course twice
 /// (a duplicate row); Cid took nothing; one exam has a NULL student id.
 pub fn exams() -> Rel {
     exams_as("e")
@@ -91,14 +91,14 @@ pub fn exams_table() -> Rel {
 pub fn exams_as(alias: &str) -> Rel {
     scan(
         alias,
-        &["sid", "course", "curriculum", "date", "grade"],
+        &["sid", "course", "grade"],
         vec![
-            row![1, "DB", "CS", 1, 2],
-            row![1, "DB", "CS", 1, 2],
-            row![1, "OS", "CS", 2, 4],
-            row![2, "DB", "Games Eng", 1, 1],
-            row![2, "AI", "Games Eng", 2, 5],
-            row![Value::Null, "AI", "CS", 1, 3],
+            row![1, "DB", 2],
+            row![1, "DB", 2],
+            row![1, "OS", 4],
+            row![2, "DB", 1],
+            row![2, "AI", 5],
+            row![Value::Null, "AI", 3],
         ],
     )
 }

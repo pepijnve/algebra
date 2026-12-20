@@ -138,10 +138,10 @@ Above it, $F$ is empty, because the dependent join's left side produces `s.id`:
 <div class="lab">explain(&amp;q)</div>
 
 ```text
-⋉dep[true]    A={s.id, s.major, s.name, s.year} F={}
-  scan s    A={s.id, s.major, s.name, s.year} F={}
-  σ[e.sid = s.id]    A={e.course, e.curriculum, e.date, e.grade, e.sid} F={s.id}
-    scan e    A={e.course, e.curriculum, e.date, e.grade, e.sid} F={}
+⋉dep[true]    A={s.id, s.major, s.name} F={}
+  scan s    A={s.id, s.major, s.name} F={}
+  σ[e.sid = s.id]    A={e.course, e.grade, e.sid} F={s.id}
+    scan e    A={e.course, e.grade, e.sid} F={}
 ```
 
 </div>

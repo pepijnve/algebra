@@ -35,28 +35,28 @@ fn introduction_in_versus_join() {
     let students2 = || {
         scan(
             "s",
-            &["id", "name", "major", "year"],
+            &["id", "name", "major"],
             vec![
-                row![1, "Ann", "CS", 2],
-                row![2, "Bob", "Games Eng", 3],
-                row![3, "Cid", "Math", 1],
-                row![Value::Null, "Dee", "CS", 2],
-                row![4, "Ann", "Math", 1],
+                row![1, "Ann", "CS"],
+                row![2, "Bob", "Games Eng"],
+                row![3, "Cid", "Math"],
+                row![Value::Null, "Dee", "CS"],
+                row![4, "Ann", "Math"],
             ],
         )
     };
     let exams2 = || {
         scan(
             "e",
-            &["sid", "course", "curriculum", "date", "grade"],
+            &["sid", "course", "grade"],
             vec![
-                row![1, "DB", "CS", 1, 2],
-                row![1, "DB", "CS", 1, 2],
-                row![1, "OS", "CS", 2, 4],
-                row![2, "DB", "Games Eng", 1, 1],
-                row![2, "AI", "Games Eng", 2, 5],
-                row![Value::Null, "AI", "CS", 1, 3],
-                row![4, "DB", "Math", 1, 3],
+                row![1, "DB", 2],
+                row![1, "DB", 2],
+                row![1, "OS", 4],
+                row![2, "DB", 1],
+                row![2, "AI", 5],
+                row![Value::Null, "AI", 3],
+                row![4, "DB", 3],
             ],
         )
     };
@@ -115,7 +115,7 @@ fn renaming() {
     let e = exams_table().rename("e");
     println!("A(ρ_e(exams)) = {:?}", e.attrs());
     assert_eq!(run(&e).len(), 6);
-    assert_eq!(e.attrs(), attrs(&["e.sid", "e.course", "e.curriculum", "e.date", "e.grade"]));
+    assert_eq!(e.attrs(), attrs(&["e.sid", "e.course", "e.grade"]));
     // The helpers return the tables already renamed: exams() is ρ_e(exams).
     assert_equivalent(&e, &exams());
     // Two copies of the same table, with distinct names.

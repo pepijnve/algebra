@@ -79,9 +79,9 @@ select(exams(), col("e.grade").lt(lit(3)))
 <div class="lab">Output</div>
 
 ```text
-[e.course: 'DB', e.curriculum: 'CS', e.date: 1, e.grade: 2, e.sid: 1]
-[e.course: 'DB', e.curriculum: 'CS', e.date: 1, e.grade: 2, e.sid: 1]
-[e.course: 'DB', e.curriculum: 'Games Eng', e.date: 1, e.grade: 1, e.sid: 2]
+[e.course: 'DB', e.grade: 1, e.sid: 2]
+[e.course: 'DB', e.grade: 2, e.sid: 1]
+[e.course: 'DB', e.grade: 2, e.sid: 1]
 ```
 
 </div>

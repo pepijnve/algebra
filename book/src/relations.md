@@ -156,21 +156,21 @@ run(&exams) // 6 tuples
 </figure>
 </div>
 
-The expression has the table's five columns as its attributes, each qualified with the table's name:
-$A(\mathrm{exams}) = \{\mathrm{exams.sid}, \mathrm{exams.course}, \mathrm{exams.curriculum}, \mathrm{exams.date}, \mathrm{exams.grade}\}$.
+The expression has the table's three columns as its attributes, each qualified with the table's name:
+$A(\mathrm{exams}) = \{\mathrm{exams.sid}, \mathrm{exams.course}, \mathrm{exams.grade}\}$.
 
 ## The example tables {#example-tables}
 
 The examples in this book use two small tables.
 The first holds students.
-Each row records an id, a name, a major and a year of study:
+Each row records an id, a name and a major:
 
-| id   | name | major     | year |
-|------|------|-----------|------|
-| 1    | Ann  | CS        | 2    |
-| 2    | Bob  | Games Eng | 3    |
-| 3    | Cid  | Math      | 1    |
-| NULL | Dee  | CS        | 2    |
+| id   | name | major     |
+|------|------|-----------|
+| 1    | Ann  | CS        |
+| 2    | Bob  | Games Eng |
+| 3    | Cid  | Math      |
+| NULL | Dee  | CS        |
 
 <p class="cap">The <code>students</code> table.</p>
 
@@ -178,18 +178,18 @@ One student, Dee, has no id.
 She is there on purpose, because NULLs are where rewrites usually go wrong.
 
 The second holds exam results.
-Each row records the id of the student who took the exam, a course, the student's curriculum, a date and a grade.
+Each row records the id of the student who took the exam, a course and a grade.
 Each student id refers to a row in the students table:
 
 <table class="data">
-<thead><tr><th>sid</th><th>course</th><th>curriculum</th><th>date</th><th>grade</th></tr></thead>
+<thead><tr><th>sid</th><th>course</th><th>grade</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>DB</td><td>CS</td><td>1</td><td>2</td></tr>
-<tr class="hi"><td>1</td><td>DB</td><td>CS</td><td>1</td><td>2</td></tr>
-<tr><td>1</td><td>OS</td><td>CS</td><td>2</td><td>4</td></tr>
-<tr><td>2</td><td>DB</td><td>Games Eng</td><td>1</td><td>1</td></tr>
-<tr><td>2</td><td>AI</td><td>Games Eng</td><td>2</td><td>5</td></tr>
-<tr><td>NULL</td><td>AI</td><td>CS</td><td>1</td><td>3</td></tr>
+<tr><td>1</td><td>DB</td><td>2</td></tr>
+<tr class="hi"><td>1</td><td>DB</td><td>2</td></tr>
+<tr><td>1</td><td>OS</td><td>4</td></tr>
+<tr><td>2</td><td>DB</td><td>1</td></tr>
+<tr><td>2</td><td>AI</td><td>5</td></tr>
+<tr><td>NULL</td><td>AI</td><td>3</td></tr>
 </tbody>
 </table>
 
@@ -201,7 +201,7 @@ Because relations are bags, the copy is a real second row.
 `COUNT(*)` counts it, and `SUM` over the grades adds its grade twice.
 The last exam has no student id.
 
-Both tables are adapted from the running example in Neumann and Kemper's paper on unnesting [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)].
+Both tables are adapted from the running example in Neumann and Kemper's paper on unnesting [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)], keeping only the columns this book's examples read.
 
 ## Renaming (ρ)
 

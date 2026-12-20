@@ -24,9 +24,9 @@ fn check_decorrelate(rel: &Rel) -> Rel {
 // The push-down rules, one at a time:  D ⋈dep T  ≡  push_down(D, T)
 // ---------------------------------------------------------------------------
 
-/// The domain: distinct (s.id, s.major, s.year) bindings, NULL id included.
+/// The domain: distinct (s.id, s.major) bindings, NULL id included.
 fn d() -> Rel {
-    set_project(students(), attrs(&["s.id", "s.major", "s.year"]))
+    set_project(students(), attrs(&["s.id", "s.major"]))
 }
 
 fn check_rule(t: Rel) {
@@ -123,7 +123,7 @@ fn rule_semi_anti_outer_joins() {
         // dependent right side: D on both sides
         check_rule(join_with(kind, courses(), select(exams(), corr("e")), col("c.name").eq(col("e.course")), attrs(&[])));
         // only the predicate reads D
-        check_rule(join_with(kind, exams(), courses(), on().and(col("c.level").lt(col("s.year"))), attrs(&[])));
+        check_rule(join_with(kind, exams(), courses(), on().and(col("c.level").lt(col("s.id"))), attrs(&[])));
     }
 }
 
@@ -179,6 +179,9 @@ fn paper_q1_best_exams() {
 /// We use `min(...) + 1` where the paper has `avg(...) + 1`, because the
 /// toy has no floating point. The structure is the same.
 ///
+/// The query reads columns the book's tables leave out, so this test uses
+/// its own copies of the tables with the paper's columns.
+///
 /// ```sql
 /// select s.name, e.course
 /// from students s, exams e
@@ -189,8 +192,32 @@ fn paper_q1_best_exams() {
 /// ```
 #[test]
 fn paper_q2_disjunctive_correlation() {
+    let students = scan(
+        "s",
+        &["id", "name", "major", "year"],
+        vec![
+            row![1, "Ann", "CS", 2],
+            row![2, "Bob", "Games Eng", 3],
+            row![3, "Cid", "Math", 1],
+            row![Value::Null, "Dee", "CS", 2],
+        ],
+    );
+    let exams_as = |alias: &str| {
+        scan(
+            alias,
+            &["sid", "course", "curriculum", "date", "grade"],
+            vec![
+                row![1, "DB", "CS", 1, 2],
+                row![1, "DB", "CS", 1, 2],
+                row![1, "OS", "CS", 2, 4],
+                row![2, "DB", "Games Eng", 1, 1],
+                row![2, "AI", "Games Eng", 2, 5],
+                row![Value::Null, "AI", "CS", 1, 3],
+            ],
+        )
+    };
     let outer = select(
-        join(students(), exams(), col("s.id").eq(col("e.sid"))),
+        join(students, exams_as("e"), col("s.id").eq(col("e.sid"))),
         col("s.major").eq(lit("CS")).or(col("s.major").eq(lit("Games Eng"))),
     );
     let sub = map(
