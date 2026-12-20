@@ -87,6 +87,19 @@ pub fn rename(input: Rel, name: &str) -> Rel {
     Rc::new(Rename { input, name: name.to_string() })
 }
 
+/// Method syntax for [`rename`]: `exams.rename("e")` is
+/// `rename(exams, "e")`. `Rel` is an `Rc`, which can't have methods of its
+/// own here, so this trait adds one.
+pub trait RenameExt {
+    fn rename(self, name: &str) -> Rel;
+}
+
+impl RenameExt for Rel {
+    fn rename(self, name: &str) -> Rel {
+        rename(self, name)
+    }
+}
+
 impl Rename {
     fn new_name(&self, attr: &str) -> Attr {
         let col = attr.rsplit('.').next().unwrap_or(attr);
