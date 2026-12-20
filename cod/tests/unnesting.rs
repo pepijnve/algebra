@@ -265,6 +265,50 @@ fn count_bug() {
     assert_eq!(names, vec![Value::from("Cid"), Value::from("Dee")]);
 }
 
+/// The count query after `decorrelate`, with the optional substitution step
+/// from Neumann and Kemper 2015, §3.3: instead of joining `D` with `exams`,
+/// compute `s.id` from `e.sid`. With `keep_filter`, `σ[e.sid = s.id]` stays
+/// above the substitution.
+fn count_query_with_substitution(keep_filter: bool) -> Rel {
+    let substituted = map(exams(), "s.id", col("e.sid"));
+    let input = if keep_filter { select(substituted, corr("e")) } else { substituted };
+    let groups = group_by(input, attrs(&["s.id"]), vec![("n'", Agg::CountStar)]);
+    let d = set_project(students(), attrs(&["s.id"]));
+    let counts = project(
+        map(
+            join_with(JoinKind::LeftOuter, d, groups, Expr::always(), attrs(&["s.id"])),
+            "n",
+            col("n'").coalesce(lit(0)),
+        ),
+        attrs(&["n", "s.id"]),
+    );
+    project(
+        select(
+            join_with(JoinKind::Inner, students(), counts, Expr::always(), attrs(&["s.id"])),
+            col("n").eq(lit(0)),
+        ),
+        attrs(&["s.name"]),
+    )
+}
+
+/// The substitution is correct only while `σ[e.sid = s.id]` stays. Without
+/// it, the exam with a NULL student id becomes a group with a NULL `s.id`,
+/// which the IS-semantics join on `D` matches to Dee: her count becomes 1
+/// and she drops out of the result.
+#[test]
+fn substitution_needs_the_filter_for_null() {
+    let sub = group_by(select(exams(), corr("e")), attrs(&[]), vec![("n", Agg::CountStar)]);
+    let q = project(
+        select(dep_join(students(), sub, Expr::always()), col("n").eq(lit(0))),
+        attrs(&["s.name"]),
+    );
+    assert_equivalent(&q, &count_query_with_substitution(true));
+    let diff = assert_not_equivalent(&q, &count_query_with_substitution(false));
+    let missing: Vec<Value> = diff.only_lhs.iter().map(|t| t.get("s.name").unwrap().clone()).collect();
+    assert_eq!(missing, vec![Value::from("Dee")]);
+    assert!(diff.only_rhs.is_empty());
+}
+
 /// Two levels of nesting, where the innermost subquery reads both the
 /// middle (e.course) and the outer (s.id) query. The bottom-up algorithm
 /// unnests the inner dependent join first; its D is computed from an expression
