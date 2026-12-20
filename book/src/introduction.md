@@ -76,23 +76,12 @@ SELECT DISTINCT s.name
 FROM students s JOIN exams e ON s.id = e.sid
 ```
 
-Now the result is Ann and Bob again.
-Is this query equivalent to the `IN` query?
-Take a moment to think about it before you open the answer.
-
-<details>
-<summary>The answer</summary>
-
-No.
+Now the result is Ann and Bob again, but the query is still not equivalent to the `IN` query.
 Suppose a second student called Ann, with id 4, has taken one exam.
 The `IN` query returns Ann twice, once for each student, and Bob once.
 The `DISTINCT` query returns Ann once, because `DISTINCT` removes copies by name and can't tell the two students apart.
 On the tables above, the two queries return the same rows only because no two students share a name.
 
-</details>
-
-The `DISTINCT` query is not equivalent to the `IN` query.
-A second student named Ann makes it return one row too few.
 The algebra explains why.
 `IN` is a *semi join*: it keeps each student once, if at least one exam matches.
 A join followed by `DISTINCT` is a different expression.
