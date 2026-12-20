@@ -1,5 +1,6 @@
-# Builds the book with mdBook and publishes it to GitHub Pages on every push to main.
-name: Publish book
+# Builds the book with mdBook and the cod API docs with rustdoc, and publishes both to
+# GitHub Pages on every push to main. The API docs are served under api/cod/.
+name: Publish book and API docs
 
 on:
   push:
@@ -26,6 +27,11 @@ jobs:
         with:
           tool: mdbook@0.5.4,mdbook-katex@0.10.0
       - run: mdbook build book
+      # Fail on rustdoc warnings, such as a broken intra-doc link.
+      - run: cargo doc --no-deps --manifest-path cod/Cargo.toml
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cp -r cod/target/doc book/book/api
       - uses: actions/upload-pages-artifact@v3
         with:
           path: book/book
