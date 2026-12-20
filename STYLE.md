@@ -1,6 +1,6 @@
 # Style guide: Relational algebra for Rust developers
 
-These rules come from the review of the introduction and the integers chapter. Apply them to every chapter.
+These rules come from reviews of the book. Apply them to every chapter.
 
 ## Audience and tone
 
@@ -17,6 +17,7 @@ These rules come from the review of the introduction and the integers chapter. A
 - Don't look ahead too early. Mention query engines, SQL or databases only once the text has reached them. In an integers chapter, stay with integers. When comparing two code snippets, compare the snippets, not SQL.
 - Avoid indirect references. Don't start a paragraph with "That's", "This" or "It" when they point to a heading or an earlier paragraph. Name the thing instead. Inside a paragraph, a reference to the previous sentence is fine.
 - Avoid "the code" or "the library" before it has been introduced. Use "code" in general, or name the thing.
+- When the text sets a case aside, such as errors, volatile functions or the environment of `eval`, say so where it does, and say where the book returns to it. Then return to it there.
 
 ## Explanations
 
@@ -25,22 +26,31 @@ These rules come from the review of the introduction and the integers chapter. A
 - Prefer the simplest example that makes the point. A two-step example the reader can verify beats a clever one that needs extra techniques.
 - Introduce structure before rules. For an algebra, first say what the values are (the domain) and which operations exist and stay inside the domain (closure). Then give the rules that relate the operations. Chapter 3 mirrors this for relations.
 - A rule with a condition states the condition next to the rule, and the text shows what goes wrong when the condition is ignored.
+- Next to each law with a condition, show a tempting wrong rewrite: one that a careful engineer could plausibly make. It looks like an ordinary application of a law and is wrong only in a detail, such as a duplicate, a NULL or an empty group. A rewrite that is obviously wrong teaches nothing. Run both sides on the example tables, and name the row that is missing, extra or changed, and why. The wrong rewrite is a test too: it asserts that the two sides differ.
+- When an example's result matters to the argument, say how many rows it has and which named rows they are: "Five rows: Ann has three exams and Bob has two." When two results differ, name the row that differs.
+- A row count is a summary, not evidence. A result can have the right number of rows and still be wrong. When the text claims two results are equal, it shows the rows or says that a test compares them. Tests compare full bags, never only their sizes.
+- Justify laws by counting copies. Write $m_T(t)$ for the number of copies of $t$ in $T$, as the notation chapter introduces it, and show that both sides give every tuple the same count. Two expressions are equivalent when every tuple has the same count in both, for every input. A proof by counting is checked by a test that compares the full bags.
+- To explain why a law or a step holds, first follow one named row through both sides, then state the general reason. Follow only the row that shows the point, in a sentence or two. Don't walk every row through every step.
+- Every row and column in the example tables has a job that the text names. To show a case the tables don't cover, add a row in that example only, and say which row and why.
 - Use precise but plain words: "on specific numbers", not "on numbers".
 
 ## Presentation
 
-- Each operator chapter follows the same order: a short lede; an h2 "Definition" that states the attributes in a sentence of prose and defines the rows in a law box without a name (see "Markdown and blocks" below) in set-builder notation with `:=`, followed by an explanatory paragraph; an h2 "In Rust" with the struct (fields commented with their symbols) and the `Relation` impl; an h2 "Example" (or a motivating heading such as "Why rename") with the SQL / algebra / Rust three-way example; then laws. New notation (t.A, ∘, [a: v]) is introduced in the first chapter that needs it. Follow the notation of Moerkotte's *Building Query Compilers* (Figure 2.1) rather than inventing new notation; cite it as `[[Moerkotte](bibliography.md#ref-moerkotte)]`.
+- Each operator chapter follows the same order: a short lede; an h2 "Definition" that states the attributes in a sentence of prose and defines the rows in a law box without a name (see "Markdown and blocks" below) in set-builder notation with `:=`, followed by an explanatory paragraph; an h2 "In Rust" with the struct (fields commented with their symbols) and the `Relation` impl; an h2 "Example" (or a motivating heading such as "Why rename") with the SQL / algebra / Rust three-way example; then laws. Follow the notation of Moerkotte's *Building Query Compilers* (Figure 2.1) rather than inventing new notation; cite it as `[[Moerkotte](bibliography.md#ref-moerkotte)]`.
+- The notation chapter comes before the relational chapters. It says at the start that the reader may skip it and come back when a formula is hard to read. A later chapter that uses a symbol for the first time links to the section of the notation chapter that explains it. The relational algebra's own notation, such as the operator symbols, $t.A$, $\circ$ and $[a: v]$, is introduced in the first chapter that needs it.
 - Every Rust snippet in the book is a test in `cod/tests/book.rs`. Change both together.
 - Explain every helper the first time it appears (`exams()`, `run`, `col`, `lit`, `assert_equivalent`, `explain`, and so on).
 - Write in full sentences. Avoid fragments, arrow chains and em-dashes in prose.
-- Hedge claims about DataFusion that were inferred rather than checked, and say what they were checked against.
+- Say which kind of evidence supports a claim: it follows from the definitions, a test checks it on the example tables, it was recorded by running DataFusion at a named revision, or it was read from source code. Never present a test as a proof, or one recorded plan as a rule. Hedge claims that were inferred rather than checked.
 - Avoid formulaic, generic phrasing: slogans, lists of three, "one X at a time", "From A to B". Say concretely what the text does, the way a person would describe their own book.
+- A section may open one paragraph with its main claim in bold, if the next sentences give the reason. Use this rarely, at most once per section and not in every section. A bold sentence that would make sense in any book, or that has no reason after it, is a slogan: rewrite it as a plain claim.
 - Prefer short sentences. Avoid composite sentences that join two ideas with ", and".
 - Say what a thing is before characterising it. For example, say that the algebra writes queries as terse formulas with unusual symbols before saying the notation is hard to read.
 - Relational algebra is the theory behind relational queries in general, not only query optimizers. SQL is one encoding of it.
 - Don't start sentences with "So" or other loose connectives. Restate the subject instead.
 - Chapter titles name the topic. They do not state the chapter's conclusion, and they do not use terms the chapter has yet to introduce.
-- Cite sources. Any claim drawn from the historic record, a paper or another existing work gets an inline citation that links to its entry in the bibliography: `[[Codd 1970](bibliography.md#ref-codd1970)]`, with the entry in `book/src/bibliography.md` under `<a id="ref-codd1970"></a>`. Name a work concretely ("Neumann and Kemper's 2015 paper"), never just "the paper". Quote sources exactly, and prefer primary sources. If a claim can't be traced to a source, leave it out or hedge it.
+- Where it suits the narrative, a chapter may end with a case its tools can't handle yet, which the next chapter takes up.
+- Cite sources. Any claim drawn from the historic record, a paper or another existing work gets an inline citation that links to its entry in the bibliography: `[[Codd 1970](bibliography.md#ref-codd1970)]`, with the entry in `book/src/bibliography.md` under `<a id="ref-codd1970"></a>`. Cite a paper at the lemma, section or page the claim comes from: `[[Neumann 2025, §2.3](bibliography.md#ref-neumann2025)]`. When the book's term or symbol differs from the paper's, give the paper's as well. Name a work concretely ("Neumann and Kemper's 2015 paper"), never just "the paper". Quote sources exactly, and prefer primary sources. If a claim can't be traced to a source, leave it out or hedge it.
 
 ## Math mode for algebra
 - Every piece of algebra in running prose goes in math mode (`$…$`, rendered by KaTeX): variables (T, L, R, D, l, p, x), operator symbols (σ, Π, χ, ⋈, Γ, ⟕), and expressions such as A(T), F(t), Γ<sub>∅</sub>, a + b. Never write the same thing in plain text in one sentence and math mode in the next.
@@ -65,4 +75,14 @@ These rules come from the review of the introduction and the integers chapter. A
   - a law: `<div class="law"><span class="lname">name</span><span class="lf">$…$</span><span class="cond">if $…$</span></div>`, where the name and the condition are optional, and several laws in a row go in `<div class="laws">`;
   - a three-way example: `<div class="tri">` with three `<figure>`s, as in `relations.md`;
   - a rewrite ladder (`<div class="ladders one">` or `<div class="ladder long">`), rule cards (`<div class="rules">`) and before/after blocks (`<div class="ba">`, `<div class="two">`), as in `integer-algebra.md`, `rewriting-a-query.md`, `simple-unnesting.md` and `general-unnesting.md`.
+- A question that a careful reader might raise, but that the main argument doesn't need, goes in a collapsed block with the question as its summary. The chapter must read correctly with every block closed. Use the same block for a thought experiment: ask the question in the text so the reader can think it through, and put the answer in the block. When the main argument depends on the answer, the text after the block gives it as well. Leave blank lines around the answer, so that it is parsed as Markdown:
+
+  ```html
+  <details>
+  <summary>Is $\sigma_p(\sigma_q(T))$ the same as $\sigma_q(\sigma_p(T))$?</summary>
+
+  The answer, in Markdown.
+
+  </details>
+  ```
 - Inside an HTML block, Markdown isn't parsed: use `<code>` and `<em>` there, not backticks and asterisks. Math still works. A fenced code block inside an HTML block needs a blank line before and after it.
