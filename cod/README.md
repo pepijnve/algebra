@@ -31,7 +31,8 @@ pub trait Relation {
 - `src/value.rs`: `Value`, `Tuple`, `Attrs`
 - `src/expr.rs`: scalar predicates
 - `src/rel.rs`: the `Relation` trait, `run`, `bag`, `explain`
-- `src/ops.rs`: scan, σ, χ, Π, Π_set, Γ, ⋈ / ⋉ / ▷ / ⟕ and their dependent variants
+- `src/ops.rs`: scan, ρ, σ, χ, Π, Π_set, Γ, ⋈ / ⋉ / ▷ / ⟕ / ⟕¹ / ⋈ᴹ and their dependent variants,
+  and ∪ / ∩ / ∖ in their bag and set forms
 - `src/unnest.rs`: the rewrites. `decorrelate` runs the 2015 bottom-up algorithm:
   simple unnesting (`pull_up_predicates`) first, then D and the push-down rules (`push_down`)
 - `tests/operators.rs`: what each operator does, and A(T) / F(T)
@@ -57,5 +58,5 @@ and rebuilds with the same constructors you use to write expressions.
 
 ## Not yet
 
-The 2025 top-down variant (one D for stacked dependent joins), set
-operations, single and mark joins, and the DataFusion `LogicalPlan` mapping.
+The 2025 top-down variant (one D for stacked dependent joins) and the
+DataFusion `LogicalPlan` mapping.
