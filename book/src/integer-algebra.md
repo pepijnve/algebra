@@ -169,7 +169,9 @@ let out: Vec<_> = exams.iter()
 ```
 
 Do they compute the same thing?
-Version 2 looks like a routine optimization, but it isn't equivalent.
+Version 2 is a plausible optimization.
+Version 1 compares every student with every exam, while version 2 builds the map once and then does one lookup per exam, so its work grows with the sum of the two table sizes instead of their product.
+But the two versions aren't equivalent.
 A student with three exams appears once in version 1, because the `break` leaves the inner loop at the first matching exam.
 Version 2 has no such stop: it emits the student once for every exam that matches, so three times.
 The order differs too.
