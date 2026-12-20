@@ -125,9 +125,25 @@ Most of the interesting rules in the rest of the book come with a condition, and
 </div>
 </div>
 
-## Why not reason about code directly?
+## Laws in Rust code
 
-As programmers, we usually decide whether two computations are equivalent by reading code instead.
+As programmers, we usually decide whether two computations are equivalent by reading code.
+Rust's iterators already come with laws of the same kind as the integer rules.
+Two filters in a row keep the same elements as one filter on both conditions:
+
+```rust
+let xs = vec![4, 1, 3, 2];
+let two_filters: Vec<i32> = xs.iter().copied().filter(|&x| x > 1).filter(|&x| x < 4).collect();
+let one_filter: Vec<i32> = xs.iter().copied().filter(|&x| x > 1 && x < 4).collect();
+assert_eq!(two_filters, one_filter); // [3, 2]
+```
+
+The law holds for every iterator and every pair of conditions, so you can apply it without knowing the elements.
+Swapping the two filters is a law with a condition.
+The same elements come out, but the closures are called in a different order, so the swap is only safe when they have no side effects.
+
+Laws like these cover a chain of adaptors over one collection.
+Code that combines two collections is usually written with nested loops or a hash map instead, and no short list of laws covers those.
 Here are two ways to find the students who took at least one exam, assuming rows are plain Rust structs:
 
 ```rust
@@ -158,7 +174,11 @@ Finally, if two students share an id, `collect` into a `HashMap` keeps only the 
 Version 1 can return both students, while version 2 loses one of them.
 To find these differences you have to trace control flow, iteration order and the map's overwrite behaviour by hand.
 There's no small rule to apply here.
-Each rewrite of imperative code needs its own argument about state and control flow, and that argument doesn't carry over to the next rewrite.
+Each rewrite of loops like these needs its own argument about state and control flow, and that argument doesn't carry over to the next rewrite.
+Relational algebra extends laws like the iterator law above to computations that combine collections.
+Chapter 12 comes back to these two versions and names what each one computes.
+
+<!-- REVIEW: Forward reference: chapter 12 doesn't return to these loops yet. Step 3 of the refocus plan adds it (version 1 is a semi join, version 2 an inner join). -->
 
 ## Next: the same ideas for queries
 

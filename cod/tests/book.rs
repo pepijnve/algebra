@@ -92,6 +92,15 @@ fn introduction_count_bug_teaser() {
 }
 
 #[test]
+fn iterator_filters_merge() {
+    let xs = vec![4, 1, 3, 2];
+    let two_filters: Vec<i32> = xs.iter().copied().filter(|&x| x > 1).filter(|&x| x < 4).collect();
+    let one_filter: Vec<i32> = xs.iter().copied().filter(|&x| x > 1 && x < 4).collect();
+    assert_eq!(two_filters, one_filter); // [3, 2]
+    assert_eq!(one_filter, vec![3, 2]);
+}
+
+#[test]
 fn reading_a_table() {
     let exams = exams_table();
     println!("A(exams) = {:?}", exams.attrs());
