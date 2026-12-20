@@ -94,7 +94,7 @@ The algebra has rewrite rules that relate expressions like these.
 Each rule states the condition under which it always holds.
 Applying a rule is mechanical: check the condition, then replace one expression with the other.
 For this rewrite, the condition is that the columns `DISTINCT` keeps identify each student, for example by keeping `s.id` next to `s.name`.
-Chapter 12 states the rule.
+We'll come back to this rewrite in chapter 12, where we show the rule and apply it.
 
 <!-- REVIEW: Forward reference: chapter 12 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
 
