@@ -445,3 +445,26 @@ fn mark_join_with_correlation_below_an_aggregate_needs_d() {
         vec![("Ann".into(), Value::Bool(true)), ("Bob".into(), f()), ("Cid".into(), f()), ("Dee".into(), f())]
     );
 }
+
+/// `EXISTS` is never NULL. Dee's NULL id drops every exam in the subquery's
+/// `WHERE`, so her marker is false. Simple unnesting moves that filter into
+/// the mark join's predicate, where the same unknown comparison would make
+/// the marker NULL; decorrelation must keep it false.
+///
+/// ```sql
+/// select s.name, exists (select * from exams e where e.sid = s.id) as has_exam
+/// from students s
+/// ```
+#[test]
+fn lifting_a_filter_into_a_mark_join_keeps_exists_two_valued() {
+    let q = project(
+        dep_mark_join(students(), select(exams(), corr("e")), "has_exam", Expr::always()),
+        attrs(&["s.name", "has_exam"]),
+    );
+    let out = check_decorrelate(&q);
+    let (t, f) = (|| Value::Bool(true), || Value::Bool(false));
+    assert_eq!(
+        name_and(&out, "has_exam"),
+        vec![("Ann".into(), t()), ("Bob".into(), t()), ("Cid".into(), f()), ("Dee".into(), f())]
+    );
+}

@@ -71,8 +71,16 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
     let outer = dj.left.attrs();
 
     // 1. Simple unnesting: lift correlated filters into the join predicate.
+    // A filter drops a row for which it is unknown. In a mark join's
+    // predicate, an unknown makes the marker NULL instead, so there a lifted
+    // filter must count unknown as false. The other kinds only keep rows for
+    // which the predicate holds, which already treats unknown as false.
     let (right, lifted) = pull_up_predicates(&dj.right, &outer);
-    let pred = lifted.into_iter().fold(dj.pred.clone(), and_simplified);
+    let lifted = lifted.into_iter().map(|q| match dj.kind {
+        JoinKind::Mark(_) => q.coalesce(Expr::Lit(Value::Bool(false))),
+        _ => q,
+    });
+    let pred = lifted.fold(dj.pred.clone(), and_simplified);
     if !depends_on(&right, &outer) {
         return join_with(dj.kind.clone(), dj.left.clone(), right, pred, dj.natural.clone());
     }
