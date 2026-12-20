@@ -1,7 +1,7 @@
 # Algebra with integers
 
 The ideas that make relational algebra useful are much easier to see in a setting you probably already know well: integer arithmetic.
-It has rules that hold for every value, rules that combine into long rewrites, and rules that only hold under a condition.
+It has laws that hold for every value, laws that combine into long rewrites, and laws that only hold under a condition.
 Relational algebra has all three as well.
 Before we dive into relational algebra, we'll start with a quick review of the algebra of integers.
 The next chapters apply the same ideas to database queries.
@@ -22,11 +22,11 @@ Any combination of integers, variables and these operations is again an integer 
 
 Not every familiar operation is closed.
 Dividing one integer by another doesn't always give an integer (7 / 2), and dividing by zero gives nothing at all.
-Division comes back later in this chapter, as an example of a rule that needs a condition.
+Division comes back later in this chapter, as an example of a law that needs a condition.
 
-## Rules that relate the operations
+## Laws that relate the operations
 
-The basic rules of integer arithmetic are probably familiar.
+The basic laws of integer arithmetic are probably familiar.
 Here they are with their names, because the names come back later.
 
 <div class="rules">
@@ -68,10 +68,10 @@ What's worth noticing is *what kind of statement* these are.
 Each one says that two expressions are equal for every possible value of $a$, $b$ and $c$.
 That means you can apply them without knowing the values: they work on symbols, not just on specific numbers.
 
-## Small rules compose
+## Small laws compose
 
-Because each rule holds for every value, you can chain the rules to rewrite an expression one step at a time.
-Here's an expression simplified with one rule per step:
+Because each law holds for every value, you can chain the laws to rewrite an expression one step at a time.
+Here's an expression simplified with one law per step:
 
 <!-- REVIEW: Style: "one step at a time" here, and "one small checked step at a time" and "one piece at a time" at the end of this chapter, are the formulaic phrasing STYLE.md asks to avoid. -->
 
@@ -86,17 +86,17 @@ Here's an expression simplified with one rule per step:
 </ol>
 </div>
 <div class="ladder-note">
-<p>At each step you only look at one small part of the expression, and you only ask whether one rule applies there.
+<p>At each step you only look at one small part of the expression, and you only ask whether one law applies there.
 You never re-check the whole thing.</p>
 <p>Because every step keeps the expression equal to the one before, the first line equals the last.
-Correctness <em>composes</em>: if each step is right, the whole chain is right, however long it gets.</p>
-<p>A short list of rules covers expressions of any size, and you can check each step on its own.</p>
+Correctness <em>composes</em>: if each step is correct, the whole chain is correct, however long it gets.</p>
+<p>A short list of laws covers expressions of any size, and you can check each step on its own.</p>
 </div>
 </div>
 
-## Some rules come with conditions
+## Some laws come with conditions
 
-Not every rule holds everywhere.
+Not every law holds everywhere.
 Dividing a number by itself gives 1, but only if the number isn't 0:
 
 <div class="law"><span class="lf">$x / x = 1$</span><span class="cond">if $x \neq 0$</span></div>
@@ -119,16 +119,16 @@ Ignore the $x \neq 0$ condition and you can "prove" nonsense in two steps:
 </div>
 <div class="ladder-note">
 <p>In this example the mistake is easy to spot.
-In a longer derivation, the zero is usually hidden inside a larger expression, such as $a - b$ where $a$ and $b$ turn out to be equal, and every step still looks like an ordinary rule.</p>
-<p>Conditions matter just as much as the rules themselves, and a rewrite system is only as good as its ability to check them.
-Most of the interesting rules in the rest of the book come with a condition, and much of the machinery exists to check those conditions.</p>
+In a longer derivation, the zero is usually hidden inside a larger expression, such as $a - b$ where $a$ and $b$ turn out to be equal, and every step still looks like an ordinary application of a law.</p>
+<p>Conditions matter just as much as the laws themselves, and a rewrite system is only as good as its ability to check them.
+Most of the interesting laws in the rest of the book come with a condition, and much of the machinery exists to check those conditions.</p>
 </div>
 </div>
 
 ## Laws in Rust code
 
 As programmers, we usually decide whether two computations are equivalent by reading code.
-Rust's iterators already come with laws of the same kind as the integer rules.
+Rust's iterators already come with laws of the same kind as the integer laws.
 Two filters in a row keep the same elements as one filter on both conditions:
 
 ```rust
@@ -173,7 +173,7 @@ Version 2's loop runs over the exams, so the output follows exam order.
 Finally, if two students share an id, `collect` into a `HashMap` keeps only the last one inserted for that key.
 Version 1 can return both students, while version 2 loses one of them.
 To find these differences you have to trace control flow, iteration order and the map's overwrite behaviour by hand.
-There's no small rule to apply here.
+There's no small law to apply here.
 Each rewrite of loops like these needs its own argument about state and control flow, and that argument doesn't carry over to the next rewrite.
 Relational algebra extends laws like the iterator law above to computations that combine collections.
 Chapter 11 comes back to these two versions and names what each one computes.
@@ -182,11 +182,12 @@ Chapter 11 comes back to these two versions and names what each one computes.
 
 ## Next: the same ideas for queries
 
-Relational algebra gives queries what integer algebra gives numbers: a few kinds of values, a few operations on them, and a list of rules that say when two expressions are equal.
-Some rules hold everywhere and some need a condition.
-A query optimizer is a machine that applies these rules, one small checked step at a time.
+Relational algebra gives queries what integer algebra gives numbers: a few kinds of values, a few operations on them, and a list of laws that say when two expressions are equal.
+Some laws hold everywhere and some need a condition.
+A query optimizer uses these laws in one direction, as *rewrite rules*.
+Each rule replaces an expression with an equivalent one that is cheaper to run, after checking the law's condition.
 
-Thomas Neumann's work on unnesting correlated subqueries, where this book ends up, is a handful of extra rules of exactly this kind.
+Thomas Neumann's work on unnesting correlated subqueries, where this book ends up, is a handful of extra laws of exactly this kind, used as rewrite rules.
 To get there, we build the algebra up one piece at a time.
 
 Before we dive in, there's some mathematical notation to get out of the way.

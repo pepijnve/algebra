@@ -11,8 +11,8 @@ The snippets show that the math symbols stand for idioms you probably already kn
 They also show why the algebra uses symbols in the first place.
 In the algebra, the collection of elements of $S$ that are greater than 1 is written as $\{ x \mid x \in S, x > 1 \}$.
 In Rust, the same idea becomes `s.into_iter().filter(|&x| x > 1).collect::<Vec<_>>()`.
-A rule about relations often combines several such pieces.
-Written as code, the rule would be hard to take in at a glance.
+A law about relations often combines several such pieces.
+Written as code, the law would be hard to take in at a glance.
 Written in symbols, it fits on one line.
 
 ## Definitions

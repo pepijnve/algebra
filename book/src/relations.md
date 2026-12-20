@@ -331,7 +331,7 @@ With the multiplicity from [chapter 3](notation.md#collections), $T_{1} \equiv T
 The order of the rows doesn't matter, but the number of copies does.
 
 An equivalence written with variables, such as $T$ for any table expression, is a *law*: it holds whatever the variables stand for.
-Laws are the relational counterpart of the integer rules in chapter 2.
+Laws are the relational counterpart of the integer laws in chapter 2.
 Renaming has a simple one: renaming twice is the same as renaming once, to the last name.
 
 <div class="law"><span class="lname">renames collapse</span><span class="lf">$\rho_{n}(\rho_{k}(T)) \equiv \rho_{n}(T)$</span></div>

@@ -65,7 +65,7 @@ match j.kind {
 ```
 
 Because every join kind shares the same matching logic, many rewrite rules can be written once for every join kind.
-You can state a rule about "a join" and then only check whether it cares which rows survive.
+You can state a law about "a join" and then only check whether it cares which rows survive.
 You'll see this in chapter 13, where one law covers `EXISTS`, `NOT EXISTS` and `LATERAL` alike.
 
 <!-- REVIEW: Promise check: chapter 13 states predicate pull-up for every join kind, but only shows EXISTS.
@@ -119,7 +119,7 @@ The left outer join returns the five inner join rows, plus one row each for Cid 
 <!-- REVIEW: Missing callback: version 1 of the loop example in chapter 2 behaves like this semi join, and version 2 like the inner join.
 Revisit that example here and show that the definitions make the difference visible ("l once" versus "l ∘ r for every match").
 Ann appears once in one and three times in the other.
-That answers chapter 2's claim that there is "no small rule to apply". -->
+That answers chapter 2's claim that there is "no small law to apply". -->
 
 > HyPer has two more kinds [[Neumann et al. 2017](bibliography.md#ref-neumann2017)], the single join (for scalar subqueries that must return at most one row) and the mark join (for `EXISTS` inside a disjunction).
 > The `cod` library doesn't implement them.

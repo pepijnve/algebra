@@ -209,7 +209,7 @@ A test builds every line and checks it against the next one with `assert_equival
 In SQL, the same change removes the subquery and moves its condition into the outer `WHERE`.
 It's safe for the same two reasons.
 The outer condition reads only a column that the subquery keeps, and the subquery keeps one row for every exam it reads, because it has no `DISTINCT` or `GROUP BY`.
-The SQL shows neither reason, and no rule names them, so you have to find and check both yourself.
+The SQL shows neither reason, and no law names them, so you have to find and check both yourself.
 
 With Rust iterators over a `Vec` of plain structs, as in chapter 2, the change looks like this:
 

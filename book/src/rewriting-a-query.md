@@ -4,7 +4,7 @@
 The example and the derivation are a first sketch to show where the book makes its case for the algebra.
 The prose, the choice of example and the placement after chapter 8 still need a review. -->
 
-Chapter 2 simplified an integer expression with a chain of small rewrites, naming the rule behind every line.
+Chapter 2 simplified an integer expression with a chain of small rewrites, naming the law behind every line.
 This chapter does the same for a query.
 It uses only the operators and laws from chapters 5 to 8, and every line of the chain is checked by a test.
 

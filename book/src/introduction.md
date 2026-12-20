@@ -6,7 +6,7 @@ A developer rewrites a slow query by hand for the same reason.
 Either way, the new query has to return the same rows as the old one for every possible content of the tables, not only for the data at hand.
 
 With numbers, a rewrite can be checked without knowing the values.
-Replacing $2 \cdot x + 3 \cdot x$ with $5 \cdot x$ is correct whatever $x$ is, because the step follows a rule that holds for every number.
+Replacing $2 \cdot x + 3 \cdot x$ with $5 \cdot x$ is correct whatever $x$ is, because the step follows a law that holds for every number.
 Merging two `.filter` calls on an iterator into one is correct in the same way, whatever the elements are.
 A query rewrite needs an argument of the same kind.
 Running both queries on some example tables can show that a rewrite is incorrect, but never that it's correct for every possible table.
@@ -112,11 +112,11 @@ Knowing in advance which rewrites are correct is harder still.
 
 ## Laws and their conditions
 
-Relational algebra gives queries rules of the kind that numbers have, which say in advance which rewrites are correct.
+Relational algebra gives queries laws of the kind that numbers have, which say in advance which rewrites are correct.
 It has one operator for each part of a `SELECT` block.
 Every operator takes any expression as its input, so operators combine without a fixed shape.
 A *law* states that two expressions return the same rows for every possible content of the tables.
-Unlike the rule that turns $2 \cdot x + 3 \cdot x$ into $5 \cdot x$, many laws for queries hold only under a condition.
+Unlike the law behind $2 \cdot x + 3 \cdot x = 5 \cdot x$, many laws for queries hold only under a condition.
 The law states that condition next to it.
 
 A rewrite in the algebra is a chain of small steps.
