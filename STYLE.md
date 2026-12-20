@@ -34,6 +34,7 @@ These rules come from reviews of the book. Apply them to every chapter.
 - To explain why a law or a step holds, first follow one named row through both sides, then state the general reason. Follow only the row that shows the point, in a sentence or two. Don't walk every row through every step.
 - Every row and column in the example tables has a job that the text names. To show a case the tables don't cover, add a row in that example only, and say which row and why.
 - Use precise but plain words: "on specific numbers", not "on numbers".
+- A *law* is an equation or equivalence that holds for every value, possibly under a condition, and works in both directions: the integer laws, the iterator law, every $\equiv$. A *rewrite rule* is a law applied in one direction by an optimizer or by `cod`, such as DataFusion's optimizer rules and the push-down rules. Don't call a law a rule. "Rule" in its everyday sense (set-builder notation "describes a collection by a rule") is fine.
 - Judge a rewrite or a result with "correct" and "incorrect", not "right" and "wrong". A rewrite is correct when it returns the same rows for every possible content of the tables. A rewrite that only holds on the example tables "returns the correct answer on the example data, but is incorrect in general". Everyday phrases that don't judge a specific rewrite, such as "where rewrites go wrong", can stay.
 
 ## Presentation
