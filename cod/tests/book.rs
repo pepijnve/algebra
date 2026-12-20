@@ -7,7 +7,7 @@ use cod::*;
 
 #[test]
 fn reading_a_table() {
-    let exams = exams_as("exams");
+    let exams = exams_table();
     println!("A(exams) = {:?}", exams.attrs());
     print!("{}", show(&run(&exams)));
     assert_eq!(run(&exams).len(), 6);
@@ -17,15 +17,15 @@ fn reading_a_table() {
 #[test]
 fn renaming() {
     // SELECT * FROM exams e
-    let e = rename(exams_as("exams"), "e");
+    let e = exams_table().rename("e");
     println!("A(ρ_e(exams)) = {:?}", e.attrs());
     assert_eq!(run(&e).len(), 6);
     assert_eq!(e.attrs(), attrs(&["e.sid", "e.course", "e.curriculum", "e.date", "e.grade"]));
     // The helpers return the tables already renamed: exams() is ρ_e(exams).
     assert_equivalent(&e, &exams());
     // Two copies of the same table, with distinct names.
-    let e1 = rename(exams_as("exams"), "e1");
-    let e2 = rename(exams_as("exams"), "e2");
+    let e1 = exams_table().rename("e1");
+    let e2 = exams_table().rename("e2");
     assert!(e1.attrs().is_disjoint(&e2.attrs()));
 }
 

@@ -54,6 +54,9 @@ impl Relation for Rename {
 }
 ```
 
+The function `rename(input, "e")` builds a `Rename`.
+The method `input.rename("e")` does the same and reads left to right, like `exams AS e` in SQL.
+
 ## Why rename
 
 A rename plays the same role as a local variable name in Rust.
@@ -93,8 +96,7 @@ SELECT * FROM exams AS e
 <figcaption>Rust</figcaption>
 
 ```rust
-let e = rename(exams_as("exams"), "e");
-run(&e) // 6 tuples
+exams_table().rename("e")
 ```
 
 </figure>
@@ -111,4 +113,4 @@ The rewrites in this book never need to rename anything themselves.
 The rest of the book therefore renames every table up front and leaves $\rho$ out of the formulas.
 The SQL gives `students` the alias `s` and `exams` the alias `e`.
 The algebra writes `students` and `exams`, but their attributes are `s.id`, `e.sid` and so on.
-In Rust, the helpers `students()` and `exams()` return the renamed tables: `exams()` is equivalent to `rename(exams_as("exams"), "e")`, and a test checks that.
+In Rust, the helpers `students()` and `exams()` return the renamed tables: `exams()` is equivalent to `exams_table().rename("e")`, and a test checks that.

@@ -38,6 +38,11 @@ pub fn exams() -> Rel {
     exams_as("e")
 }
 
+/// exams under its own name, as stored: exams.sid, exams.course, ...
+pub fn exams_table() -> Rel {
+    exams_as("exams")
+}
+
 /// The same exams under another alias, e.g. `e2` for a subquery.
 pub fn exams_as(alias: &str) -> Rel {
     scan(
