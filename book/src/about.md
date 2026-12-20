@@ -48,6 +48,27 @@ That is why query engines, DataFusion among them, turn both SQL and data frame c
 
 This book provides an introduction to relational algebra targeted at Rust and DataFusion developers.
 It keeps the theory concrete by relating each idea to its equivalent in SQL and in Rust code.
-The Rust code comes from `cod`, a small library written for the book.
-It implements the operators, and its tests check the laws on example tables.
-Every code snippet in the book is a test, so the text can't drift from the code.
+
+## The `cod` library
+
+The Rust code in this book comes from `cod`, a small library written for the book.
+It implements each operator of the algebra in a few lines, along with the rewrite rules the book describes.
+`cod` is written in Rust, DataFusion's implementation language.
+It's deliberately separate from DataFusion, so that the ideas aren't hidden behind the complexity of a highly optimised codebase.
+
+The library is written to be easy to read rather than fast: joins are nested loops, and values are cloned freely to keep lifetimes out of the way.
+Every code snippet in the book is also a test in the library (`tests/book.rs`), so the text can't drift from the code.
+The tests also check, on the example tables, the results the book quotes and the laws it states.
+
+## Prerequisites
+
+- **SQL.**
+  We assume you're comfortable reading SQL queries, including joins, aggregation and subqueries.
+- **Rust.**
+  You should also know Rust's core language concepts and standard library (traits, iterators, closures, collections and shared pointers, for example).
+- **Query engines.**
+  You don't need to know how a query engine works inside.
+  The book explains plans and rewrites as it goes.
+  Some familiarity with DataFusion helps in chapter 16, which maps the ideas onto its `LogicalPlan`.
+
+We don't assume any math beyond school algebra, or that you've read the papers the book follows.

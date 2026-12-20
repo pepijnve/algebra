@@ -172,31 +172,6 @@ It comes from the group behind the HyPer database, and three papers describe it:
 The technique rests on the laws this book builds up, and after the book you should be able to read the papers.
 Chapter 16 shows what the ideas could look like in DataFusion.
 
-## The `cod` library
-
-Every idea in this book also comes with code.
-For that we use `cod`, a small library written for this book.
-It implements each operator of the algebra in a few lines, along with the rewrite rules from the papers.
-`cod` is written in Rust, DataFusion's implementation language.
-It's deliberately separate from DataFusion, so that the ideas aren't hidden behind the complexity of a highly optimised codebase.
-
-The library is written to be easy to read rather than fast: joins are nested loops, and values are cloned freely to keep lifetimes out of the way.
-Every code snippet in the book is also a test in the library (`tests/book.rs`), so the text can't drift from the code.
-The results the book quotes, such as the rows of the queries above, are checked by those tests too.
-
-## Prerequisites
-
-- **SQL.**
-  We assume you're comfortable reading SQL queries, including joins, aggregation and subqueries.
-- **Rust.**
-  We assume you're comfortable with Rust's core language concepts and standard library (traits, iterators, closures, collections and shared pointers, for example).
-- **Query engines.**
-  You don't need to know how a query engine works inside.
-  The book explains plans and rewrites as it goes.
-  Some familiarity with DataFusion helps in chapter 16, which maps the ideas onto its `LogicalPlan`.
-
-We don't assume any math beyond school algebra, and we don't assume you've read the papers.
-
 ## Chapter overview
 
 - **Chapter 2** shows what makes an algebra useful, using plain integers and Rust iterators.
