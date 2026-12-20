@@ -74,7 +74,7 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
     let (right, lifted) = pull_up_predicates(&dj.right, &outer);
     let pred = lifted.into_iter().fold(dj.pred.clone(), and_simplified);
     if !depends_on(&right, &outer) {
-        return join_with(dj.kind, dj.left.clone(), right, pred, dj.natural.clone());
+        return join_with(dj.kind.clone(), dj.left.clone(), right, pred, dj.natural.clone());
     }
 
     // 2. General unnesting: introduce D and push it down.
@@ -82,7 +82,7 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
     let d = set_project(dj.left.clone(), d_attrs.clone());
     let mut natural = dj.natural.clone();
     natural.extend(d_attrs);
-    join_with(dj.kind, dj.left.clone(), push_down(&d, &right), pred, natural)
+    join_with(dj.kind.clone(), dj.left.clone(), push_down(&d, &right), pred, natural)
 }
 
 // ---------------------------------------------------------------------------
@@ -170,19 +170,19 @@ pub fn push_down(d: &Rel, t: &Rel) -> Rel {
             // ... ≡ (D ⋈dep T1) ⋈_{p ∧ natural D} (D ⋈dep T2)
             let mut natural = j.natural.clone();
             natural.extend(da.iter().cloned());
-            join_with(j.kind, push_down(d, &j.left), push_down(d, &j.right), j.pred.clone(), natural)
+            join_with(j.kind.clone(), push_down(d, &j.left), push_down(d, &j.right), j.pred.clone(), natural)
         };
-        return match (j.kind, ld, rd) {
+        return match (&j.kind, ld, rd) {
             // D ⋈dep (T1 ⋈_p T2)  ≡  T1 ⋈_p (D ⋈dep T2)      if F(T1) ∩ A(D) = ∅
             (JoinKind::Inner, false, true) => {
-                join_with(j.kind, j.left.clone(), push_down(d, &j.right), j.pred.clone(), j.natural.clone())
+                join_with(j.kind.clone(), j.left.clone(), push_down(d, &j.right), j.pred.clone(), j.natural.clone())
             }
             (JoinKind::Inner, true, true) => both(),
             // D ⋈dep (T1 ⋈_p T2)  ≡  (D ⋈dep T1) ⋈_p T2      if F(T2) ∩ A(D) = ∅
             // Same for ⋉, ▷ and ⟕. Their output is the left side, so D must
             // go left even when only the predicate reads it.
             (_, _, false) => {
-                join_with(j.kind, push_down(d, &j.left), j.right.clone(), j.pred.clone(), j.natural.clone())
+                join_with(j.kind.clone(), push_down(d, &j.left), j.right.clone(), j.pred.clone(), j.natural.clone())
             }
             // For ⋉, ▷ and ⟕ a dependent right side needs D on both sides.
             (_, _, true) => both(),
@@ -246,9 +246,9 @@ pub fn with_inputs(rel: &Rel, inputs: Vec<Rel>) -> Rel {
     } else if let Some(g) = downcast::<GroupBy>(rel) {
         regroup(one(), g.group.clone(), &g.aggs)
     } else if let Some(j) = downcast::<Join>(rel) {
-        join_with(j.kind, inputs[0].clone(), inputs[1].clone(), j.pred.clone(), j.natural.clone())
+        join_with(j.kind.clone(), inputs[0].clone(), inputs[1].clone(), j.pred.clone(), j.natural.clone())
     } else if let Some(j) = downcast::<DependentJoin>(rel) {
-        dep_join_with(j.kind, inputs[0].clone(), inputs[1].clone(), j.pred.clone(), j.natural.clone())
+        dep_join_with(j.kind.clone(), inputs[0].clone(), inputs[1].clone(), j.pred.clone(), j.natural.clone())
     } else {
         panic!("with_inputs: unknown operator {}", rel.label())
     }

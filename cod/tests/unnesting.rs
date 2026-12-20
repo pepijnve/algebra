@@ -119,9 +119,9 @@ fn rule_semi_anti_outer_joins() {
     let on = || col("e.course").eq(col("c.name"));
     for kind in [JoinKind::Semi, JoinKind::Anti, JoinKind::LeftOuter] {
         // dependent left side only
-        check_rule(join_with(kind, select(exams(), corr("e")), courses(), on(), attrs(&[])));
+        check_rule(join_with(kind.clone(), select(exams(), corr("e")), courses(), on(), attrs(&[])));
         // dependent right side: D on both sides
-        check_rule(join_with(kind, courses(), select(exams(), corr("e")), col("c.name").eq(col("e.course")), attrs(&[])));
+        check_rule(join_with(kind.clone(), courses(), select(exams(), corr("e")), col("c.name").eq(col("e.course")), attrs(&[])));
         // only the predicate reads D
         check_rule(join_with(kind, exams(), courses(), on().and(col("c.level").lt(col("s.id"))), attrs(&[])));
     }

@@ -407,7 +407,7 @@ impl Relation for GroupBy {
 
 /// The join variants. Each one is a different answer to "what do I output
 /// for a left tuple, given its matching right tuples?".
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JoinKind {
     /// `⋈`: one output per match, `l ∘ r`.
     Inner,
@@ -424,7 +424,7 @@ pub enum JoinKind {
 }
 
 impl JoinKind {
-    fn symbol(self) -> &'static str {
+    fn symbol(&self) -> &'static str {
         match self {
             JoinKind::Inner => "⋈",
             JoinKind::Semi => "⋉",
@@ -480,7 +480,7 @@ struct JoinSpec {
     right_attrs: Attrs,
 }
 
-fn join_attrs(kind: JoinKind, left: &Rel, right: &Rel) -> Attrs {
+fn join_attrs(kind: &JoinKind, left: &Rel, right: &Rel) -> Attrs {
     match kind {
         JoinKind::Semi | JoinKind::Anti => left.attrs(),
         JoinKind::Inner | JoinKind::LeftOuter | JoinKind::Single => {
@@ -498,7 +498,7 @@ fn pred_free(pred: &Expr, left: &Rel, right: &Rel) -> Attrs {
     pred.cols().difference(&produced).cloned().collect()
 }
 
-fn join_label(kind: JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> String {
+fn join_label(kind: &JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> String {
     let dep = if dep { "dep" } else { "" };
     if natural.is_empty() {
         format!("{}{dep}[{pred}]", kind.symbol())
@@ -543,7 +543,7 @@ pub fn single_join(left: Rel, right: Rel, pred: Expr) -> Rel {
 
 impl Relation for Join {
     fn attrs(&self) -> Attrs {
-        join_attrs(self.kind, &self.left, &self.right)
+        join_attrs(&self.kind, &self.left, &self.right)
     }
     fn free(&self) -> Attrs {
         // F(L ⋈_p R) := F(L) ∪ F(R) ∪ (cols(p) ∖ A(L) ∖ A(R))
@@ -555,7 +555,7 @@ impl Relation for Join {
     fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
         let env = env.clone();
         let spec = JoinSpec {
-            kind: self.kind,
+            kind: self.kind.clone(),
             pred: self.pred.clone(),
             natural: self.natural.clone(),
             right_attrs: self.right.attrs(),
@@ -569,7 +569,7 @@ impl Relation for Join {
         )
     }
     fn label(&self) -> String {
-        join_label(self.kind, false, &self.pred, &self.natural)
+        join_label(&self.kind, false, &self.pred, &self.natural)
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
@@ -612,7 +612,7 @@ pub fn dep_left_outer_join(left: Rel, right: Rel, pred: Expr) -> Rel {
 
 impl Relation for DependentJoin {
     fn attrs(&self) -> Attrs {
-        join_attrs(self.kind, &self.left, &self.right)
+        join_attrs(&self.kind, &self.left, &self.right)
     }
     fn free(&self) -> Attrs {
         // F(L ⋈dep_p R) := F(L) ∪ (F(R) ∖ A(L)) ∪ (cols(p) ∖ A(L) ∖ A(R))
@@ -627,7 +627,7 @@ impl Relation for DependentJoin {
         let env = env.clone();
         let right = self.right.clone();
         let spec = JoinSpec {
-            kind: self.kind,
+            kind: self.kind.clone(),
             pred: self.pred.clone(),
             natural: self.natural.clone(),
             right_attrs: right.attrs(),
@@ -639,7 +639,7 @@ impl Relation for DependentJoin {
         }))
     }
     fn label(&self) -> String {
-        join_label(self.kind, true, &self.pred, &self.natural)
+        join_label(&self.kind, true, &self.pred, &self.natural)
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
