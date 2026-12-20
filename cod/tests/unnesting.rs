@@ -52,6 +52,12 @@ fn rule_selection() {
 }
 
 #[test]
+fn rule_rename() {
+    // D's s.id and s.major must keep their names; the exam attributes become t.*.
+    check_rule(rename(select(exams(), corr("e")), "t"));
+}
+
+#[test]
 fn rule_map() {
     check_rule(map(select(exams(), corr("e")), "e.next", col("e.grade").plus(lit(1))));
 }
@@ -504,4 +510,25 @@ fn decorrelate_rebuilds_a_rename() {
     let out = check_decorrelate(&q);
     let names: Vec<Value> = bag(&out).iter().map(|t| t.get("s.name").unwrap().clone()).collect();
     assert_eq!(names, vec![Value::from("Ann"), Value::from("Bob")]);
+}
+
+/// A correlated derived table with an alias: the rename sits above the
+/// aggregate that holds the correlation, so D is pushed through `ρ`.
+///
+/// ```sql
+/// select s.name from students s
+/// where exists (select * from (select e.course, count(*) as n from exams e
+///                              where e.sid = s.id group by e.course) as t
+///               where t.n > 1)
+/// ```
+#[test]
+fn correlated_derived_table_with_an_alias() {
+    let per_course = group_by(select(exams(), corr("e")), attrs(&["e.course"]), vec![("n", Agg::CountStar)]);
+    let t = per_course.rename("t");
+    let q = project(dep_semi_join(students(), select(t, lit(1).lt(col("t.n"))), Expr::always()), attrs(&["s.name"]));
+    let out = check_decorrelate(&q);
+    assert!(explain(&out).contains("ρ[t; keep s.id]"), "{}", explain(&out));
+    // Only Ann took a course (DB) twice.
+    let names: Vec<Value> = bag(&out).iter().map(|t| t.get("s.name").unwrap().clone()).collect();
+    assert_eq!(names, vec![Value::from("Ann")]);
 }

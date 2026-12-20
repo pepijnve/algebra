@@ -77,14 +77,23 @@ impl Relation for Scan {
 // ---------------------------------------------------------------------------
 
 /// `ρ_n(input)`: give a relation the name `n`. Every attribute `x.col`
-/// becomes `n.col`. The rows are unchanged.
+/// becomes `n.col`, except those in `keep`. The rows are unchanged.
 pub struct Rename {
     pub input: Rel,
     pub name: String,
+    /// Attributes that keep their name. Empty for a rename in a query;
+    /// general unnesting uses it to keep the attributes of `D`.
+    pub keep: Attrs,
 }
 
 pub fn rename(input: Rel, name: &str) -> Rel {
-    Rc::new(Rename { input, name: name.to_string() })
+    rename_keeping(input, name, Attrs::new())
+}
+
+/// `ρ_{n; keep K}(input)`: like [`rename`], but the attributes in `keep`
+/// keep their name.
+pub fn rename_keeping(input: Rel, name: &str, keep: Attrs) -> Rel {
+    Rc::new(Rename { input, name: name.to_string(), keep })
 }
 
 /// Method syntax for [`rename`]: `exams.rename("e")` is
@@ -102,6 +111,9 @@ impl RenameExt for Rel {
 
 impl Rename {
     fn new_name(&self, attr: &str) -> Attr {
+        if self.keep.contains(attr) {
+            return attr.to_string();
+        }
         let col = attr.rsplit('.').next().unwrap_or(attr);
         format!("{}.{col}", self.name)
     }
@@ -122,7 +134,11 @@ impl Relation for Rename {
         }))
     }
     fn label(&self) -> String {
-        format!("ρ[{}]", self.name)
+        if self.keep.is_empty() {
+            format!("ρ[{}]", self.name)
+        } else {
+            format!("ρ[{}; keep {}]", self.name, set_str(&self.keep))
+        }
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]

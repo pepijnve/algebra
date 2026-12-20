@@ -147,6 +147,14 @@ pub fn push_down(d: &Rel, t: &Rel) -> Rel {
         return select(push_down(d, &s.input), s.pred.clone());
     }
 
+    // D ⋈dep ρ_n(T)  ≡  ρ_{n; keep A(D)}(D ⋈dep T)
+    // D's attributes keep their names, so the join on D can still match them.
+    if let Some(r) = downcast::<Rename>(t) {
+        let mut keep = r.keep.clone();
+        keep.extend(da.iter().cloned());
+        return rename_keeping(push_down(d, &r.input), &r.name, keep);
+    }
+
     // D ⋈dep χ_{a:e}(T)  ≡  χ_{a:e}(D ⋈dep T)
     if let Some(m) = downcast::<Map>(t) {
         return map(push_down(d, &m.input), &m.name, m.expr.clone());
@@ -246,7 +254,7 @@ pub fn with_inputs(rel: &Rel, inputs: Vec<Rel>) -> Rel {
     if downcast::<Scan>(rel).is_some() {
         rel.clone()
     } else if let Some(r) = downcast::<Rename>(rel) {
-        rename(one(), &r.name)
+        rename_keeping(one(), &r.name, r.keep.clone())
     } else if let Some(s) = downcast::<Select>(rel) {
         select(one(), s.pred.clone())
     } else if let Some(m) = downcast::<Map>(rel) {
