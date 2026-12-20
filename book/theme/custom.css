@@ -17,7 +17,7 @@ main > h1:first-child + p {
 .content {
     container-type: inline-size;
 }
-.tri, .ladders, .rules, .two, .ba {
+.ladders, .rules, .two, .ba {
     --wide: min(1150px, 100cqi - 160px);
     width: var(--wide);
     margin-left: calc(50% - var(--wide) / 2);
@@ -30,12 +30,10 @@ main > h1:first-child + p {
     line-height: 1.6;
 }
 
-/* Three-way examples: SQL, algebra and Rust side by side. */
+/* Three-way examples: SQL, algebra and Rust, one below the other. */
 .tri {
     margin-top: 1.5em;
     margin-bottom: 1.5em;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.3fr);
     border: 1px solid var(--table-border-color);
     border-radius: 8px;
     overflow: hidden;
@@ -43,14 +41,13 @@ main > h1:first-child + p {
 .tri figure {
     margin: 0;
     padding: 0.75em 1em;
-    border-left: 1px solid var(--table-border-color);
+    border-top: 1px solid var(--table-border-color);
     overflow-x: auto;
 }
 .tri figure:first-child {
-    border-left: 0;
+    border-top: 0;
 }
 .tri figure.alg .f {
-    text-align: center;
     margin: 0.5em 0;
 }
 .tri figcaption {
@@ -253,15 +250,8 @@ tr.hi td {
 
 /* On narrow screens, side-by-side blocks stack. */
 @media (max-width: 860px) {
-    .tri, .ladders, .ladders.one, .two, .ba {
+    .ladders, .ladders.one, .two, .ba {
         grid-template-columns: minmax(0, 1fr);
-    }
-    .tri figure {
-        border-left: 0;
-        border-top: 1px solid var(--table-border-color);
-    }
-    .tri figure:first-child {
-        border-top: 0;
     }
     .ba .arrow {
         text-align: center;

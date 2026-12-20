@@ -98,7 +98,7 @@ Without `GROUP BY`, SQL returns exactly one row, even when the input is empty.
 Grouping by nothing, $\Gamma_{\emptyset}$, does the same.
 When the input has rows, they all have the same empty key, so they form one group.
 When the input has no rows, there are no keys at all, so the code above inserts one empty group by hand.
-In the Rust column, the filter is written `100 < e.grade` because the library only has a less-than builder.
+In the Rust code, the filter is written `100 < e.grade` because the library only has a less-than builder.
 
 <div class="tri">
 <figure>

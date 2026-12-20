@@ -127,7 +127,7 @@ If you know DataFusion, a `Relation` can be thought of as a `LogicalPlan` and a 
 `attrs()` plays the role of `schema()`.
 
 Here it is three ways.
-In the Rust column, `exams_as("exams")` is a test helper that returns a `Scan` of the `exams` table, whose rows are shown in [the next section](#example-tables).
+In the Rust code, `exams_as("exams")` is a test helper that returns a `Scan` of the `exams` table, whose rows are shown in [the next section](#example-tables).
 `run` evaluates an expression and collects its rows.
 
 <div class="tri">

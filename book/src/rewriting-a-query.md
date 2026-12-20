@@ -48,7 +48,7 @@ project(
 The algebra reads the SQL literally.
 Two tables in `FROM` are a cross product $\times$, which chapter 9 defined as a join with the predicate true.
 The `WHERE` clause is one selection on top of it, and the `SELECT` list is a projection.
-In the Rust column, `on`, `cs` and `good` are the three predicates, defined in the test further down.
+In the Rust code, `on`, `cs` and `good` are the three predicates, defined in the test further down.
 `Expr::always()` is the predicate true.
 
 Read literally, the expression pairs every student with every exam: 4 × 6 = 24 pairs.
