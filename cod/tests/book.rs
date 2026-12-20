@@ -133,7 +133,29 @@ fn selection() {
     // SELECT * FROM exams e WHERE e.grade < 3
     let good = select(exams(), col("e.grade").lt(lit(3)));
     print!("{}", show(&bag(&good)));
-    assert_eq!(run(&good).len(), 3);
+    let exam_rows = |rows| bag(&scan("e", &["sid", "course", "grade"], rows));
+    // Bob's DB exam, and Ann's DB exam twice.
+    assert_eq!(bag(&good), exam_rows(vec![row![2, "DB", 1], row![1, "DB", 2], row![1, "DB", 2]]));
+}
+
+#[test]
+fn selection_and_null() {
+    let p = col("e.sid").eq(lit(1));
+    let ann = select(exams(), p.clone());       // e.sid = 1
+    let others = select(exams(), p.negate());   // ¬(e.sid = 1)
+
+    let exam_rows = |rows| bag(&scan("e", &["sid", "course", "grade"], rows));
+    assert_eq!(bag(&ann), exam_rows(vec![row![1, "DB", 2], row![1, "DB", 2], row![1, "OS", 4]]));
+    assert_eq!(bag(&others), exam_rows(vec![row![2, "DB", 1], row![2, "AI", 5]]));
+
+    // SELECT * FROM exams e EXCEPT ALL SELECT * FROM exams e WHERE e.sid = 1:
+    // the rows of exams that aren't among Ann's, copy by copy.
+    let except_all = assert_not_equivalent(&exams(), &ann).only_lhs;
+    assert_eq!(
+        except_all,
+        exam_rows(vec![row![2, "DB", 1], row![2, "AI", 5], row![Value::Null, "AI", 3]])
+    );
+    // NOT gives Bob's two exams; EXCEPT ALL also keeps the exam without a student id.
 }
 
 #[test]

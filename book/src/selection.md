@@ -37,7 +37,7 @@ impl Relation for Select {
 ```
 
 The predicate sees `env.concat(t)`: the environment followed by the current row.
-Until chapter 12 the environment is empty, so the predicate sees just the row.
+Until chapter 12 the environment is empty, so the predicate sees only the row.
 
 Predicates use SQL's three-valued logic: a comparison is true, false or unknown, and a comparison with `NULL` is unknown.
 For example, `NULL < 3` evaluates to `NULL`.
@@ -86,38 +86,82 @@ select(exams(), col("e.grade").lt(lit(3)))
 
 </div>
 
-The duplicate row from the `exams` table appears twice in the output, as the definition says.
-Because `holds()` treats `NULL` as false, the exam without a student id doesn't make it through a filter on `e.sid`.
+Three rows come back: Bob's DB exam with grade 1, and Ann's DB exam with grade 2, twice.
+Ann's exam appears twice because it appears twice in `exams`, and the definition keeps every copy that satisfies the predicate.
 
-<!-- REVIEW: Factual error: the filter is e.grade < 3, not a filter on e.sid.
-The exam without a student id has grade 3, so it is dropped because of its grade, and NULL plays no part.
-Reword the sentence, or add a second example whose predicate reads e.sid. -->
+## Filters and NULL
 
-## First law: filters merge
+A comparison with NULL is neither true nor false, and a filter drops every row for which its predicate is unknown.
+A row can therefore fail both a predicate and its negation.
+Here are two filters on the student id, one the negation of the other:
 
-Chapter 2 called the integer equalities rules.
-For relational expressions they are usually called *laws* or *equivalences*, and they're written with $\equiv$.
-$T_{1} \equiv T_{2}$ means that the two expressions produce the same bag of rows for every possible content of the tables: the same rows, each with the same number of copies, in any order.
-Like the integer rules, a law holds without knowing the actual data.
+```rust
+let p = col("e.sid").eq(lit(1));
+let ann = select(exams(), p.clone());       // e.sid = 1
+let others = select(exams(), p.negate());   // ¬(e.sid = 1)
+```
 
-<div class="law"><span class="lf">$\sigma_{p}(\sigma_{q}(T)) \equiv \sigma_{p \land q}(T) \equiv \sigma_{q}(\sigma_{p}(T))$</span></div>
+The first returns Ann's three exams.
+The second returns Bob's two exams.
+The exam without a student id is in neither result: for that row, both $\mathrm{e.sid} = 1$ and $\lnot(\mathrm{e.sid} = 1)$ are unknown.
 
-Two filters in a row are one filter on the conjunction, and their order doesn't matter.
-This holds for bags too: a row survives both filters exactly when it satisfies both predicates, and each copy of a duplicate is treated the same way.
-In the library, each law is checked by a test that builds both sides and compares the results.
-`assert_equivalent` evaluates both expressions and compares their rows as bags, duplicates included:
+Unknown predicates make a tempting rewrite incorrect.
+In SQL, "every exam except Ann's" can be written with `NOT` or with `EXCEPT ALL`, which removes the rows of one bag from another, copy by copy:
+
+<div class="two">
+
+<div class="code">
+<div class="lab">With NOT</div>
+
+```sql
+SELECT * FROM exams e
+WHERE NOT (e.sid = 1)
+```
+
+</div>
+
+<div class="code">
+<div class="lab">With EXCEPT ALL</div>
+
+```sql
+SELECT * FROM exams e
+EXCEPT ALL
+SELECT * FROM exams e WHERE e.sid = 1
+```
+
+</div>
+
+</div>
+
+The two queries look interchangeable, but they aren't.
+The query with `NOT` returns Bob's two exams.
+The query with `EXCEPT ALL` returns those two and the exam without a student id, because that exam isn't among Ann's.
+A rewrite between the two forms is correct only if the column the predicate reads can't be NULL.
+
+## Merging filters
+
+Two filters in a row are one filter on the conjunction, and their order doesn't matter:
+
+<div class="law"><span class="lname">filters merge</span><span class="lf">$\sigma_{p}(\sigma_{q}(T)) \equiv \sigma_{p \land q}(T) \equiv \sigma_{q}(\sigma_{p}(T))$</span></div>
+
+With this law, you can split a `WHERE` condition into separate filters, merge separate filters into one, or reorder them, without changing the result.
+It's the same law as the iterator law from chapter 2, `.filter(q).filter(p)` versus one `.filter` on both conditions, applied to a bag of rows.
+
+The law follows from the definition by counting copies.
+On each of the three sides, a tuple $t$ keeps all its $m_{T}(t)$ copies if both $p(t)$ and $q(t)$ hold, and has no copies otherwise.
+NULL doesn't change that, because $p \land q$ is true only when both $p$ and $q$ are true.
+Follow Ann's DB exam with $p$ as `e.grade < 3` and $q$ as `e.course = 'DB'`.
+Both predicates hold for it, so both sides keep its two copies.
+Her OS exam fails $p$, so neither side keeps it.
+
+The test checks both sides with `assert_equivalent` from chapter 4:
 
 ```rust
 let p = col("e.grade").lt(lit(3));
 let q = col("e.course").eq(lit("DB"));
 let lhs = select(select(exams(), q.clone()), p.clone());
 let rhs = select(exams(), p.and(q));
-assert_equivalent(&lhs, &rhs);   // evaluates both, compares sorted bags
+assert_equivalent(&lhs, &rhs);
 ```
 
-A test like this doesn't prove the law in general; the law holds because of the definitions.
-What the tests do catch is a law stated slightly wrong, which is the kind of mistake that matters when you implement rewrites.
-That's why the example tables contain duplicates and NULLs.
-
-<!-- REVIEW: Style: this paragraph ends with a sentence that opens with "That's why".
-Also consider a citation for the IS semantics term in chapter 6. -->
+The example tables contain duplicates and NULLs because a law stated slightly incorrectly usually fails on exactly those rows.
