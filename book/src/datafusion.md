@@ -56,7 +56,7 @@ In DataFusion they're bigger, because real plans have more node types and richer
 The size of the code was never the hard part, though.
 The hard part is knowing which rewrites are correct.
 The introduction started with a rewrite from `IN` to a join that looked routine.
-Its `DISTINCT` fix returned the right rows, until a second student was called Ann.
+Its `DISTINCT` fix returned the correct answer on the example tables, but was incorrect in general: a second student called Ann broke it.
 SQL gave no hint of either mistake.
 The algebra turns a rewrite into a chain of steps, each justified by a law, and the law's condition says when the step is allowed.
 In DataFusion, those conditions can be checked with `schema()` and outer references.

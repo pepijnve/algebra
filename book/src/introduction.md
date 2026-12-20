@@ -5,7 +5,7 @@ An optimizer rule replaces a plan with a cheaper one that should give the same a
 A developer rewrites a slow query by hand for the same reason.
 Either way, the new query has to return the same rows as the old one for every possible content of the tables, not only for the data at hand.
 
-This chapter starts with a small rewrite that returns the right rows on example data and is still wrong.
+This chapter starts with a small rewrite that returns the correct answer on some example data, but is incorrect in general.
 It then looks at why SQL makes mistakes like that one hard to see, and at what relational algebra offers instead.
 It ends with a harder rewrite, which the book comes back to in chapter 15.
 
@@ -88,7 +88,7 @@ Relational algebra has one operator for each part of a `SELECT` block.
 Every operator takes any expression as its input, so operators combine without a fixed shape.
 A rewrite becomes a chain of small steps.
 Each step applies a law, and the law's condition says when the step is allowed.
-You check each step on its own, and if every step is right, the whole chain is right.
+You check each step on its own, and if every step is correct, the whole chain is correct.
 Chapter 2 shows how that works with plain integers, and chapter 7 rewrites a first query this way.
 
 The algebra's notation is terse and takes some getting used to.
