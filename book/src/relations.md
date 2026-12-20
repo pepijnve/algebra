@@ -50,7 +50,7 @@ It tends to use the algebra's words when it talks about the algebra, and SQL's w
 Following SQL, every relation in this book is a bag.
 The same tuple can appear more than once.
 `COUNT(*)` counts every copy, and `SUM` adds a value once for every copy that holds it.
-Removing duplicates takes an explicit operator, which chapter 7 introduces.
+Removing duplicates takes an explicit operator, which chapter 6 introduces.
 
 Attribute names are qualified with the name of their table.
 The column `sid` of the `exams` table is the attribute `exams.sid`, the same way SQL lets you write `exams.sid` to say which table a column comes from.
@@ -120,7 +120,7 @@ impl Relation for Scan {
 ```
 
 You can ignore the `env` argument for now.
-It exists for correlated subqueries, which arrive in chapter 13.
+It exists for correlated subqueries, which arrive in chapter 12.
 Until then, it is always the empty tuple.
 
 If you know DataFusion, a `Relation` can be thought of as a `LogicalPlan` and a physical `ExecutionPlan` rolled into one, without any optimisation, that produces one row at a time.
@@ -313,7 +313,7 @@ exams_table().rename("e")
 Neumann and Kemper assume that "all relations occuring in a query will have unique attribute names, even if they reference the same physical table" [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)].
 One way to meet that assumption is to rename every table an expression reads, once, before any rewriting starts.
 Because no two inputs then share an attribute name, combining a row from one input with a row from another never produces two attributes with the same name.
-Joins, in chapter 9, rely on that.
+Joins, in chapter 8, rely on that.
 The rewrites in this book never need to rename anything themselves.
 
 The rest of the book therefore renames every table up front and leaves $\rho$ out of the formulas.

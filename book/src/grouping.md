@@ -17,9 +17,9 @@ The rows are built from the keys:
 
 <div class="law"><span class="lf">$\Gamma_{A; a:f}(T) \coloneqq \{ g \circ [a: f(G(g))] \mid g \in \Pi^{\mathrm{set}}_{A}(T) \}$</span></div>
 
-The keys come from $\Pi^{\mathrm{set}}_{A}(T)$ from chapter 7, so each distinct key produces exactly one row.
+The keys come from $\Pi^{\mathrm{set}}_{A}(T)$ from chapter 6, so each distinct key produces exactly one row.
 That row is the key, extended with the aggregate computed over the key's group.
-The $=$ in $\mathrm{t.A} = g$ uses IS semantics, like deduplication in chapter 7: the rows with a NULL key form one group, which is also what SQL does.
+The $=$ in $\mathrm{t.A} = g$ uses IS semantics, like deduplication in chapter 6: the rows with a NULL key form one group, which is also what SQL does.
 
 When $A$ is empty, every row has the same empty key.
 The definition then needs one addition, described in the section on the empty group below.
@@ -133,7 +133,7 @@ group_by(select(exams(), lit(100).lt(col("e.grade"))),
 The value of an aggregate on no rows, written $f(\emptyset)$, is 0 for `count` and NULL for `sum`, `min` and `max`.
 The library exposes it as `Agg::empty_value()`.
 The difference between count and the other aggregates causes a well-known mistake when rewriting subqueries, called the *count bug*.
-Chapter 15 explains it, and it's the reason one law in that chapter is more involved than the others.
+Chapter 14 explains it, and it's the reason one law in that chapter is more involved than the others.
 
 <!-- REVIEW: Citation: the count bug needs a source.
 DataFusion's decorrelate.rs cites Ganski and Wong, Optimization of Nested SQL Queries Revisited (SIGMOD 1987). -->

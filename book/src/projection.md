@@ -58,7 +58,7 @@ That's also what SQL's `DISTINCT` does.
 Neumann calls this *IS semantics*, from `IS NOT DISTINCT FROM`: NULL is treated as a dedicated value that equals itself.
 Ordinary predicates keep SQL's three-valued `=`, which lives in `Expr::Eq`.
 The two kinds of equality are easy to mix up, and later chapters depend on the difference.
-The subquery rewrites in chapter 15 use IS semantics to handle rows whose key is NULL correctly.
+The subquery rewrites in chapter 14 use IS semantics to handle rows whose key is NULL correctly.
 
 <!-- REVIEW: Citation: "Neumann calls this IS semantics" has no citation.
 The README quotes Neumann 2025, section 2.2, and Neumann and Kemper 2015, section 2. -->
@@ -153,7 +153,7 @@ assert_equivalent(&lhs, &rhs);
 
 ## Simplifying a nested query
 
-The filter law from chapter 6 and the laws above are already enough to simplify a nested query.
+The filter law from chapter 5 and the laws above are already enough to simplify a nested query.
 The query below keeps the DB exams with their student id and grade.
 From those, it keeps the exams with a grade below 3, and then only the student id:
 
@@ -194,7 +194,7 @@ Each line below is equivalent to the line above it, by the law named next to it:
 <li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">start: the SQL before the rewrite</span></li>
 <li><span class="ex">$\Pi_{\mathrm{e.sid}}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.grade} < 3}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">filter through projection: e.grade &lt; 3 reads only {e.sid, e.grade}</span></li>
 <li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams})))$</span><span class="why">projections collapse: {e.sid} ⊆ {e.sid, e.grade}</span></li>
-<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3 \land \mathrm{e.course} = \str{DB}}(\mathrm{exams}))$</span><span class="why">filters merge (chapter 6)</span></li>
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3 \land \mathrm{e.course} = \str{DB}}(\mathrm{exams}))$</span><span class="why">filters merge (chapter 5)</span></li>
 </ol>
 </div>
 
@@ -233,7 +233,7 @@ Moving the grade filter before the `.map` is the filter through projection law.
 The compiler even checks part of its condition: a filter that read `course` wouldn't compile after the `.map`, because the tuples no longer have that field.
 For a query over one table, iterators are as easy to change as the algebra.
 The difference shows once a query combines tables, as the loops at the end of chapter 2 showed.
-Chapter 10 rewrites a query with a join, using the same kind of small steps.
+Chapter 9 rewrites a query with a join, using the same kind of small steps.
 
 ## Dropping a set projection
 
@@ -276,4 +276,4 @@ Like cancelling a factor of 0 in chapter 2, the wrong step looks like an ordinar
 The law it applies is about two plain projections, and here the inner projection removes duplicates.
 
 The difference between the two projections matters later in the book.
-The subquery rewrites in chapter 15 use $\Pi^{\mathrm{set}}$ to build a list of values without duplicates, and several of their laws are only valid *because* that list has no duplicates, the same way $x / x = 1$ needs $x \neq 0$.
+The subquery rewrites in chapter 14 use $\Pi^{\mathrm{set}}$ to build a list of values without duplicates, and several of their laws are only valid *because* that list has no duplicates, the same way $x / x = 1$ needs $x \neq 0$.

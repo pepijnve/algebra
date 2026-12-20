@@ -2,11 +2,11 @@
 
 <!-- REVIEW: Placeholder chapter.
 The example and the derivation are a first sketch to show where the book makes its case for the algebra.
-The prose, the choice of example and the placement after chapter 9 still need a review. -->
+The prose, the choice of example and the placement after chapter 8 still need a review. -->
 
 Chapter 2 simplified an integer expression with a chain of small rewrites, naming the rule behind every line.
 This chapter does the same for a query.
-It uses only the operators and laws from chapters 6 to 9, and every line of the chain is checked by a test.
+It uses only the operators and laws from chapters 5 to 8, and every line of the chain is checked by a test.
 
 ## The query
 
@@ -46,7 +46,7 @@ project(
 </div>
 
 The algebra reads the SQL literally.
-Two tables in `FROM` are a cross product $\times$, which chapter 9 defined as a join with the predicate true.
+Two tables in `FROM` are a cross product $\times$, which chapter 8 defined as a join with the predicate true.
 The `WHERE` clause is one selection on top of it, and the `SELECT` list is a projection.
 In the Rust code, `on`, `cs` and `good` are the three predicates, defined in the test further down.
 `Expr::always()` is the predicate true.
@@ -56,12 +56,12 @@ Only then does it filter them.
 
 ## Two more laws
 
-The chain needs two laws that chapter 9 didn't state.
+The chain needs two laws that chapter 8 didn't state.
 Both follow from laws and definitions already in the book.
 
 <div class="law"><span class="lname">filter pushdown, right side</span><span class="lf">$\sigma_{p}(L \bowtie_{q} R) \equiv L \bowtie_{q} \sigma_{p}(R)$</span><span class="cond">if $p$ reads only $A(R)$</span></div>
 
-The filter pushdown law from chapter 9 only covers the left side.
+The filter pushdown law from chapter 8 only covers the left side.
 Commutativity turns the right side into the left side, so applying commutativity, then filter pushdown, then commutativity again gives the same law for the right side.
 
 <div class="law"><span class="lname">filter into join</span><span class="lf">$\sigma_{p}(L \bowtie_{q} R) \equiv L \bowtie_{p \land q} R$</span></div>
@@ -78,9 +78,9 @@ Each line below is equivalent to the line above it, by the law named next to it:
 <div class="ladder long">
 <ol class="equiv">
 <li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid} \land \mathrm{s.major} = \str{CS} \land \mathrm{e.grade} < 3}(\mathrm{students} \times \mathrm{exams}))$</span><span class="why">start: the SQL read literally</span></li>
-<li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\sigma_{\mathrm{e.grade} < 3}(\mathrm{students} \times \mathrm{exams}))))$</span><span class="why">filters merge (chapter 6), read from right to left</span></li>
+<li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\sigma_{\mathrm{e.grade} < 3}(\mathrm{students} \times \mathrm{exams}))))$</span><span class="why">filters merge (chapter 5), read from right to left</span></li>
 <li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\mathrm{students} \times \sigma_{\mathrm{e.grade} < 3}(\mathrm{exams}))))$</span><span class="why">filter pushdown, right side: e.grade &lt; 3 reads only A(exams)</span></li>
-<li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\mathrm{students}) \times \sigma_{\mathrm{e.grade} < 3}(\mathrm{exams})))$</span><span class="why">filter pushdown (chapter 9): s.major = 'CS' reads only A(students)</span></li>
+<li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\mathrm{students}) \times \sigma_{\mathrm{e.grade} < 3}(\mathrm{exams})))$</span><span class="why">filter pushdown (chapter 8): s.major = 'CS' reads only A(students)</span></li>
 <li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.major} = \str{CS}}(\mathrm{students}) \bowtie_{\mathrm{s.id} = \mathrm{e.sid}} \sigma_{\mathrm{e.grade} < 3}(\mathrm{exams}))$</span><span class="why">filter into join</span></li>
 </ol>
 </div>
@@ -99,7 +99,7 @@ Ann's duplicate DB exam produces two rows, and $\Pi$ keeps both.
 
 ## Checking every step
 
-The test builds every line of the chain and checks each one against the next with `assert_equivalent` from chapter 6:
+The test builds every line of the chain and checks each one against the next with `assert_equivalent` from chapter 5:
 
 ```rust
 let on = col("s.id").eq(col("e.sid"));

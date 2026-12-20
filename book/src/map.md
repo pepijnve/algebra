@@ -83,7 +83,7 @@ map(exams(), "g", col("e.grade").plus(lit(1)))
 
 For filters, the split makes no difference.
 $\chi$ never removes rows, and the value it computes for a row depends only on that row.
-Like projection in chapter 7, it can swap places with a filter, as long as the filter doesn't read the new column:
+Like projection in chapter 6, it can swap places with a filter, as long as the filter doesn't read the new column:
 
 <div class="law"><span class="lf">$\sigma_{p}(\chi_{a:e}(T)) \equiv \chi_{a:e}(\sigma_{p}(T))$</span><span class="cond">if $p$ does not read $a$</span></div>
 
@@ -93,10 +93,10 @@ The split pays off once other operators come into play, because the two jobs nee
 Dropping a column changes which attributes exist.
 A rewrite that needs an attribute further up has to make sure the projection keeps it.
 Computing a column only adds an attribute, so the same rewrite can pass through $\chi$ unchanged.
-Chapter 15 depends on that difference.
+Chapter 14 depends on that difference.
 Its unnesting laws move a join down through both operators.
 $\chi$ stays exactly as it is, while $\Pi$ has to add the join's attributes to the list it keeps.
 With one combined operator, every such law would have to handle both jobs at once.
 
 Not every system makes this split.
-DataFusion, for example, has a single `Projection` node that computes and drops columns in one step, as chapter 17 shows.
+DataFusion, for example, has a single `Projection` node that computes and drops columns in one step, as chapter 16 shows.

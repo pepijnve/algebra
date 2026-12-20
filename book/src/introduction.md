@@ -130,9 +130,9 @@ A join followed by `DISTINCT` is a different expression: it keeps a row for ever
 A law relates the two expressions.
 Its condition is that the columns `DISTINCT` keeps identify each student, for example by keeping `s.id` next to `s.name`.
 The `DISTINCT` query keeps only `s.name`, so it breaks the condition as soon as two students share a name, as the second Ann does.
-We'll come back to this rewrite in chapter 12, where we show the law and apply it.
+We'll come back to this rewrite in chapter 11, where we show the law and apply it.
 
-<!-- REVIEW: Forward reference: chapter 12 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
+<!-- REVIEW: Forward reference: chapter 11 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
 
 ## Counting in a correlated subquery
 
@@ -160,17 +160,17 @@ WHERE c.n = 0
 
 Does it return the same students?
 Keep the question in mind.
-Chapter 15 answers it, with the law that the rewrite breaks.
+Chapter 14 answers it, with the law that the rewrite breaks.
 
-<!-- REVIEW: Forward reference: chapter 15 explains the count bug for its own rewrite, not for this GROUP BY query. Step 4 of the refocus plan makes it the tempting mistake and answers this question there. -->
+<!-- REVIEW: Forward reference: chapter 14 explains the count bug for its own rewrite, not for this GROUP BY query. Step 4 of the refocus plan makes it the tempting mistake and answers this question there. -->
 
 ## Neumann's unnesting papers
 
-The answer in chapter 15 comes from Thomas Neumann's technique for *unnesting* correlated subqueries, which rewrites any subquery into ordinary joins.
+The answer in chapter 14 comes from Thomas Neumann's technique for *unnesting* correlated subqueries, which rewrites any subquery into ordinary joins.
 The last chapters of the book follow that technique.
 It comes from the group behind the HyPer database, and three papers describe it: *Unnesting Arbitrary Queries* [[Neumann and Kemper 2015](bibliography.md#ref-neumann2015)], *The Complete Story of Joins (in HyPer)* [[Neumann et al. 2017](bibliography.md#ref-neumann2017)] and *Improving Unnesting of Complex Queries* [[Neumann 2025](bibliography.md#ref-neumann2025)].
 The technique rests on the laws this book builds up, and after the book you should be able to read the papers.
-Chapter 17 shows what the ideas could look like in DataFusion.
+Chapter 16 shows what the ideas could look like in DataFusion.
 
 ## The `cod` library
 
@@ -193,7 +193,7 @@ The results the book quotes, such as the rows of the queries above, are checked 
 - **Query engines.**
   You don't need to know how a query engine works inside.
   The book explains plans and rewrites as it goes.
-  Some familiarity with DataFusion helps in chapter 17, which maps the ideas onto its `LogicalPlan`.
+  Some familiarity with DataFusion helps in chapter 16, which maps the ideas onto its `LogicalPlan`.
 
 We don't assume any math beyond school algebra, and we don't assume you've read the papers.
 
@@ -203,12 +203,12 @@ We don't assume any math beyond school algebra, and we don't assume you've read 
 - **Chapter 3** introduces the mathematical notation the rest of the book uses.
   The notation is terse and takes some getting used to.
   You can skip the chapter and come back to it when a formula is hard to read.
-- **Chapters 4 to 12** introduce relations and the operators.
-  Chapter 7 ends with a first rewrite of a query.
-  Chapter 10 rewrites a query with a join, the way chapter 2 rewrites an integer expression.
+- **Chapters 4 to 11** introduce relations and the operators.
+  Chapter 6 ends with a first rewrite of a query.
+  Chapter 9 rewrites a query with a join, the way chapter 2 rewrites an integer expression.
   Each concept appears three ways: the SQL, how the algebra writes it, and the Rust code that implements it.
-- **Chapters 13 to 16** cover correlated subqueries and Neumann's unnesting.
-- **Chapter 17** maps everything back onto DataFusion's `LogicalPlan`.
+- **Chapters 12 to 15** cover correlated subqueries and Neumann's unnesting.
+- **Chapter 16** maps everything back onto DataFusion's `LogicalPlan`.
 - **The bibliography** lists the papers and other sources the book cites.
 
 Before we get to relational algebra, the next chapter starts with something that's probably more familiar: the algebra of integers.

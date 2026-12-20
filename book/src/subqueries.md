@@ -104,9 +104,9 @@ dep_semi_join(students(), body,
 </figure>
 </div>
 
-<p class="tri-note">The $\ltimes$ symbol marks it as a semi join, like <code>EXISTS</code> in chapter 12. <code>Expr::always()</code> is a join predicate of <code>true</code>: the correlation lives inside the right side.</p>
+<p class="tri-note">The $\ltimes$ symbol marks it as a semi join, like <code>EXISTS</code> in chapter 11. <code>Expr::always()</code> is a join predicate of <code>true</code>: the correlation lives inside the right side.</p>
 
-Compare the definition with the regular join from chapter 9.
+Compare the definition with the regular join from chapter 8.
 The only difference is $R(l)$: the right side is evaluated *for* $l$.
 And the Rust code differs from `Join` in one line:
 
@@ -149,13 +149,13 @@ Above it, $F$ is empty, because the dependent join's left side produces `s.id`:
 <!-- REVIEW: Structure: the dependent join has no Definition or In Rust section, which STYLE.md asks of every operator.
 Its definition sits in the caption of a ⋉dep example.
 The notation R(l) is used before it is introduced, and the dependent variants of ⋉, ▷ and ⟕ are never defined.
-F(T) is only given for σ, but chapter 15 needs it for joins, Γ, χ and Π: consider a table of F for every operator here.
-The explain output above uses a q that no snippet defines (chapter 16 does the same). -->
+F(T) is only given for σ, but chapter 14 needs it for joins, Γ, χ and Π: consider a table of F for every operator here.
+The explain output above uses a q that no snippet defines (chapter 15 does the same). -->
 
 ## Why the dependent join matters
 
 The dependent join is the nested loop you'd write by hand.
-Running the subquery once per outer row is slow on large inputs, and it rules out hash joins and the join laws from chapter 9.
+Running the subquery once per outer row is slow on large inputs, and it rules out hash joins and the join laws from chapter 8.
 What matters is that this loop is now an *operator in the algebra*, so laws can rewrite it.
 HyPer translates every subquery, whatever its SQL syntax, into a dependent join of the right kind.
 Scalar subqueries, `EXISTS`, `IN`, `LATERAL`: all of them.

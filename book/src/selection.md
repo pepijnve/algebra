@@ -37,7 +37,7 @@ impl Relation for Select {
 ```
 
 The predicate sees `env.concat(t)`: the environment followed by the current row.
-Until chapter 13 the environment is empty, so the predicate sees just the row.
+Until chapter 12 the environment is empty, so the predicate sees just the row.
 
 Predicates use SQL's three-valued logic: a comparison is true, false or unknown, and a comparison with `NULL` is unknown.
 For example, `NULL < 3` evaluates to `NULL`.
@@ -120,4 +120,4 @@ What the tests do catch is a law stated slightly wrong, which is the kind of mis
 That's why the example tables contain duplicates and NULLs.
 
 <!-- REVIEW: Style: this paragraph ends with a sentence that opens with "That's why".
-Also consider a citation for the IS semantics term in chapter 7. -->
+Also consider a citation for the IS semantics term in chapter 6. -->

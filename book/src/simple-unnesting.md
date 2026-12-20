@@ -46,7 +46,7 @@ assert_equivalent(&nested, &flat);
 ## In Rust
 
 Pull-up walks down the right side through selections and inner joins, collecting the predicates that read attributes of the left side.
-It stops at any other operator, because filters can only move freely through selections and inner joins (filter pushdown from chapter 9, used in reverse).
+It stops at any other operator, because filters can only move freely through selections and inner joins (filter pushdown from chapter 8, used in reverse).
 Afterwards, if the right side's free variables no longer overlap the left side's attributes, the dependent join becomes a regular join.
 In the code, `depends_on(t, attrs)` checks whether $F(t)$ overlaps `attrs`, and `join_with` builds a regular join of the given kind.
 

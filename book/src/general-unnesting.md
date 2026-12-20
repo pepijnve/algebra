@@ -40,7 +40,7 @@ Each step uses one of these laws:
 <div class="law"><span class="lf">$D \bowtie^{\mathrm{dep}} (T_{1} \bowtie_{p} T_{2}) \equiv (D \bowtie^{\mathrm{dep}} T_{1}) \bowtie_{p \land \mathrm{natural}\ D} (D \bowtie^{\mathrm{dep}} T_{2})$</span><span class="cond">if both sides read $D$</span></div>
 </div>
 
-The first law is the trivial dependent join from chapter 14.
+The first law is the trivial dependent join from chapter 13.
 $\sigma$ and $\chi$ work on each row by itself, so it makes no difference whether they run before or after the rows are paired with $D$.
 $\Pi$ has to keep $D$'s attributes, or the later join back on $D$ would have nothing to join on.
 $\Gamma$ has to add $D$'s attributes to its grouping, so that each value of $D$ gets its own groups.
@@ -56,7 +56,7 @@ For semi, anti and outer joins, $D$ always goes into the left side, because thei
 <!-- REVIEW: Too compressed: seven push-down laws get one paragraph of explanation between them.
 The semi, anti and outer join cases are one sentence, with no law written out.
 Ideas: give each law a tiny example with a concrete D such as {1, 2, NULL}, write out the laws for the other join kinds, and consider splitting the chapter (step 1 and the easy laws, then joins and the count bug).
-The count-bug example below could be shown as a step-by-step derivation, like chapter 10. -->
+The count-bug example below could be shown as a step-by-step derivation, like chapter 9. -->
 
 The code reads almost exactly like the laws.
 `downcast::<Select>(t)` returns the node as a `Select` if it is one:
@@ -97,7 +97,7 @@ The left outer join $\leftouterjoin$ from $D$ keeps the values of $D$ that have 
 $\chi$ then computes $a$ as `coalesce(a′, f(∅))`, which is $a'$ unless it's NULL, and $f(\emptyset)$ otherwise.
 Finally, $\Pi$ drops $a'$.
 
-Here's the count query from the end of chapter 14, before and after `decorrelate`:
+Here's the count query from the end of chapter 13, before and after `decorrelate`:
 
 <div class="two">
 

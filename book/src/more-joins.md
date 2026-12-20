@@ -11,7 +11,7 @@ The definitions name that bag of matches first:
 
 <div class="law"><span class="lf">$M(l) \coloneqq \{ r \mid r \in R, p(l \circ r) \}$</span></div>
 
-The inner join from chapter 9 outputs $l \circ r$ for every match.
+The inner join from chapter 8 outputs $l \circ r$ for every match.
 The semi join $\ltimes$ outputs $l$ once if it has at least one match.
 The anti join $\antijoin$ outputs $l$ once if it has none:
 
@@ -33,7 +33,7 @@ Its attributes are those of the inner join: $A(L \leftouterjoin_{p} R) \coloneqq
 
 ## In Rust
 
-In the library, all four kinds share the `Join` struct from chapter 9.
+In the library, all four kinds share the `Join` struct from chapter 8.
 Its `kind` field holds one of the variants of `JoinKind`:
 
 ```rust
@@ -66,14 +66,14 @@ match j.kind {
 
 Because every join kind shares the same matching logic, many rewrite rules can be written once for every join kind.
 You can state a rule about "a join" and then only check whether it cares which rows survive.
-You'll see this in chapter 14, where one law covers `EXISTS`, `NOT EXISTS` and `LATERAL` alike.
+You'll see this in chapter 13, where one law covers `EXISTS`, `NOT EXISTS` and `LATERAL` alike.
 
-<!-- REVIEW: Promise check: chapter 14 states predicate pull-up for every join kind, but only shows EXISTS.
+<!-- REVIEW: Promise check: chapter 13 states predicate pull-up for every join kind, but only shows EXISTS.
 Show NOT EXISTS and LATERAL there too, or soften this sentence. -->
 
 ## Example
 
-The last column applies each kind to `students` and `exams` from chapter 9, joined on `s.id = e.sid`:
+The last column applies each kind to `students` and `exams` from chapter 8, joined on `s.id = e.sid`:
 
 | Kind                 | SQL              | Output for a left row l with matches M | Students ⋯ exams  |
 |----------------------|------------------|----------------------------------------|-------------------|

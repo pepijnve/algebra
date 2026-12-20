@@ -176,9 +176,9 @@ To find these differences you have to trace control flow, iteration order and th
 There's no small rule to apply here.
 Each rewrite of loops like these needs its own argument about state and control flow, and that argument doesn't carry over to the next rewrite.
 Relational algebra extends laws like the iterator law above to computations that combine collections.
-Chapter 12 comes back to these two versions and names what each one computes.
+Chapter 11 comes back to these two versions and names what each one computes.
 
-<!-- REVIEW: Forward reference: chapter 12 doesn't return to these loops yet. Step 3 of the refocus plan adds it (version 1 is a semi join, version 2 an inner join). -->
+<!-- REVIEW: Forward reference: chapter 11 doesn't return to these loops yet. Step 3 of the refocus plan adds it (version 1 is a semi join, version 2 an inner join). -->
 
 ## Next: the same ideas for queries
 

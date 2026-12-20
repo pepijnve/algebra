@@ -6,7 +6,7 @@ The definition is short: take every pair of a left row and a right row, concaten
 ## Definition
 
 Write $L \bowtie_{p} R$ for the join of $L$ and $R$ on the predicate $p$.
-The definition uses the pairs form of set-builder notation from chapter 3, and tuple concatenation $\circ$ from chapter 8.
+The definition uses the pairs form of set-builder notation from chapter 3, and tuple concatenation $\circ$ from chapter 7.
 
 The result has the attributes of both sides.
 
@@ -23,18 +23,18 @@ It's called the *cross product*:
 ## In Rust
 
 The `Join` struct holds both inputs and the predicate.
-It also has a `kind`, which chapter 12 uses for the other kinds of join, and a `natural` field, which chapter 15 needs.
+It also has a `kind`, which chapter 11 uses for the other kinds of join, and a `natural` field, which chapter 14 needs.
 The implementation is a nested loop.
-One detail matters a lot in chapter 13: the right side is evaluated *once*, before the loop over the left rows starts, in the same environment as the left side.
+One detail matters a lot in chapter 12: the right side is evaluated *once*, before the loop over the left rows starts, in the same environment as the left side.
 As a result, the right side can't see the current left row.
 
 ```rust
 pub struct Join {
-    pub kind: JoinKind,   // ⋈ for now; chapter 12
+    pub kind: JoinKind,   // ⋈ for now; chapter 11
     pub left: Rel,        // L
     pub right: Rel,       // R
     pub pred: Expr,       // p
-    pub natural: Attrs,   // chapter 15
+    pub natural: Attrs,   // chapter 14
 }
 
 impl Relation for Join {
@@ -51,7 +51,7 @@ fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple>
         .map(|r| l.concat(r))                          // l ∘ r
         .filter(|lr| j.pred.holds(&env.concat(lr)))    // p(l ∘ r)
         .collect();
-    match j.kind { JoinKind::Inner => matches, /* chapter 12 */ }
+    match j.kind { JoinKind::Inner => matches, /* chapter 11 */ }
 }
 ```
 
