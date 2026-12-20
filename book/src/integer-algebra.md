@@ -1,4 +1,4 @@
-# Algebra with integers
+# Integer algebra
 
 The ideas that make relational algebra useful are much easier to see in a setting you probably already know well: integer arithmetic.
 It has laws that hold for every value, laws that combine into long rewrites, and laws that only hold under a condition.

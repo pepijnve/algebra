@@ -3,7 +3,7 @@
 [About this book](about.md)
 
 - [Introduction](introduction.md)
-- [Algebra with integers](integer-algebra.md)
+- [Integer algebra](integer-algebra.md)
 - [Mathematical notation](notation.md)
 - [Relations](relations.md)
 - [Selection (σ)](selection.md)
