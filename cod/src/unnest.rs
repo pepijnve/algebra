@@ -245,6 +245,8 @@ pub fn with_inputs(rel: &Rel, inputs: Vec<Rel>) -> Rel {
     let one = || inputs[0].clone();
     if downcast::<Scan>(rel).is_some() {
         rel.clone()
+    } else if let Some(r) = downcast::<Rename>(rel) {
+        rename(one(), &r.name)
     } else if let Some(s) = downcast::<Select>(rel) {
         select(one(), s.pred.clone())
     } else if let Some(m) = downcast::<Map>(rel) {

@@ -487,3 +487,21 @@ fn lifting_a_filter_into_a_mark_join_keeps_exists_two_valued() {
         vec![("Ann".into(), t()), ("Bob".into(), t()), ("Cid".into(), f()), ("Dee".into(), f())]
     );
 }
+
+/// A rename that doesn't touch the correlation: `exams` is stored under its
+/// own name and renamed to `e` in the query.
+///
+/// ```sql
+/// select s.name from students s
+/// where exists (select * from exams as e where e.sid = s.id)
+/// ```
+#[test]
+fn decorrelate_rebuilds_a_rename() {
+    let q = project(
+        dep_semi_join(students(), select(exams_table().rename("e"), corr("e")), Expr::always()),
+        attrs(&["s.name"]),
+    );
+    let out = check_decorrelate(&q);
+    let names: Vec<Value> = bag(&out).iter().map(|t| t.get("s.name").unwrap().clone()).collect();
+    assert_eq!(names, vec![Value::from("Ann"), Value::from("Bob")]);
+}
