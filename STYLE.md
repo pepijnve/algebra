@@ -29,7 +29,7 @@ These rules come from the review of the introduction and the integers chapter. A
 
 ## Presentation
 
-- Each operator chapter follows the same order: a short lede; an h2 "Definition" that states the attributes in a sentence of prose and defines the rows in an unlabelled `law(...)` box in set-builder notation with `:=`, followed by an explanatory paragraph; an h2 "In Rust" with the struct (fields commented with their symbols) and the `Relation` impl; an h2 "Example" (or a motivating heading such as "Why rename") with the SQL / algebra / Rust three-way example; then laws. New notation (t.A, ∘, [a: v]) is introduced in the first chapter that needs it. Follow the notation of Moerkotte's *Building Query Compilers* (Figure 2.1) rather than inventing new notation; cite it as `{cite('moerkotte')}`.
+- Each operator chapter follows the same order: a short lede; an h2 "Definition" that states the attributes in a sentence of prose and defines the rows in a law box without a name (see "Markdown and blocks" below) in set-builder notation with `:=`, followed by an explanatory paragraph; an h2 "In Rust" with the struct (fields commented with their symbols) and the `Relation` impl; an h2 "Example" (or a motivating heading such as "Why rename") with the SQL / algebra / Rust three-way example; then laws. New notation (t.A, ∘, [a: v]) is introduced in the first chapter that needs it. Follow the notation of Moerkotte's *Building Query Compilers* (Figure 2.1) rather than inventing new notation; cite it as `[[Moerkotte](bibliography.md#ref-moerkotte)]`.
 - Every Rust snippet in the book is a test in `cod/tests/book.rs`. Change both together.
 - Explain every helper the first time it appears (`exams()`, `run`, `col`, `lit`, `assert_equivalent`, `explain`, and so on).
 - Write in full sentences. Avoid fragments, arrow chains and em-dashes in prose.
@@ -40,11 +40,29 @@ These rules come from the review of the introduction and the integers chapter. A
 - Relational algebra is the theory behind relational queries in general, not only query optimizers. SQL is one encoding of it.
 - Don't start sentences with "So" or other loose connectives. Restate the subject instead.
 - Chapter titles name the topic. They do not state the chapter's conclusion, and they do not use terms the chapter has yet to introduce.
-- Cite sources. Any claim drawn from the historic record, a paper or another existing work gets an inline citation that links to its entry in the bibliography (in gen.py: `{cite('key')}`, with the entry in `BIB`). Name a work concretely ("Neumann and Kemper's 2015 paper"), never just "the paper". Quote sources exactly, and prefer primary sources. If a claim can't be traced to a source, leave it out or hedge it.
+- Cite sources. Any claim drawn from the historic record, a paper or another existing work gets an inline citation that links to its entry in the bibliography: `[[Codd 1970](bibliography.md#ref-codd1970)]`, with the entry in `book/src/bibliography.md` under `<a id="ref-codd1970"></a>`. Name a work concretely ("Neumann and Kemper's 2015 paper"), never just "the paper". Quote sources exactly, and prefer primary sources. If a claim can't be traced to a source, leave it out or hedge it.
 
 ## Math mode for algebra
-- Every piece of algebra in running prose goes in math mode (`<span class="m">…</span>`, the serif face): variables (T, L, R, D, l, p, x), operator symbols (σ, Π, χ, ⋈, Γ, ⟕), and expressions such as A(T), F(t), Γ<sub>∅</sub>, a + b. Never write the same thing in plain text in one sentence and math mode in the next.
-- Code identifiers stay in `<code>`; headings are already serif and need no span.
-- Definitions use `:=` (thing being defined := definition). Laws use ≡, plain facts use =.
-- Algebra captions under three-way examples are math mode too (`small m`).
+- Every piece of algebra in running prose goes in math mode (`$…$`, rendered by KaTeX): variables (T, L, R, D, l, p, x), operator symbols (σ, Π, χ, ⋈, Γ, ⟕), and expressions such as A(T), F(t), Γ<sub>∅</sub>, a + b. Never write the same thing in plain text in one sentence and math mode in the next.
+- Code identifiers stay in backticks. Headings and chapter titles in `SUMMARY.md` write symbols as plain Unicode, such as "Selection (σ)".
+- Definitions use `:=` (thing being defined := definition), written `\coloneqq`. Laws use ≡ (`\equiv`), plain facts use =.
+- Algebra captions under three-way examples are math mode too (`<p class="small">$…$</p>`).
 - ∪ ∩ ∖ ⊆ are set operations on attribute names. No bag-union symbol until a chapter needs one (then use ⊎ and show the difference in examples).
+
+## Writing formulas in TeX
+
+- Single-letter variables are plain letters, which KaTeX sets in italic: `$A(T)$`. Names of more than one letter, such as tables, attributes and functions, go in `\mathrm`: `$\sigma_{\mathrm{e.grade} < 3}(\mathrm{exams})$`.
+- Prose words inside a formula go in `\text` with spaces inside the braces: `$M(l) \text{ if } M(l) \neq \emptyset$`. In a law's condition, keep the words outside math mode instead: `if $p$ reads only $A(R)$`.
+- KaTeX ignores spaces, so two names next to each other need an explicit `\ `: `\mathrm{natural}\ D`.
+- `book/macros.txt` defines what KaTeX lacks: `\leftouterjoin` (⟕), `\antijoin` (▷) and `\str{CS}` for a quoted string with straight quotes. Write `count(*)` as `\mathrm{count}(\text{*})`, because a bare `*` renders as the operator ∗.
+- A long formula in a narrow place, such as a panel caption, may use `\allowbreak` after commas, so KaTeX can wrap it there.
+
+## Markdown and blocks
+
+- Write one sentence per line. Lines inside a paragraph join up when the book is built, and diffs stay small.
+- Review notes are HTML comments next to the text they're about: `<!-- REVIEW: … -->`. Delete a note once it's resolved.
+- Layouts that Markdown can't express are HTML blocks, styled in `book/theme/custom.css`. Copy an existing example when adding one:
+  - a law: `<div class="law"><span class="lname">name</span><span class="lf">$…$</span><span class="cond">if $…$</span></div>`, where the name and the condition are optional, and several laws in a row go in `<div class="laws">`;
+  - a three-way example: `<div class="tri">` with three `<figure>`s, as in `relations.md`;
+  - a rewrite ladder (`<div class="ladders one">` or `<div class="ladder long">`), rule cards (`<div class="rules">`) and before/after blocks (`<div class="ba">`, `<div class="two">`), as in `integer-algebra.md`, `rewriting-a-query.md`, `simple-unnesting.md` and `general-unnesting.md`.
+- Inside an HTML block, Markdown isn't parsed: use `<code>` and `<em>` there, not backticks and asterisks. Math still works. A fenced code block inside an HTML block needs a blank line before and after it.
