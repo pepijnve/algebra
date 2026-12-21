@@ -147,38 +147,40 @@ impl Plans {
     pub fn new() -> Plans {
         let q = query_of(STUDENTS);
         let base = q.around(q.inner());
-        let full = |order, when, substitute| decorrelate_with(&base, order, when, substitute);
+        // The plan after each dependent join is unnested, from cod's own run.
+        let steps = |order, when, substitute| {
+            let steps = decorrelate_steps(&base, order, when, substitute);
+            assert_eq!(steps.len(), 2, "{order:?}, {when:?}: two dependent joins");
+            (steps[0].clone(), steps[1].clone())
+        };
+        let (bottom_up_late_1, bottom_up_late_2) =
+            steps(Order::BottomUp, Materialise::Afterwards, Substitute::Never);
+        let (bottom_up_early_1, bottom_up_early_2) =
+            steps(Order::BottomUp, Materialise::Immediately, Substitute::Never);
+        let (top_down_1, top_down_2) =
+            steps(Order::TopDown, Materialise::Afterwards, Substitute::Never);
+        let full = |order, when, substitute| {
+            materialise(&decorrelate_with(&base, order, when, substitute))
+        };
         Plans {
-            bottom_up_late_1: bottom_up_stage_1(&q, Materialise::Afterwards),
-            bottom_up_late_2: full(Order::BottomUp, Materialise::Afterwards, Substitute::Never),
-            bottom_up_late_3: materialise(&full(
-                Order::BottomUp,
-                Materialise::Afterwards,
-                Substitute::Never,
-            )),
-            bottom_up_early_1: bottom_up_stage_1(&q, Materialise::Immediately),
-            bottom_up_early_2: full(Order::BottomUp, Materialise::Immediately, Substitute::Never),
-            top_down_1: top_down_stage_1(&q),
-            top_down_2: materialise(&full(
-                Order::TopDown,
-                Materialise::Afterwards,
-                Substitute::Never,
-            )),
-            bottom_up_late_substituted: materialise(&full(
+            bottom_up_late_3: materialise(&bottom_up_late_2),
+            bottom_up_late_1,
+            bottom_up_late_2,
+            bottom_up_early_1,
+            bottom_up_early_2,
+            top_down_1,
+            top_down_2: materialise(&top_down_2),
+            bottom_up_late_substituted: full(
                 Order::BottomUp,
                 Materialise::Afterwards,
                 Substitute::Always,
-            )),
-            bottom_up_early_substituted: materialise(&full(
+            ),
+            bottom_up_early_substituted: full(
                 Order::BottomUp,
                 Materialise::Immediately,
                 Substitute::Always,
-            )),
-            top_down_substituted: materialise(&full(
-                Order::TopDown,
-                Materialise::Afterwards,
-                Substitute::Always,
-            )),
+            ),
+            top_down_substituted: full(Order::TopDown, Materialise::Afterwards, Substitute::Always),
             base,
         }
     }
@@ -220,44 +222,6 @@ pub fn final_plans_of(n: i64) -> [Rel; 3] {
         full(Order::BottomUp, Materialise::Immediately),
         full(Order::TopDown, Materialise::Afterwards),
     ]
-}
-
-/// Bottom-up after the first pass: the inner dependent join unnested by
-/// cod, the outer one still dependent.
-fn bottom_up_stage_1(q: &Query, when: Materialise) -> Rel {
-    q.around(decorrelate_with(
-        &q.inner(),
-        Order::BottomUp,
-        when,
-        Substitute::Never,
-    ))
-}
-
-/// Top-down after the first pass: the outer dependent join unnested, and its
-/// domain pushed down to the inner dependent join and into that join's left
-/// side only (Neumann 2024, Lemma 4.18). cod has no way to stop after one
-/// pass, so this plan is built by hand; a test checks that cod's top-down
-/// run continues from it to the same final plan.
-fn top_down_stage_1(q: &Query) -> Rel {
-    let d = domain(set_project(q.outer_left.clone(), attrs(&["s.id"])));
-    let middle = select(
-        join(d, exams("e"), Expr::always()),
-        col("e.sid").eq(col("s.id")),
-    );
-    let exists = select(
-        dep_join(middle, q.inner_right.clone(), Expr::always()),
-        sat_once(),
-    );
-    project(
-        join_with(
-            JoinKind::Semi,
-            q.outer_left.clone(),
-            exists,
-            Expr::always(),
-            attrs(&["s.id"]),
-        ),
-        attrs(&["s.name"]),
-    )
 }
 
 /// The directory the page includes the diagrams from.
