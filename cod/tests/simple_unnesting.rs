@@ -114,8 +114,8 @@ fn pull_up_into_a_left_outer_join() {
     let rhs = left_outer_join(students(), exams(), q());
     assert_equivalent(&lhs, &rhs);
 
-    let wrong = select(left_outer_join(students(), exams(), Expr::always()), q());
-    assert_ne!(bag(&lhs), bag(&wrong));
+    let incorrect = select(left_outer_join(students(), exams(), Expr::always()), q());
+    assert_ne!(bag(&lhs), bag(&incorrect));
 }
 
 /// Replacing the dependent join with a regular join, without pulling the

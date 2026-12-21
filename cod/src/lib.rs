@@ -128,8 +128,8 @@
 //!
 //! // The tempting rewrite loses Cid.
 //! let per_sid = group_by(exams, attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
-//! let wrong = project(join(students, per_sid, col("e.sid").eq(col("s.id"))), name_and_n);
-//! assert_eq!(show(&bag(&wrong)), "\
+//! let incorrect = project(join(students, per_sid, col("e.sid").eq(col("s.id"))), name_and_n);
+//! assert_eq!(show(&bag(&incorrect)), "\
 //! [n: 2, s.name: 'Ann']
 //! [n: 2, s.name: 'Bob']
 //! ");
