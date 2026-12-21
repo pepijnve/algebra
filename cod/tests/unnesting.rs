@@ -221,6 +221,33 @@ fn rule_nested_dependent_join() {
     check_rule(dep_join_with(JoinKind::Single, taken(), best, Expr::always(), attrs(&[])));
 }
 
+/// A dependent join in the side of a join that doesn't read D. Bottom-up
+/// unnests it before D arrives. Top-down meets it while it is still a
+/// dependent join, and has to unnest it although D doesn't go into it.
+#[test]
+fn rule_join_beside_an_uncorrelated_dependent_join() {
+    // The exams of students who also took another course.
+    let other_course = || {
+        dep_semi_join(
+            exams_as("x"),
+            select(
+                exams_as("y"),
+                col("y.sid").eq(col("x.sid")).and(col("y.course").eq(col("x.course")).negate()),
+            ),
+            Expr::always(),
+        )
+    };
+    let count = || group_by(select(exams(), corr("e")), attrs(&[]), vec![("n", Agg::CountStar)]);
+    // Only the right side reads D.
+    let right_reads_d = || join(other_course(), count(), Expr::always());
+    // Only the left side reads D: a semi join keeps D out of its right side.
+    let left_reads_d = || semi_join(count(), other_course(), col("x.grade").lt(col("n")));
+    for t in [right_reads_d(), left_reads_d()] {
+        check_rule(t.clone());
+        check_decorrelate(&dep_join(students(), t, Expr::always()));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Whole queries
 // ---------------------------------------------------------------------------

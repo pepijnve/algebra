@@ -506,17 +506,21 @@ impl Unnester {
                 natural.extend(da.iter().cloned());
                 join_with(j.kind.clone(), this.push_down(d, &j.left, eq), this.push_down(d, &j.right, eq), j.pred.clone(), natural)
             };
+            // The side that D doesn't go into may still contain dependent
+            // joins top-down, so it is decorrelated on its own.
             return match (&j.kind, ld, rd) {
                 // D ⋈dep (T1 ⋈_p T2)  ≡  T1 ⋈_p (D ⋈dep T2)      if F(T1) ∩ A(D) = ∅
                 (JoinKind::Inner, false, true) => {
-                    join_with(j.kind.clone(), j.left.clone(), self.push_down(d, &j.right, eq), j.pred.clone(), j.natural.clone())
+                    let left = self.decorrelate(&j.left);
+                    join_with(j.kind.clone(), left, self.push_down(d, &j.right, eq), j.pred.clone(), j.natural.clone())
                 }
                 (JoinKind::Inner, true, true) => both(self),
                 // D ⋈dep (T1 ⋈_p T2)  ≡  (D ⋈dep T1) ⋈_p T2      if F(T2) ∩ A(D) = ∅
                 // Same for ⋉, ▷ and ⟕. Their output is the left side, so D must
                 // go left even when only the predicate reads it.
                 (_, _, false) => {
-                    join_with(j.kind.clone(), self.push_down(d, &j.left, eq), j.right.clone(), j.pred.clone(), j.natural.clone())
+                    let right = self.decorrelate(&j.right);
+                    join_with(j.kind.clone(), self.push_down(d, &j.left, eq), right, j.pred.clone(), j.natural.clone())
                 }
                 // For ⋉, ▷ and ⟕ a dependent right side needs D on both sides.
                 (_, _, true) => both(self),
