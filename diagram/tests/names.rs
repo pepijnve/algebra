@@ -44,3 +44,24 @@ fn unnamed_domains_are_numbered_as_without_names() {
         svg(&plan, Glyphs::Text)
     );
 }
+
+/// The `font-size` of every `<text>` glyph that draws `ch`.
+fn sizes_of(svg: &str, ch: char) -> Vec<String> {
+    svg.split("<text")
+        .filter(|t| t.contains(&format!(">{ch}</text>")))
+        .map(|t| {
+            let rest = &t[t.find("font-size=\"").unwrap() + 11..];
+            rest[..rest.find('"').unwrap()].to_string()
+        })
+        .collect()
+}
+
+/// A name such as `D_{s.id}` has a subscript of its own, so a materialised
+/// node writes it at the size of the label, not as a subscript.
+#[test]
+fn a_materialised_node_writes_the_name_at_the_size_of_the_label() {
+    let named = svg_named(&plan(), Glyphs::Text, |_| Some("\\Omega".to_string()));
+    let sizes = sizes_of(&named, 'Ω');
+    assert_eq!(sizes.len(), 3);
+    assert!(sizes.iter().all(|s| *s == sizes[0]), "sizes: {sizes:?}");
+}

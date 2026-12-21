@@ -75,9 +75,11 @@ pub fn svg(rel: &Rel, glyphs: Glyphs) -> String {
 
 /// Like [`svg`], but `name` may give a domain a name of its own, in LaTeX,
 /// such as `D'`. A named domain is labelled with its name instead of `D` and
-/// a number, and a materialised node over it with `materialised` and the
-/// name as subscript. Domains for which `name` returns `None`, and
-/// materialised nodes over them, are numbered as in [`svg`].
+/// a number, and a materialised node over it with `materialised` followed
+/// by the name, at the size of the label: a name such as `D_{s.id}` has a
+/// subscript of its own, which would be too small inside another one.
+/// Domains for which `name` returns `None`, and materialised nodes over
+/// them, are numbered as in [`svg`].
 ///
 /// The rewrites in cod build the domains, so a caller usually tells them
 /// apart by their attributes:
@@ -353,17 +355,21 @@ impl Numbering<'_> {
             };
         } else if let Some(m) = downcast::<Materialised>(rel) {
             let name = downcast::<Domain>(&m.input).and_then(|d| (self.name)(d));
-            let (subscript, first) = match name {
-                Some(name) => (name, number(&mut self.named_materialised, rel).1),
+            // A number goes in the subscript, a name after the word.
+            let (which, first) = match name {
+                Some(name) => (
+                    format!("\\ {name}"),
+                    number(&mut self.named_materialised, rel).1,
+                ),
                 None => {
                     let (n, first) = number(&mut self.materialised, rel);
-                    (n.to_string(), first)
+                    (format!("_{{{n}}}"), first)
                 }
             };
             if first {
-                latex = format!("{latex}_{{{subscript}}}");
+                latex = format!("{latex}{which}");
             } else {
-                latex = format!("\\to {latex}_{{{subscript}}}");
+                latex = format!("\\to {latex}{which}");
                 inputs.clear();
             }
         }
