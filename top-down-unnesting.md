@@ -298,7 +298,7 @@ He is probably the Sam Arch who co-wrote DuckDB's nested LATERAL PR (`SamArch27`
 
 ## What cod implements
 
-We built this on 21 December 2026. It is on `main`; this section describes `cod` at commit `12935ef`.
+We built this on 21 December 2026. It is on `main`; this section describes `cod` at commit `175c388`.
 
 - `domain(Π_set)` marks a set projection as a domain.
   The rules that need $D$ in two places give both places the same node, and the rewrites rewrite it once for all of them.
@@ -313,7 +313,7 @@ We built this on 21 December 2026. It is on `main`; this section describes `cod`
     This models the hypothesis above, and we keep it as an instrument to compare implementation choices.
   - `Substitute::Always`: where $D$ reaches a subtree $T$ that doesn't read it, and the equalities collected on the way down give every column of $D$ an equal column of $T$, build maps instead of $D \times T$.
     The equalities come from the `col = col` conjuncts of selections, inner joins and inner dependent joins, with chains followed.
-    Equalities from above go into the left side of every kind of join, regular or dependent, and into the right side of an inner join only.
+    Equalities from above go into the left side of every kind of join, regular or dependent, except a single join, and into the right side of an inner join only.
     They pass maps, and they pass projections and group bys except those that name an attribute the projection or group by drops.
     They stop at renames, set operations, domains and materialised nodes.
 - `decorrelate_with`, `unnest_dependent_join` and `push_down` reject a query in which a node in a dependent join's right side produces an attribute that the join's left side produces too.
@@ -323,7 +323,7 @@ We built this on 21 December 2026. It is on `main`; this section describes `cod`
 - `decorrelate(rel)` means bottom-up, materialised afterwards, without substitution.
 - The test helper `cost` adds up the rows every node produces, counting a materialised node once and a domain node's own rows not at all.
 
-Rows, measured with `cod`'s `cost` on the test queries `paper_2025_example` (§2.3) and `two_levels_query` (Nesting deeper), at commit `12935ef`:
+Rows, measured with `cod`'s `cost` on the test queries `paper_2025_example` (§2.3) and `two_levels_query` (Nesting deeper), at commit `175c388`:
 
 | Query | Order | Copies | Materialised afterwards | Materialised immediately |
 |---|---|---|---|---|
@@ -502,10 +502,10 @@ With step 2, $T_2 = T_1 \uplus E$, where $E = \sigma_p(\Gamma(S(E_0)))$ has only
 **What it doesn't cover.**
 Several attributes of $D$: the steps work attribute by attribute, with $p$ implying each $d_i = c_i$, but we haven't written that out.
 Operators between $\Gamma$ and the join on $D$ further up: the push-down rules keep $d$ in every one of them, so the same argument as step 4 applies, which is what Theorem 4.1 relies on as well.
-Other join kinds between the filter and $R$, with $R$ in their left side: `cod` passes equalities into the left side of every kind of join.
+Other join kinds between the filter and $R$, with $R$ in their left side: `cod` passes equalities into the left side of every kind of join except a single join.
 Semi, anti, left outer and mark joins treat each left tuple on its own and keep $d$ and $c$, so we expect steps 2 and 4 to carry over, but we haven't written that out.
-A single join is a real exception, because a tuple of $E_0$ can have two matches where no tuple of the plain version has.
-`cod` gets this wrong: with substitution, a query whose subquery has $R$ in the left side of a single join can fail with "has 2 matches", where the original returns its rows.
+A single join is a real exception, because a tuple of $E_0$ can have two matches where no tuple of the plain version has, and then the whole query fails.
+`cod` got this wrong until commit `175c388`; the test `substitution_skips_the_left_side_of_a_single_join` checks it.
 A static $\Gamma_\emptyset$: after the push-down rules it groups by $A(D)$ only, so no predicate above it can read an attribute of $R$.
 
 ## Consequences for cod and the book
@@ -544,7 +544,7 @@ Answered by `cod`'s tests (21 December 2026):
 
 - Substitution may use equalities from above a group by: see "Equalities above a group by" for the proof, and `substitution_through_a_group_by` for the test.
 - Substitution gives correct results on every whole-query test (Q1, Q2, the count bug, two levels of nesting, single and mark joins, set operations, renames), in both orders, with domains materialised immediately and afterwards.
-  Two cases outside those tests were wrong: equalities on an attribute that a projection or group by hides, fixed in `29fe097`, and a subquery with $R$ in the left side of a single join, still open (see "Equalities above a group by").
+  Two cases outside those tests were wrong: equalities on an attribute that a projection or group by hides, fixed in `29fe097`, and a subquery with $R$ in the left side of a single join, fixed in `175c388` (see "Equalities above a group by").
 
 Answered by the substitution spike:
 
@@ -560,7 +560,7 @@ Answered by the substitution spike:
 - The spikes are in the session scratchpad, which may be cleared: `/private/tmp/claude-501/-Users-pepijn-RustroverProjects-algebra/91dc4d4f-32d7-4884-b645-af1ebc6e0a29/scratchpad/spike/src/main.rs` (with substitution), and `main_sharing.rs.bak` in the same directory (the sharing spike before substitution).
   The fixed-column rule there is valid only because every shared node is a domain.
   The numbers in these notes up to "Top-down unnesting with a shared D", and in the substitution sections, come from that code.
-  The numbers in "What cod implements" come from `cod` at commit `12935ef`.
+  The numbers in "What cod implements" come from `cod` at commit `175c388`.
   The inferences about Umbra, DuckDB and DataFusion are marked where they appear.
 - DuckDB's source on GitHub, read 21 December 2026: `main` at commit `7a68f04`, and the tags v2.0.1, v1.5.6 and v0.2.0.
   The files: `src/planner/subquery/flatten_dependent_join.cpp`, `src/planner/subquery/delim_join_cte_rewriter.cpp`, `src/planner/binder/query_node/plan_subquery.cpp`, `src/include/duckdb/planner/subquery/recursive_dependent_join_planner.hpp`, `src/execution/operator/join/physical_left_delim_join.cpp`, `src/execution/operator/join/physical_right_delim_join.cpp`, `src/execution/physical_plan/plan_delim_join.cpp` and `src/common/settings.json`.
