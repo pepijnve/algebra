@@ -31,7 +31,8 @@ where s.major = 'CS' and exists (
 <h3>Notation in the diagrams</h3>
 <dl class="legend">
   <dt>⋈<sup>dep</sup>, ⋉<sup>dep</sup></dt><dd>Dependent join and dependent semi join: the right side is evaluated once for every left row, and may read the left row's attributes.</dd>
-  <dt>⋈, ⋉, ⟕, ×</dt><dd>Join, semi join, left outer join, cross product. "natural A" joins on the attributes A with IS semantics, so NULL matches NULL.</dd>
+  <dt>⋈, ⋉, ⟕, ×</dt><dd>Join, semi join, left outer join, cross product.</dd>
+  <dt>natural A</dt><dd>A join "natural A" matches a left row and a right row when they have the same values for the attributes A, where NULL matches NULL. A appears once in the result. Both inputs have attributes named A because a domain keeps the names of the attributes it holds: D<sub>e.course</sub> has an attribute e.course, a copy of the one in <code>exams e</code>. In SQL, a derived table can't have a column called e.course, so the domain would get its own alias, say <code>d</code>, and the join would be written <code>e.course IS NOT DISTINCT FROM d.course</code>.</dd>
   <dt>σ, Π, Π<sup>set</sup>, χ, Γ</dt><dd>Selection, projection, duplicate-eliminating projection, map (computes a new attribute), group by with aggregates.</dd>
   <dt>D<sub>s.id</sub></dt><dd>A domain: a Π<sup>set</sup> marked as the domain of a dependent join, named after the attributes it holds. Every place that reads a domain holds the same node.</dd>
   <dt>→ D<sub>s.id</sub></dt><dd>A second place that reads the same domain node. The domain is drawn in full where it first appears. Each place still evaluates it.</dd>
