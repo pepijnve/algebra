@@ -231,18 +231,122 @@ pub fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/diagrams")
 }
 
-/// The diagram of `rel`, with outlined glyphs and each domain named after
-/// its attributes, as `D_{s.id}`.
+/// The diagram of `rel`, with outlined glyphs, each domain named after its
+/// attributes, as `D_{s.id}`, and [`note`]s on the nodes that need them.
 pub fn render(rel: &Rel) -> String {
-    let options = Options::new(Glyphs::Outlines).domain_names(|d| {
-        let attrs: Vec<String> = d
-            .attrs()
-            .iter()
-            .map(|a| format!("\\mathrm{{{a}}}"))
-            .collect();
-        Some(format!("D_{{{}}}", attrs.join(", ")))
-    });
+    let options = Options::new(Glyphs::Outlines)
+        .domain_names(|d| {
+            let attrs: Vec<String> = d
+                .attrs()
+                .iter()
+                .map(|a| format!("\\mathrm{{{a}}}"))
+                .collect();
+            Some(format!("D_{{{}}}", attrs.join(", ")))
+        })
+        .notes(note);
     svg_with(rel, &options)
+}
+
+/// What `rel` means in this query, for the domains, the dependent joins,
+/// and the joins that replace them. The diagram shows it after the node's
+/// description, which says what the operator does.
+///
+/// cod's rewrites build most of these nodes, so they are recognised by
+/// their kind and attributes, not by identity. The levels are named as on
+/// the page: the outermost query over students, the middle level's EXISTS
+/// over `exams e`, and the innermost count over `exams e2`.
+pub fn note(rel: &Rel) -> Option<String> {
+    let text = if let Some(d) = downcast::<Domain>(rel) {
+        domain_note(d)?
+    } else if let Some(j) = downcast::<DependentJoin>(rel) {
+        match j.kind {
+            JoinKind::Semi => {
+                "The EXISTS: for each CS student, the middle level looks for an exam \
+                 of theirs whose course they sat more than once."
+            }
+            JoinKind::Inner => {
+                "The innermost subquery: for each exam of the student, it counts the \
+                 student's attempts at that exam's course."
+            }
+            _ => return None,
+        }
+        .to_string()
+    } else {
+        join_note(downcast::<Join>(rel)?, &rel.free())?
+    };
+    Some(format!("In this query: {text}"))
+}
+
+fn domain_note(d: &Domain) -> Option<String> {
+    let attrs = d.attrs();
+    let attrs: Vec<&str> = attrs.iter().map(String::as_str).collect();
+    let text = match (attrs.as_slice(), d.free().is_empty()) {
+        (["s.id"], _) => {
+            "the ids of the CS students: the values of s.id that the subqueries \
+             need from the outermost level."
+        }
+        (["e.course"], false) => {
+            "the courses of one student's exams. It still reads s.id, which only \
+             the outer pass can supply."
+        }
+        (["e.course"], true) => {
+            "the courses that any CS student sat. Early materialisation crosses it \
+             with the domain of s.id, which pairs every CS student with every one \
+             of these courses."
+        }
+        (["e.course", "s.id"], _) => {
+            "each pair of a CS student and a course they sat: the values the \
+             innermost subquery needs."
+        }
+        _ => return None,
+    };
+    Some(text.to_string())
+}
+
+/// A domain, read directly or through a materialised node.
+fn is_domain(rel: &Rel) -> bool {
+    let rel = match downcast::<Materialised>(rel) {
+        Some(m) => &m.input,
+        None => rel,
+    };
+    downcast::<Domain>(rel).is_some()
+}
+
+/// `free` are the free attributes of the join.
+fn join_note(j: &Join, free: &Attrs) -> Option<String> {
+    let natural: Vec<&str> = j.natural.iter().map(String::as_str).collect();
+    let text = match (&j.kind, natural.as_slice()) {
+        (JoinKind::Semi, ["s.id"]) => {
+            "the EXISTS after unnesting. It keeps a CS student when the unnested \
+             middle level produced a row for their id."
+        }
+        (JoinKind::LeftOuter, [_, ..]) => {
+            "the count-bug fix. Every row of its left input gets a count, also one \
+             for which exams e2 has no attempts. That row's count is NULL, which \
+             the map above turns into 0."
+        }
+        (JoinKind::Inner, ["e.course", "s.id"]) => {
+            "the innermost subquery after unnesting. It gives each exam the count \
+             computed for its course and student."
+        }
+        (JoinKind::Inner, ["e.course"]) if !free.is_empty() => {
+            "the innermost subquery after unnesting. It gives each exam of the \
+             current student the count computed for its course."
+        }
+        (JoinKind::Inner, ["e.course"]) => {
+            "the innermost subquery after unnesting. It gives each exam the counts \
+             computed for its course, one for each student the domain pairs with \
+             that course. The semi join above keeps the count of the exam's own \
+             student."
+        }
+        (JoinKind::Inner, []) if is_domain(&j.left) && is_domain(&j.right) => {
+            "the domain cross product. It pairs every CS student with every course \
+             that any CS student sat, so it grows with the number of students times \
+             the number of courses."
+        }
+        _ => return None,
+    };
+    Some(text.to_string())
 }
 
 /// The work a plan does, as the page counts it: the rows every node
