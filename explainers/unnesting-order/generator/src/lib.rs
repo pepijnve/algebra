@@ -1,0 +1,285 @@
+//! The plans of the unnesting-order explainer: one two-level query, unnested
+//! bottom-up with late and with early materialisation, and top-down, stage by
+//! stage, with and without substitution.
+//!
+//! `cargo run` writes their diagrams to `../src/diagrams`. The tests check
+//! that the diagrams are up to date, that every plan gives the query's rows,
+//! and that the row counts are the ones the page quotes.
+
+use cod::*;
+use diagram::{svg_named, Glyphs};
+use std::path::PathBuf;
+use std::rc::Rc;
+
+const COURSES: [&str; 12] = [
+    "Algebra",
+    "Algorithms",
+    "Compilers",
+    "Databases",
+    "Graphics",
+    "Logic",
+    "Networks",
+    "Optimisation",
+    "OS",
+    "Probability",
+    "Security",
+    "Statistics",
+];
+const NAMES: [&str; 12] = [
+    "Ann", "Bob", "Cid", "Dee", "Eva", "Fay", "Gus", "Hal", "Ida", "Jan", "Kim", "Lea",
+];
+
+/// students(id, name, major): 12 students, every other one in CS.
+pub fn students() -> Rel {
+    let rows = (0..12i64)
+        .map(|i| {
+            let major = if i % 2 == 0 { "CS" } else { "Math" };
+            row![i + 1, NAMES[i as usize], major]
+        })
+        .collect();
+    scan("s", &["id", "name", "major"], rows)
+}
+
+/// exams(sid, course, grade) under `alias`, one row per attempt: each student
+/// sits 3 consecutive courses of 12. Students 1, 5 and 9 retake their second
+/// course, and students 2, 6 and 10 their third: 42 rows.
+pub fn exams(alias: &str) -> Rel {
+    let mut rows = Vec::new();
+    for i in 0..12i64 {
+        for k in 0..3i64 {
+            let course = COURSES[((i + k) % 12) as usize];
+            rows.push(row![i + 1, course, 5 + (i + k) % 5]);
+            if (i % 4 == 0 && k == 1) || (i % 4 == 1 && k == 2) {
+                rows.push(row![i + 1, course, 6 + (i + k) % 4]);
+            }
+        }
+    }
+    scan(alias, &["sid", "course", "grade"], rows)
+}
+
+/// CS students who took the exam for some course more than once:
+///
+/// ```sql
+/// select s.name from students s
+/// where s.major = 'CS' and exists (
+///   select * from exams e
+///   where e.sid = s.id and 1 < (
+///     select count(*) from exams e2
+///     where e2.course = e.course and e2.sid = s.id))
+/// ```
+struct Query {
+    outer_left: Rel,
+    middle_left: Rel,
+    inner_right: Rel,
+}
+
+fn query() -> Query {
+    let inner = col("e2.course")
+        .eq(col("e.course"))
+        .and(col("e2.sid").eq(col("s.id")));
+    Query {
+        outer_left: select(students(), col("s.major").eq(lit("CS"))),
+        middle_left: select(exams("e"), col("e.sid").eq(col("s.id"))),
+        inner_right: group_by(
+            select(exams("e2"), inner),
+            attrs(&[]),
+            vec![("n", Agg::CountStar)],
+        ),
+    }
+}
+
+impl Query {
+    /// The query, built around a given inner part.
+    fn around(&self, inner: Rel) -> Rel {
+        let exists = select(inner, lit(1).lt(col("n")));
+        project(
+            dep_semi_join(self.outer_left.clone(), exists, Expr::always()),
+            attrs(&["s.name"]),
+        )
+    }
+
+    fn inner(&self) -> Rel {
+        dep_join(
+            self.middle_left.clone(),
+            self.inner_right.clone(),
+            Expr::always(),
+        )
+    }
+}
+
+/// Every plan the page shows. "Stage 1" unnests the first dependent join of
+/// the order, "stage 2" the second; late materialisation adds a third stage
+/// that materialises the domains.
+pub struct Plans {
+    pub base: Rel,
+    pub bottom_up_late_1: Rel,
+    pub bottom_up_late_2: Rel,
+    pub bottom_up_late_3: Rel,
+    pub bottom_up_early_1: Rel,
+    pub bottom_up_early_2: Rel,
+    pub top_down_1: Rel,
+    pub top_down_2: Rel,
+    pub bottom_up_late_substituted: Rel,
+    pub bottom_up_early_substituted: Rel,
+    pub top_down_substituted: Rel,
+}
+
+impl Plans {
+    pub fn new() -> Plans {
+        let q = query();
+        let base = q.around(q.inner());
+        let full = |order, when, substitute| decorrelate_with(&base, order, when, substitute);
+        Plans {
+            bottom_up_late_1: bottom_up_stage_1(&q, Materialise::Afterwards),
+            bottom_up_late_2: full(Order::BottomUp, Materialise::Afterwards, Substitute::Never),
+            bottom_up_late_3: materialise(&full(
+                Order::BottomUp,
+                Materialise::Afterwards,
+                Substitute::Never,
+            )),
+            bottom_up_early_1: bottom_up_stage_1(&q, Materialise::Immediately),
+            bottom_up_early_2: full(Order::BottomUp, Materialise::Immediately, Substitute::Never),
+            top_down_1: top_down_stage_1(&q),
+            top_down_2: materialise(&full(
+                Order::TopDown,
+                Materialise::Afterwards,
+                Substitute::Never,
+            )),
+            bottom_up_late_substituted: materialise(&full(
+                Order::BottomUp,
+                Materialise::Afterwards,
+                Substitute::Always,
+            )),
+            bottom_up_early_substituted: materialise(&full(
+                Order::BottomUp,
+                Materialise::Immediately,
+                Substitute::Always,
+            )),
+            top_down_substituted: materialise(&full(
+                Order::TopDown,
+                Materialise::Afterwards,
+                Substitute::Always,
+            )),
+            base,
+        }
+    }
+
+    /// Every diagram on the page, by the file name it is included as.
+    pub fn diagrams(&self) -> Vec<(&'static str, &Rel)> {
+        vec![
+            ("base", &self.base),
+            ("bu1-late", &self.bottom_up_late_1),
+            ("bu2-late-open", &self.bottom_up_late_2),
+            ("bu2-late", &self.bottom_up_late_3),
+            ("bu1-early", &self.bottom_up_early_1),
+            ("bu2-early", &self.bottom_up_early_2),
+            ("td1", &self.top_down_1),
+            ("td2", &self.top_down_2),
+            ("bu-late-subst", &self.bottom_up_late_substituted),
+            ("bu-early-subst", &self.bottom_up_early_substituted),
+            ("td-subst", &self.top_down_substituted),
+        ]
+    }
+}
+
+impl Default for Plans {
+    fn default() -> Plans {
+        Plans::new()
+    }
+}
+
+/// Bottom-up after the first pass: the inner dependent join unnested by
+/// cod, the outer one still dependent.
+fn bottom_up_stage_1(q: &Query, when: Materialise) -> Rel {
+    q.around(decorrelate_with(
+        &q.inner(),
+        Order::BottomUp,
+        when,
+        Substitute::Never,
+    ))
+}
+
+/// Top-down after the first pass: the outer dependent join unnested, and its
+/// domain pushed down to the inner dependent join and into that join's left
+/// side only (Neumann 2024, Lemma 4.18). cod has no way to stop after one
+/// pass, so this plan is built by hand; a test checks that cod's top-down
+/// run continues from it to the same final plan.
+fn top_down_stage_1(q: &Query) -> Rel {
+    let d = domain(set_project(q.outer_left.clone(), attrs(&["s.id"])));
+    let middle = select(
+        join(d, exams("e"), Expr::always()),
+        col("e.sid").eq(col("s.id")),
+    );
+    let exists = select(
+        dep_join(middle, q.inner_right.clone(), Expr::always()),
+        lit(1).lt(col("n")),
+    );
+    project(
+        join_with(
+            JoinKind::Semi,
+            q.outer_left.clone(),
+            exists,
+            Expr::always(),
+            attrs(&["s.id"]),
+        ),
+        attrs(&["s.name"]),
+    )
+}
+
+/// The directory the page includes the diagrams from.
+pub fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/diagrams")
+}
+
+/// The diagram of `rel`, with outlined glyphs and each domain named after
+/// its attributes, as `D_{s.id}`.
+pub fn render(rel: &Rel) -> String {
+    svg_named(rel, Glyphs::Outlines, |d| {
+        let attrs: Vec<String> = d
+            .attrs()
+            .iter()
+            .map(|a| format!("\\mathrm{{{a}}}"))
+            .collect();
+        Some(format!("D_{{{}}}", attrs.join(", ")))
+    })
+}
+
+/// The work a plan does, as the page counts it: the rows every node
+/// produces, added up. A materialised node and everything below it count
+/// once; a domain node only marks its input, so its own rows don't count,
+/// but its input counts at every place that reads it. The same count as
+/// `cost` in cod's tests.
+///
+/// Panics if `rel` contains a dependent join.
+pub fn cost(rel: &Rel) -> usize {
+    fn go(rel: &Rel, counted: &mut Vec<Rel>) -> usize {
+        if downcast::<Materialised>(rel).is_some() {
+            if counted.iter().any(|m| Rc::ptr_eq(m, rel)) {
+                return 0;
+            }
+            counted.push(rel.clone());
+        }
+        let own = if downcast::<Domain>(rel).is_some() {
+            0
+        } else {
+            run(rel).len()
+        };
+        own + rel.inputs().iter().map(|i| go(i, counted)).sum::<usize>()
+    }
+    assert!(
+        !contains_dependent_join(rel),
+        "cost needs a plan without dependent joins"
+    );
+    go(rel, &mut Vec::new())
+}
+
+/// The most rows any single node of `rel` produces, a domain node's own
+/// rows not counted.
+pub fn largest(rel: &Rel) -> usize {
+    let own = if downcast::<Domain>(rel).is_some() {
+        0
+    } else {
+        run(rel).len()
+    };
+    rel.inputs().iter().map(largest).fold(own, usize::max)
+}

@@ -1,0 +1,234 @@
+/* The look of the explainer as it was first published as an artifact: one
+   reading column, figures that may run wider and scroll sideways on their
+   own, and tags that mark what was measured, what comes from a source and
+   what is our hypothesis. Colours follow mdBook's light themes (light, rust)
+   and dark themes (coal, navy, ayu). */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap");
+
+:root {
+    /* mdBook sets the root font size to 10px: 74rem is 46em of the
+       16px text, about 65 characters. */
+    --content-max-width: 74rem;
+    --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+.light, .rust {
+    --muted: #5b616b;
+    --rule: #e2e3e0;
+    --panel: #f1f2ef;
+    --accent: #2b5f8a;
+    --measured: #2d6b4f;
+    --hypothesis: #8a5a12;
+}
+.coal, .navy, .ayu {
+    --muted: #9aa1ab;
+    --rule: #2c3036;
+    --panel: #1e2125;
+    --accent: #84b4dc;
+    --measured: #7cc4a0;
+    --hypothesis: #e0b26a;
+}
+
+/* A single page needs no table of contents. */
+.sidebar,
+.sidebar-resize-handle,
+#mdbook-sidebar-toggle {
+    display: none;
+}
+#mdbook-sidebar-toggle-anchor:checked ~ .page-wrapper {
+    transform: none;
+    margin-inline-start: 0;
+}
+
+.content main {
+    font-family: var(--font-body);
+    font-size: 1.6rem;
+    line-height: 1.6;
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+    padding-bottom: 4em;
+}
+.content main > * {
+    margin: 0;
+}
+.content main h1,
+.content main h2,
+.content main h3,
+.content main h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    line-height: 1.2;
+    margin: 0;
+}
+.content main h1 {
+    font-size: 2.1em;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+.content main h2 {
+    font-size: 1.45em;
+    font-weight: 700;
+    margin-top: 2.2em;
+    padding-top: 1.2em;
+    border-top: 1px solid var(--rule);
+}
+.content main h3 {
+    font-size: 1.1em;
+    font-weight: 600;
+    margin-top: 1.2em;
+}
+.content main h4 {
+    font-size: 1em;
+    font-weight: 600;
+    margin-top: 0.6em;
+}
+.content main p,
+.content main ul,
+.content main ol {
+    margin: 0;
+}
+.content main ul,
+.content main ol {
+    padding-left: 1.3em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35em;
+}
+.content main a {
+    color: var(--accent);
+}
+.content main code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    background: var(--panel);
+    padding: 0.05em 0.3em;
+    border-radius: 3px;
+}
+.content main pre {
+    font-family: var(--font-mono);
+    font-size: 0.84em;
+    line-height: 1.5;
+    background: var(--panel);
+    padding: 0.9em 1em;
+    border-radius: 6px;
+    overflow-x: auto;
+    margin: 0;
+}
+.content main pre code {
+    color: var(--fg);
+    background: none;
+    padding: 0;
+    font-size: inherit;
+}
+.content main .lede {
+    font-size: 1.12em;
+}
+.content main .meta {
+    color: var(--muted);
+    font-size: 0.9em;
+}
+
+/* Diagrams: the glyphs inherit their fill from the SVG, the strokes of
+   \rule are rectangles, and the edges use currentColor, so all of them take
+   the text colour in every theme. */
+.content main figure {
+    margin: 0.6em 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+.content main .diagram {
+    overflow-x: auto;
+    padding: 0.4em 0;
+    color: var(--fg);
+}
+.content main .diagram svg {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    height: auto;
+}
+.content main .diagram svg,
+.content main .diagram svg rect {
+    fill: currentColor;
+}
+.content main figcaption {
+    font-size: 0.9em;
+    color: var(--muted);
+}
+.content main figcaption b {
+    color: var(--fg);
+    font-weight: 600;
+}
+
+.content main .tag {
+    display: inline-block;
+    font-size: 0.72em;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0.1em 0.5em;
+    border-radius: 3px;
+    border: 1px solid currentColor;
+    margin-right: 0.4em;
+    vertical-align: 0.1em;
+}
+.content main .tag.measured { color: var(--measured); }
+.content main .tag.hypothesis { color: var(--hypothesis); }
+.content main .tag.source { color: var(--accent); }
+
+.content main .table-wrap {
+    overflow-x: auto;
+}
+.content main table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.92em;
+    margin: 0;
+}
+.content main th,
+.content main td {
+    text-align: left;
+    padding: 0.45em 0.7em;
+    border: none;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+    background: none;
+}
+.content main th {
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 0.82em;
+    letter-spacing: 0.02em;
+}
+.content main td.num,
+.content main th.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.content main tr.bad td {
+    color: var(--hypothesis);
+}
+
+.content main .legend {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.3em 1em;
+    font-size: 0.92em;
+}
+.content main .legend dt {
+    font-family: var(--font-mono);
+}
+.content main .legend dd {
+    margin: 0;
+    color: var(--muted);
+}
+.content main .note {
+    border-left: 3px solid var(--rule);
+    padding-left: 0.9em;
+    color: var(--muted);
+    font-size: 0.93em;
+}

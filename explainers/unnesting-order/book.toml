@@ -1,0 +1,9 @@
+[book]
+title = "Unnesting order and the domain cross product"
+language = "en"
+src = "src"
+
+[output.html]
+additional-css = ["theme/explainer.css"]
+# Keep quotes and dashes exactly as written.
+smart-punctuation = false

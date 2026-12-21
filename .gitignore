@@ -3,3 +3,4 @@ book/book/
 .DS_Store
 .idea/
 sources/
+explainers/*/book/
