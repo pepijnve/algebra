@@ -303,8 +303,8 @@ fn paper_q1_best_exams() {
     assert_eq!(run(&out).len(), 3);
 }
 
-/// Q2 from the 2015 paper, which no system could unnest at the time. The
-/// subquery's correlation is a disjunction over s.id, s.major and s.year,
+/// Q2 from the 2015 paper. The authors knew of no system other than HyPer
+/// that could unnest it. The subquery's correlation is a disjunction over s.id, s.major and s.year,
 /// so it cannot be turned into an equi-join on a single attribute.
 ///
 /// We use `min(...) + 1` where the paper has `avg(...) + 1`, because the
@@ -867,7 +867,7 @@ fn substitution_through_a_group_by() {
         name_and(&out, "n"),
         vec![("Ann".into(), 3.into()), ("Bob".into(), 1.into()), ("Cid".into(), null.clone()), ("Dee".into(), null)]
     );
-    // Substitution happens: it replaces D × exams, so the plan does less work.
+    // Substitution replaces D × exams, so the plan does less work.
     let cost_of = |substitute| {
         cost(&materialise(&check_decorrelate_with(&q, Order::BottomUp, Materialise::Afterwards, substitute)))
     };

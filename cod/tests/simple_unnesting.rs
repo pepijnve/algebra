@@ -64,7 +64,7 @@ fn exists_subquery_semi_join() {
     assert!(rhs.inputs().iter().all(|i| i.free().is_empty()), "no correlation left");
 
     assert_equivalent(&lhs, &rhs);
-    // Bag semantics: the duplicate okey = 30 row survives; the NULL row
+    // With bag semantics, the duplicate okey = 30 row survives; the NULL row
     // does not, on either side, because SQL `=` never matches NULL.
     assert_eq!(run(&lhs).len(), 5);
 }

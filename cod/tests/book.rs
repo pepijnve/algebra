@@ -65,7 +65,7 @@ fn introduction_in_versus_join() {
     assert_eq!(bag(&distinct(students2(), exams2())), names(&["Ann", "Bob"]));
     let diff = assert_not_equivalent(&in_query(students2(), exams2()), &distinct(students2(), exams2()));
     assert_eq!(diff, BagDifference { only_lhs: names(&["Ann"]), only_rhs: vec![] });
-    // Keeping s.id identifies each student, and the rewrite is right again.
+    // Keeping s.id identifies each student, and the rewrite is correct again.
     assert_equivalent(&in_query(students2(), exams2()), &distinct_by_id(students2(), exams2()));
 }
 
@@ -259,7 +259,7 @@ fn free_variables() {
     // The body of:  WHERE EXISTS (SELECT * FROM exams e WHERE e.sid = s.id)
     let body = select(exams(), col("e.sid").eq(col("s.id")));
     assert_eq!(body.free(), attrs(&["s.id"]));
-    // run(&body) panics: "cannot evaluate an expression with free variables"
+    // run(&body) panics, because `body` has a free variable.
 
     let q = dep_semi_join(students(), body, Expr::always());
     assert!(q.free().is_empty());
@@ -331,7 +331,7 @@ fn notation_set_builder() {
     // { x | x ∈ S, x > 1 } = {2, 2, 3}
     let big: Vec<i64> = s.into_iter().filter(|&x| x > 1).collect();
     assert_eq!(big, vec![2, 2, 3]);
-    // the intro paragraph's one-liner
+    // the expression from the opening paragraph of the notation chapter
     assert_eq!(s.into_iter().filter(|&x| x > 1).collect::<Vec<_>>(), big);
 
     // { x · x | x ∈ S } = {1, 4, 4, 9}

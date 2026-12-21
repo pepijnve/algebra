@@ -284,7 +284,7 @@ impl Relation for Map {
 }
 
 // ---------------------------------------------------------------------------
-// Projection  Π_A(T)  (bag)  and set projection  Π^set_A(T)  (dedup)
+// Projection  Π_A(T)  (bag)  and set projection  Π^set_A(T)  (duplicates removed)
 // ---------------------------------------------------------------------------
 
 /// `Π_A(T)`: keep only the attributes `A`. See [`project`] and
@@ -740,7 +740,7 @@ impl Relation for Join {
             natural: self.natural.clone(),
             right_attrs: self.right.attrs(),
         };
-        // Evaluate R once. Note: `env`, not `env ∘ l`.
+        // Evaluate R once, in `env`: the left tuple isn't in scope.
         let rights: Vec<Tuple> = self.right.eval(&env).collect();
         Box::new(
             self.left

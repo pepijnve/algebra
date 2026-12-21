@@ -26,7 +26,7 @@ pub struct BagDifference {
     pub only_rhs: Vec<Tuple>,
 }
 
-/// Check that a rewrite is wrong: `lhs` and `rhs` give different bags.
+/// Check that a rewrite is incorrect: `lhs` and `rhs` give different bags.
 /// Prints the rows that differ, so the text can quote them, and returns
 /// them, so a test can assert which named row is missing or extra.
 pub fn assert_not_equivalent(lhs: &Rel, rhs: &Rel) -> BagDifference {

@@ -387,7 +387,9 @@ impl Unnester {
         let mut natural = dj.natural.clone();
         natural.extend(d_attrs);
         // An inner join's predicate holds for every output row, so its
-        // equalities can be used below; another kind's can't.
+        // equalities and those from above hold in its right side. Another kind
+        // keeps or pads left rows for which they fail, so none of them hold
+        // there.
         let equalities = match dj.kind {
             JoinKind::Inner => above.and(&pred),
             _ => Equalities::default(),
@@ -529,13 +531,13 @@ impl Unnester {
                 }
                 (JoinKind::Inner, true, true) => both(self),
                 // D ⋈dep (T1 ⋈_p T2)  ≡  (D ⋈dep T1) ⋈_p T2      if F(T2) ∩ A(D) = ∅
-                // Same for ⋉, ▷ and ⟕. Their output is the left side, so D must
-                // go left even when only the predicate reads it.
+                // Same for every other kind of join. Their output is the left
+                // side, so D must go left even when only the predicate reads it.
                 (_, _, false) => {
                     let right = self.decorrelate(&j.right);
                     join_with(j.kind.clone(), self.push_down(d, &j.left, left_eq), right, j.pred.clone(), j.natural.clone())
                 }
-                // For ⋉, ▷ and ⟕ a dependent right side needs D on both sides.
+                // For the other kinds, a dependent right side needs D on both sides.
                 (_, _, true) => both(self),
             };
         }
