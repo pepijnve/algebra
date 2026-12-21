@@ -332,8 +332,8 @@ fn a_domain_is_a_set_projection() {
     domain(students());
 }
 
-// Attribute names are unique, as the papers assume. The constructors panic
-// where an expression would break that.
+// No operator outputs two attributes with the same name. The constructors
+// panic where an expression would break that.
 
 #[test]
 #[should_panic(expected = "both e1.course and e2.course would be named e.course")]

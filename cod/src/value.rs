@@ -1,10 +1,17 @@
 //! Values, attributes and tuples.
 //!
-//! A tuple is a map from attribute name to value. Attribute names are
-//! globally unique ("s.id", "e.sid", ...), as Neumann assumes in the
-//! papers: "all relations occurring in a query will have unique attribute
-//! names, even if they reference the same physical table". That makes
-//! concatenating two tuples (`l ∘ r` in the papers) a plain map union.
+//! A tuple is a map from attribute name to value ("s.id", "e.sid", ...).
+//! The papers assume that "all relations occurring in a query will have
+//! unique attribute names, even if they reference the same physical table".
+//! cod requires less. The join constructors check that the two inputs of a
+//! join share only the attributes it joins on with `natural`, and a join
+//! combines only rows that agree on those. That makes concatenating two tuples (`l ∘ r` in the papers) a
+//! plain map union. Other subtrees may produce the same name: the two inputs
+//! of a set operation must, and unnesting creates copies on purpose, since a
+//! domain keeps the names of the attributes it projects (`D_{s.id}` and the
+//! scan of `students` both produce `s.id`). One restriction remains: no node
+//! in a dependent join's right side may produce a name that the join's left
+//! side produces. [`crate::unnest::decorrelate_with`] checks that.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -85,9 +92,12 @@ impl Tuple {
 
     /// `self ∘ other`: tuple concatenation.
     ///
-    /// Attribute names are unique, so this never has to pick between two
-    /// values for the same name, except for a natural join, where both sides
-    /// agree anyway.
+    /// If both tuples have an attribute, the value of `other` wins. A join
+    /// only concatenates tuples that agree on the attributes they share (its
+    /// `natural` attributes), so there the choice doesn't matter. An
+    /// operator that evaluates an expression concatenates the input tuple
+    /// over the environment, so a name the input produces hides the same
+    /// name in the environment, as in SQL's scoping.
     pub fn concat(&self, other: &Tuple) -> Tuple {
         let mut out = self.0.clone();
         out.extend(other.0.iter().map(|(k, v)| (k.clone(), v.clone())));

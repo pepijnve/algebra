@@ -19,7 +19,7 @@ pub trait Relation {
 
 | Choice | Why |
 | --- | --- |
-| Tuples are `BTreeMap<attr name, Value>` | The papers assume globally unique attribute names, so `l ∘ r` is a map union and `env` lookups are by name. |
+| Tuples are `BTreeMap<attr name, Value>` | The papers assume that every relation in a query has unique attribute names. cod requires less: the join constructors only let the two inputs of a join share the attributes it joins on with `natural`, so `l ∘ r` is a map union and `env` lookups are by name. Elsewhere names may repeat, as in the two inputs of a set operation or a domain's copies of the attributes it projects, except that `decorrelate_with` rejects a dependent join whose right side produces a name of its left side. |
 | Bag semantics everywhere | The papers preserve SQL multiset semantics. Duplicates are kept by every operator. |
 | `set_project` dedups | Only the domain `D` is a set: "it is important to implement the projection in the true, duplicate-eliminating semantics" (2015, §3.2). |
 | `domain` marks `D`; `materialise` computes it once | An engine doesn't compute `D` again for every place that reads it (2015, §3.2). Every place that reads `D` holds the same node, so that a separate pass can materialise it. When that pass runs decides whether a later unnesting pass may still reshape `D`. |

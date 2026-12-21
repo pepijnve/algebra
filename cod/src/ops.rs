@@ -17,10 +17,13 @@
 //! nodes apart.
 //!
 //! The constructors check that an expression is well formed, and panic where
-//! it isn't. In particular, they keep attribute names unique, as the papers
-//! assume: no operator may output two attributes with the same name, and the
-//! two sides of a join may only share the attributes it joins on with
-//! `natural`.
+//! it isn't. In particular, no operator may output two attributes with the
+//! same name, and the two sides of a join may only share the attributes it
+//! joins on with `natural`. Two subtrees that never become the inputs of one
+//! join may produce the same name, except that no node in a dependent join's
+//! right side may produce a name that its left side produces. The
+//! constructors don't check that, but [`crate::unnest::decorrelate_with`]
+//! does.
 
 use crate::expr::{latex_name, Expr};
 use crate::rel::{downcast, Rel, Relation};
