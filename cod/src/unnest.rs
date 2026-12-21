@@ -141,6 +141,9 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
 /// `d` must be duplicate free (a set). Several rules rely on that,
 /// for example pushing `D` into both sides of a join: with duplicates in
 /// `D`, the join would multiply them.
+///
+/// A dependent join in `T` that reads `D` is unnested too, as [`decorrelate`]
+/// does.
 pub fn push_down(d: &Rel, t: &Rel) -> Rel {
     Unnester::new(Materialise::Afterwards).push_down(d, t)
 }
@@ -185,6 +188,17 @@ pub fn materialise(rel: &Rel) -> Rel {
         m
     }
     go(rel, &mut HashMap::new())
+}
+
+/// The same dependent join as `dj`, on a new left side.
+fn with_left(dj: &DependentJoin, left: Rel) -> DependentJoin {
+    DependentJoin {
+        kind: dj.kind.clone(),
+        left,
+        right: dj.right.clone(),
+        pred: dj.pred.clone(),
+        natural: dj.natural.clone(),
+    }
 }
 
 /// The address of the node `r` points to: its identity.
@@ -390,6 +404,15 @@ impl Unnester {
             return set_op(s.kind, self.push_down(d, &s.left), self.push_down(d, &s.right), s.distinct);
         }
 
+        // D ⋈dep (T1 ⋈dep_p T2)  ≡  (D ⋈dep T1) ⋈dep_p T2      (2024, Lemma 4.18)
+        // D goes into the left side only. The inner dependent join is then
+        // unnested with its own domain, computed from D ⋈dep T1, which has
+        // D's attributes as well as T1's.
+        if let Some(dj) = downcast::<DependentJoin>(t) {
+            let left = self.push_down(d, &dj.left);
+            return self.unnest(&with_left(dj, left));
+        }
+
         // D ⋈dep domain(Π_set_A(T))  ≡  domain(Π_set_{A ∪ A(D)}(D ⋈dep T))
         // The projection rule, once for every place that reads the domain.
         if let Some(dom) = downcast::<Domain>(t) {
@@ -410,8 +433,8 @@ impl Unnester {
             }
         }
 
-        // Anything else (a dependent join that wasn't unnested first, or an
-        // operator without a rule): leave the dependent join in place.
+        // Anything else (an operator without a rule): leave the dependent
+        // join in place.
         dep_join(d.clone(), t.clone(), Expr::always())
     }
 

@@ -185,6 +185,28 @@ fn rule_semi_anti_outer_joins() {
     }
 }
 
+/// `D ⋈dep (T1 ⋈dep T2)`, for every kind of inner dependent join: D goes
+/// into T1 only (Neumann 2024, Lemma 4.18), and T2 reads both D and T1.
+/// T1 is each student's exams; T2 is the exams of other students in the
+/// same course, and the join predicate asks whether they did better.
+#[test]
+fn rule_nested_dependent_join() {
+    let taken = || select(exams(), corr("e"));
+    let others = || {
+        select(
+            exams_as("e2"),
+            col("e2.course").eq(col("e.course")).and(col("e2.sid").eq(col("s.id")).negate()),
+        )
+    };
+    let better = || col("e2.grade").lt(col("e.grade"));
+    for kind in [JoinKind::Inner, JoinKind::Semi, JoinKind::Anti, JoinKind::LeftOuter, JoinKind::Mark("beaten".into())] {
+        check_rule(dep_join_with(kind, taken(), others(), better(), attrs(&[])));
+    }
+    // A single join needs at most one match: the best grade of the others.
+    let best = group_by(others(), attrs(&[]), vec![("m", Agg::Min("e2.grade".into()))]);
+    check_rule(dep_join_with(JoinKind::Single, taken(), best, Expr::always(), attrs(&[])));
+}
+
 // ---------------------------------------------------------------------------
 // Whole queries
 // ---------------------------------------------------------------------------
