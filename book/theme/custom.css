@@ -187,7 +187,8 @@ main > h1:first-child + p {
     color: #ff8a80;
 }
 
-/* Rule cards, such as the rules of integer arithmetic. */
+/* Rule cards, such as the rules of integer arithmetic. The selectors name the
+   div, because KaTeX draws \rule as a span with the class rule. */
 .rules {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -195,17 +196,17 @@ main > h1:first-child + p {
     margin-top: 1.25em;
     margin-bottom: 1.75em;
 }
-.rule {
+div.rule {
     background: var(--quote-bg);
     border-radius: 10px;
     padding: 1em 1.1em;
 }
-.rule h3 {
+div.rule h3 {
     margin: 0 0 0.6em;
     font-size: 0.95em;
     color: var(--links);
 }
-.rule p {
+div.rule p {
     font-size: 0.9em;
     opacity: 0.8;
     margin: 0.5em 0 0;
