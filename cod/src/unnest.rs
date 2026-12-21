@@ -101,7 +101,7 @@
 
 use crate::expr::Expr;
 use crate::ops::*;
-use crate::rel::{downcast, Rel};
+use crate::rel::{downcast, Rel, Relation};
 use crate::value::{Attr, Attrs, Value};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -220,7 +220,9 @@ pub fn decorrelate(rel: &Rel) -> Rel {
 /// each domain `D` when `materialise` says, and substituting as `substitute`
 /// says. Every combination gives an expression with the same result as `rel`.
 ///
-/// Panics if a dependent join's right side reads the left side inside a
+/// Panics if a node in a dependent join's right side produces an attribute
+/// that the join's left side produces too (see [`check_no_shadowing`]), and
+/// if a dependent join's right side reads the left side inside a
 /// [`Materialised`] node that isn't over a [`Domain`], as [`push_down`] does.
 pub fn decorrelate_with(
     rel: &Rel,
@@ -228,14 +230,59 @@ pub fn decorrelate_with(
     materialise: Materialise,
     substitute: Substitute,
 ) -> Rel {
+    check_no_shadowing(rel);
     Unnester::new(order, materialise, substitute).decorrelate(rel)
 }
 
 /// Rewrite one dependent join whose inputs contain no dependent joins, as
 /// [`decorrelate`] does.
+///
+/// Panics in the same cases as [`decorrelate_with`].
 pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
+    check_no_shadowing(&dj.left);
+    check_right_side(&dj.label(), &dj.left.attrs(), &dj.right);
     Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Never)
         .unnest(dj, &Equalities::default())
+}
+
+/// Panic if a node in the right side of a dependent join in `rel` produces an
+/// attribute that the join's left side produces too.
+///
+/// The rewrites find an attribute by its name, and assume that the name means
+/// the same attribute wherever they look it up, as the papers do. In such a
+/// right side, the name means the left side's attribute above that node, and
+/// the node's own attribute below it. For example, an equality above a
+/// projection that drops the node's attribute names the left side's
+/// attribute, but substitution looks the name up below the projection, where
+/// it finds the node's attribute. The papers avoid
+/// this by giving every relation in a query its own name. We check only the
+/// right sides of dependent joins, because only a dependent join binds the
+/// attributes that a node below it can hide: two inputs of a set operation
+/// may still share names, and one table may be read twice under two renames.
+pub fn check_no_shadowing(rel: &Rel) {
+    if let Some(dj) = downcast::<DependentJoin>(rel) {
+        check_right_side(&dj.label(), &dj.left.attrs(), &dj.right);
+    }
+    for input in rel.inputs() {
+        check_no_shadowing(&input);
+    }
+}
+
+/// Panic if a node in `right` produces one of `outer`, the attributes that
+/// `binder` binds for `right`. Visits the inputs of a node before the node,
+/// so that the message names the node that introduces the attribute.
+fn check_right_side(binder: &str, outer: &Attrs, right: &Rel) {
+    for input in right.inputs() {
+        check_right_side(binder, outer, &input);
+    }
+    let shadowed: Attrs = right.attrs().intersection(outer).cloned().collect();
+    assert!(
+        shadowed.is_empty(),
+        "{binder}: {} in its right side produces {}, which its left side \
+         produces too; give the relation in the right side another name",
+        right.label(),
+        shadowed.iter().cloned().collect::<Vec<_>>().join(", ")
+    );
 }
 
 /// Return an expression equivalent to `D ⋈dep T`, with no dependent join on
@@ -248,9 +295,13 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
 /// The result has no dependent joins at all: those that `T` contains are
 /// unnested too, as [`decorrelate`] does.
 ///
-/// Panics if `T` reads `D` inside a [`Materialised`] node that isn't over a
-/// [`Domain`]: there is no rule to push `D` into it.
+/// Panics if a node in `T` produces an attribute of `D`, or if `T` breaks the
+/// rule of [`check_no_shadowing`], and if `T` reads `D` inside a
+/// [`Materialised`] node that isn't over a [`Domain`]: there is no rule to
+/// push `D` into it.
 pub fn push_down(d: &Rel, t: &Rel) -> Rel {
+    check_no_shadowing(t);
+    check_right_side(&format!("{} ⋈dep", d.label()), &d.attrs(), t);
     Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Never).push_down(
         d,
         t,

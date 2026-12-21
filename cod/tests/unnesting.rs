@@ -881,6 +881,38 @@ fn decorrelate_rebuilds_a_rename() {
     assert_eq!(names, vec![Value::from("Ann"), Value::from("Bob")]);
 }
 
+/// A subquery that scans a table under the name of an outer relation, `o`,
+/// below a projection that drops `o.k`. Above the projection, `o.k` is the
+/// outer `o.k`; below it, the inner one. The rewrites look attributes up by
+/// name, so `decorrelate` rejects the query.
+///
+/// ```sql
+/// select o.k, m.k, (select count(*) from (select o.z from t as o where o.z = m.k)
+///                   where m.k = o.k) as n
+/// from o, m
+/// ```
+#[test]
+#[should_panic(expected = "scan o in its right side produces o.k")]
+fn decorrelate_rejects_a_right_side_that_reuses_a_name_of_the_left_side() {
+    let t = scan("o", &["k", "z"], vec![row![1, 1], row![2, 1], row![9, 2]]);
+    let per_m = group_by(
+        select(
+            project(select(t, col("o.z").eq(col("m.k"))), attrs(&["o.z"])),
+            col("m.k").eq(col("o.k")),
+        ),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
+    let m = scan("m", &["k"], vec![row![1], row![2]]);
+    let o = scan("o", &["k"], vec![row![1], row![2]]);
+    let q = dep_join(
+        o,
+        project(dep_join(m, per_m, Expr::always()), attrs(&["m.k", "n"])),
+        Expr::always(),
+    );
+    decorrelate(&q);
+}
+
 /// A correlated derived table with an alias: the rename sits above the
 /// aggregate that holds the correlation, so D is pushed through `ρ`.
 ///
