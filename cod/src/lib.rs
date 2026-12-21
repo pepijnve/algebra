@@ -216,8 +216,8 @@ pub use expr::{col, lit, Expr};
 pub use ops::*;
 pub use rel::{bag, downcast, explain, explain_short, run, show, Rel, Relation};
 pub use unnest::{
-    contains_dependent_join, decorrelate, decorrelate_with, materialise, push_down, Materialise,
-    Order, Substitute,
+    contains_dependent_join, decorrelate, decorrelate_steps, decorrelate_with, materialise,
+    push_down, Materialise, Order, Substitute,
 };
 pub use value::{attrs, Attr, Attrs, Tuple, Value};
 

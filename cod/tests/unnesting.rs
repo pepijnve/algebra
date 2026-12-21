@@ -42,7 +42,46 @@ fn check_decorrelate_with(
     );
     assert_equivalent(rel, &out);
     assert_equivalent(rel, &materialise(&out));
+    check_steps(rel, order, when, substitute, &out);
     out
+}
+
+/// Check that [`decorrelate_steps`] ends with `out`, the plan that
+/// [`decorrelate_with`] gives, that every step returns the same rows as
+/// `rel`, and that every step has fewer dependent joins than the one before.
+fn check_steps(rel: &Rel, order: Order, when: Materialise, substitute: Substitute, out: &Rel) {
+    let steps = decorrelate_steps(rel, order, when, substitute);
+    let variant = format!("{order:?}, {when:?}, {substitute:?}");
+    assert_eq!(
+        explain_short(steps.last().unwrap()),
+        explain_short(out),
+        "{variant}: the last step isn't decorrelate_with's plan"
+    );
+    let mut before = dependent_joins(rel);
+    for step in &steps {
+        assert_equivalent(rel, step);
+        let now = dependent_joins(step);
+        assert!(
+            now < before,
+            "{variant}: a step removed no dependent join:\n{}",
+            explain(step)
+        );
+        before = now;
+    }
+}
+
+/// The number of dependent join nodes in `rel`, each node counted once
+/// however many places hold it.
+fn dependent_joins(rel: &Rel) -> usize {
+    fn go(rel: &Rel, seen: &mut Vec<Rel>) -> usize {
+        if seen.iter().any(|r| std::rc::Rc::ptr_eq(r, rel)) {
+            return 0;
+        }
+        seen.push(rel.clone());
+        let own = usize::from(downcast::<DependentJoin>(rel).is_some());
+        own + rel.inputs().iter().map(|i| go(i, seen)).sum::<usize>()
+    }
+    go(rel, &mut Vec::new())
 }
 
 /// Check every variant with [`check_decorrelate_with`]. Returns the
@@ -608,6 +647,52 @@ fn two_levels_query() -> Rel {
 fn two_levels_of_nesting() {
     let out = check_decorrelate(&two_levels_query());
     println!("{}", explain_short(&out));
+}
+
+/// The dependent joins left in `rel`: the kind of each, and whether its left
+/// side contains a domain. Each node counted once.
+fn dependent_joins_left(rel: &Rel) -> Vec<(JoinKind, bool)> {
+    fn has_domain(rel: &Rel) -> bool {
+        downcast::<Domain>(rel).is_some() || rel.inputs().iter().any(has_domain)
+    }
+    fn go(rel: &Rel, seen: &mut Vec<Rel>, found: &mut Vec<(JoinKind, bool)>) {
+        if seen.iter().any(|r| std::rc::Rc::ptr_eq(r, rel)) {
+            return;
+        }
+        seen.push(rel.clone());
+        if let Some(dj) = downcast::<DependentJoin>(rel) {
+            found.push((dj.kind.clone(), has_domain(&dj.left)));
+        }
+        for i in rel.inputs() {
+            go(&i, seen, found);
+        }
+    }
+    let mut found = Vec::new();
+    go(rel, &mut Vec::new(), &mut found);
+    found
+}
+
+/// The two-level query takes two steps in either order. Bottom-up unnests
+/// the inner dependent join first, so the outer semi join is left after the
+/// first step, over the students. Top-down unnests the outer one first, so
+/// the inner join is left, with the outer domain pushed into its left side
+/// (2024, Lemma 4.18).
+#[test]
+fn decorrelate_steps_unnests_one_dependent_join_at_a_time() {
+    let q = two_levels_query();
+    for (order, left_after_one) in [
+        (Order::BottomUp, (JoinKind::Semi, false)),
+        (Order::TopDown, (JoinKind::Inner, true)),
+    ] {
+        let steps = decorrelate_steps(&q, order, Materialise::Afterwards, Substitute::Never);
+        assert_eq!(steps.len(), 2, "{order:?}");
+        assert_eq!(
+            dependent_joins_left(&steps[0]),
+            vec![left_after_one],
+            "{order:?}"
+        );
+        assert!(dependent_joins_left(&steps[1]).is_empty(), "{order:?}");
+    }
 }
 
 /// With substitution, top-down gives the cheapest plan for the two-level

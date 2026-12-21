@@ -238,6 +238,35 @@ pub fn decorrelate_with(
     Unnester::new(order, materialise, substitute).decorrelate(rel)
 }
 
+/// The plans that [`decorrelate_with`] passes through: the plan after the
+/// first dependent join is unnested, after the second, and so on, until none
+/// is left. The last one is the plan `decorrelate_with` returns.
+///
+/// Each plan is what the same run gives when it stops unnesting after that
+/// many dependent joins and leaves the others as they are at that point.
+/// Bottom-up, the first plan has the innermost dependent join unnested and the
+/// outer ones unchanged. Top-down, the first plan has the outermost one
+/// unnested and its domain pushed into the left side of the next one (2024,
+/// Lemma 4.18), which is still a dependent join. A dependent join that simple
+/// unnesting removes counts as one step too.
+///
+/// Panics in the same cases as [`decorrelate_with`].
+pub fn decorrelate_steps(
+    rel: &Rel,
+    order: Order,
+    materialise: Materialise,
+    substitute: Substitute,
+) -> Vec<Rel> {
+    check_no_shadowing(rel);
+    let mut steps = Vec::new();
+    while steps.last().is_none_or(contains_dependent_join) {
+        let mut unnester = Unnester::new(order, materialise, substitute);
+        unnester.budget = Some(steps.len() + 1);
+        steps.push(unnester.decorrelate(rel));
+    }
+    steps
+}
+
 /// Rewrite one dependent join whose inputs contain no dependent joins, as
 /// [`decorrelate`] does.
 ///
@@ -393,6 +422,10 @@ struct Unnester {
     /// `push_down(D, S)` for each domain or materialised node `S` and pushed
     /// domain `D`.
     pushed: HashMap<(*const (), *const ()), (Rel, Rel, Rel)>,
+    /// How many more dependent joins this run may unnest, or `None` for all
+    /// of them. A dependent join reached after that stays as it is; see
+    /// [`decorrelate_steps`].
+    budget: Option<usize>,
 }
 
 impl Unnester {
@@ -403,6 +436,7 @@ impl Unnester {
             substitute,
             decorrelated: HashMap::new(),
             pushed: HashMap::new(),
+            budget: None,
         }
     }
 
@@ -441,6 +475,21 @@ impl Unnester {
     /// Unnest `dj`. `above` are the equalities that predicates above `dj`
     /// declare; see [`Substitute::Always`].
     fn unnest(&mut self, dj: &DependentJoin, above: &Equalities) -> Rel {
+        // Every dependent join that a run removes passes through here, so the
+        // budget is counted here.
+        match &mut self.budget {
+            Some(0) => {
+                return dep_join_with(
+                    dj.kind.clone(),
+                    dj.left.clone(),
+                    dj.right.clone(),
+                    dj.pred.clone(),
+                    dj.natural.clone(),
+                )
+            }
+            Some(n) => *n -= 1,
+            None => {}
+        }
         let outer = dj.left.attrs();
 
         // 1. Simple unnesting: lift correlated filters into the join predicate.

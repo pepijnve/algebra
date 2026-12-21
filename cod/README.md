@@ -39,7 +39,8 @@ pub trait Relation {
   simple unnesting (`pull_up_predicates`) first, then D and the push-down rules (`push_down`).
   `decorrelate_with` can also run the 2025 top-down order, materialise each D as soon as it is built,
   and substitute D's attributes where predicates declare them equal to others.
-  `materialise` computes each D once
+  `materialise` computes each D once. `decorrelate_steps` returns the plan after each dependent join
+  is unnested, for showing a run stage by stage
 - `src/eliminate_cross_join.rs`: the pass that turns a selection on a cross product into a join
 - `tests/operators.rs`: what each operator does, and A(T) / F(T)
 - `tests/simple_unnesting.rs`: the simple unnesting identities, written out by hand
