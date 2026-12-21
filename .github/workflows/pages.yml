@@ -1,6 +1,7 @@
-# Builds the book with mdBook and the cod API docs with rustdoc, and publishes both to
-# GitHub Pages on every push to main. The API docs are served under api/cod/.
-name: Publish book and API docs
+# Builds the book and the explainers with mdBook and the cod API docs with rustdoc, and
+# publishes them to GitHub Pages on every push to main. The API docs are served under
+# api/cod/, and each explainer under explainers/<name>/.
+name: Publish book, explainers and API docs
 
 on:
   push:
@@ -32,6 +33,10 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
       - run: cp -r cod/target/doc book/book/api
+      - run: mdbook build explainers/unnesting-order
+      - run: |
+          mkdir -p book/book/explainers
+          cp -r explainers/unnesting-order/book book/book/explainers/unnesting-order
       - uses: actions/upload-pages-artifact@v3
         with:
           path: book/book
