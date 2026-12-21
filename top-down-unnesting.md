@@ -438,7 +438,11 @@ Bottom-up with fixed columns still produces part of the cross product with subst
 Lemma 4.2 of the 2024 report proves substitution only for a filter directly above the cross product.
 `cod`, the spike and the 2025 paper's pseudocode (`unnest(groupby, …)` recurses with the same `cclasses`) also use equalities from filters higher up, across group bys.
 Below is our own proof that this is correct.
-It isn't in either paper, and nobody else has checked it; the test `substitution_through_a_group_by` checks it on the example tables.
+It isn't in either paper, and nobody else has checked it.
+The test `substitution_through_a_group_by` checks it on the example tables.
+`substitution_lemma_on_every_small_table` checks the claim below for every $R$ of at most three rows and every $D$ over the values 1, 2 and NULL.
+`decorrelation_on_every_small_table` runs every variant of `decorrelate_with` on two queries that substitute, for every small `students` and `exams`.
+That is evidence, not a proof: a machine-checked proof, for example in Lean, is a possible later step.
 
 **Setting.**
 $D$ is duplicate free with $A(D) = \{d\}$.
