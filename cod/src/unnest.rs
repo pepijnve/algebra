@@ -193,9 +193,12 @@ pub enum Substitute {
     /// The equalities are the `col = col` conjuncts of selections, of inner
     /// joins, and of the predicate of an inner dependent join, on the way down
     /// to `T`. Chains such as `a = b` and `b = c` count, as in the 2025
-    /// paper's equivalence classes (§3.2). Equalities don't pass a rename, a
-    /// set operation, a domain or a materialised node, or the predicate of
-    /// another kind of join. Whether substituting is cheaper is a cost
+    /// paper's equivalence classes (§3.2). Equalities from above go on into
+    /// the left side of every kind of join, regular or dependent, because
+    /// every kind outputs the attributes of its left rows unchanged. Only an
+    /// inner join passes them into its right side, or adds its own
+    /// predicate's. Equalities don't pass a rename, a set operation, a domain
+    /// or a materialised node. Whether substituting is cheaper is a cost
     /// decision, which `cod` doesn't make: it substitutes wherever it can.
     Always,
 }
@@ -499,18 +502,22 @@ impl Unnester {
 
         if let Some(j) = downcast::<Join>(t) {
             let (ld, rd) = (depends_on(&j.left, &da), depends_on(&j.right, &da));
-            // An inner join's predicate holds for every output row; another
-            // kind keeps or pads rows for which it doesn't.
-            let eq = match j.kind {
-                JoinKind::Inner => eq.and(&j.pred),
-                _ => Equalities::default(),
+            // An inner join's predicate holds for every output row, so its
+            // equalities and those from above hold on both sides. Another kind
+            // keeps or pads rows for which its predicate doesn't hold, but it
+            // outputs the attributes of its left rows unchanged, so the
+            // equalities from above still hold on the left side.
+            let (left_eq, right_eq) = match j.kind {
+                JoinKind::Inner => (eq.and(&j.pred), eq.and(&j.pred)),
+                _ => (eq.clone(), Equalities::default()),
             };
-            let eq = &eq;
+            let (left_eq, right_eq) = (&left_eq, &right_eq);
             let both = |this: &mut Self| {
                 // ... ≡ (D ⋈dep T1) ⋈_{p ∧ natural D} (D ⋈dep T2)
                 let mut natural = j.natural.clone();
                 natural.extend(da.iter().cloned());
-                join_with(j.kind.clone(), this.push_down(d, &j.left, eq), this.push_down(d, &j.right, eq), j.pred.clone(), natural)
+                let (left, right) = (this.push_down(d, &j.left, left_eq), this.push_down(d, &j.right, right_eq));
+                join_with(j.kind.clone(), left, right, j.pred.clone(), natural)
             };
             // The side that D doesn't go into may still contain dependent
             // joins top-down, so it is decorrelated on its own.
@@ -518,7 +525,7 @@ impl Unnester {
                 // D ⋈dep (T1 ⋈_p T2)  ≡  T1 ⋈_p (D ⋈dep T2)      if F(T1) ∩ A(D) = ∅
                 (JoinKind::Inner, false, true) => {
                     let left = self.decorrelate(&j.left);
-                    join_with(j.kind.clone(), left, self.push_down(d, &j.right, eq), j.pred.clone(), j.natural.clone())
+                    join_with(j.kind.clone(), left, self.push_down(d, &j.right, right_eq), j.pred.clone(), j.natural.clone())
                 }
                 (JoinKind::Inner, true, true) => both(self),
                 // D ⋈dep (T1 ⋈_p T2)  ≡  (D ⋈dep T1) ⋈_p T2      if F(T2) ∩ A(D) = ∅
@@ -526,7 +533,7 @@ impl Unnester {
                 // go left even when only the predicate reads it.
                 (_, _, false) => {
                     let right = self.decorrelate(&j.right);
-                    join_with(j.kind.clone(), self.push_down(d, &j.left, eq), right, j.pred.clone(), j.natural.clone())
+                    join_with(j.kind.clone(), self.push_down(d, &j.left, left_eq), right, j.pred.clone(), j.natural.clone())
                 }
                 // For ⋉, ▷ and ⟕ a dependent right side needs D on both sides.
                 (_, _, true) => both(self),

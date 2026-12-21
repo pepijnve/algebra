@@ -874,6 +874,39 @@ fn substitution_through_a_group_by() {
     assert!(cost_of(Substitute::Always) < cost_of(Substitute::Never));
 }
 
+/// The query of [`substitution_through_a_group_by`], with a join of `kind`
+/// below the group by: each exam joined with the exams of other students
+/// with the same grade. The equality `e.sid = s.id` above the group by holds
+/// on the join's left rows whatever its kind, so substitution can use it
+/// there.
+fn substitution_beside_a_join_query(kind: JoinKind, s: Rel, e: Rel) -> Rel {
+    let above_id = col("s.id").coalesce(lit(0)).lt(col("e.grade"));
+    let same_grade = col("f.grade").eq(col("e.grade")).and(col("f.sid").eq(col("e.sid")).negate());
+    let joined = join_with(kind, select(e.clone(), above_id), e.rename("f"), same_grade, attrs(&[]));
+    let per_student = group_by(joined, attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
+    let n = project(select(per_student, corr("e")), attrs(&["n"]));
+    dep_single_join(s, n, Expr::always())
+}
+
+/// The join kinds [`substitution_beside_a_join_query`] is checked with.
+fn kinds_beside_d() -> [JoinKind; 5] {
+    [JoinKind::Inner, JoinKind::Semi, JoinKind::Anti, JoinKind::LeftOuter, JoinKind::Mark("m".into())]
+}
+
+/// Equalities from above a join reach its left side, for every kind of
+/// join, so substitution replaces `D × exams` there.
+#[test]
+fn substitution_in_the_left_side_of_a_join() {
+    for kind in kinds_beside_d() {
+        let q = substitution_beside_a_join_query(kind.clone(), students(), exams());
+        check_decorrelate(&q);
+        let cost_of = |substitute| {
+            cost(&materialise(&check_decorrelate_with(&q, Order::BottomUp, Materialise::Afterwards, substitute)))
+        };
+        assert!(cost_of(Substitute::Always) < cost_of(Substitute::Never), "{kind:?}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Exhaustive checks on every small table
 // ---------------------------------------------------------------------------
@@ -953,13 +986,15 @@ fn substitution_lemma_on_every_small_table() {
     }
 }
 
-/// Every variant of `decorrelate_with` on two queries, for every `students`
+/// Every variant of `decorrelate_with` on three queries, for every `students`
 /// of at most three ids and every `exams` of at most three rows, over ids
 /// 1, 2 and NULL and grades 1 and 2: the count bug, where substitution uses
-/// an equality directly above `exams`, and the query of
+/// an equality directly above `exams`; the query of
 /// `substitution_through_a_group_by`, where it uses one from above a group
-/// by. Each result, before and after `materialise`, must equal the nested
-/// query's.
+/// by; and that query with a mark join below the group by, where it uses
+/// that equality in the join's left side. The mark join stands for every
+/// kind but inner, because its NULL marker is the hardest case. Each result,
+/// before and after `materialise`, must equal the nested query's.
 #[test]
 fn decorrelation_on_every_small_table() {
     let ids: Vec<Vec<Value>> = small_values().into_iter().map(|v| vec![v]).collect();
@@ -979,7 +1014,9 @@ fn decorrelation_on_every_small_table() {
         for e_rows in bags_of(&exam_rows, 3) {
             let s = || scan("s", &["id"], s_rows.clone());
             let e = || scan("e", &["sid", "grade"], e_rows.clone());
-            for (name, q) in [("count bug", count_bug(s(), e())), ("group by", through_group_by(s(), e()))] {
+            let beside_a_join = substitution_beside_a_join_query(JoinKind::Mark("m".into()), s(), e());
+            let queries = [("count bug", count_bug(s(), e())), ("group by", through_group_by(s(), e())), ("beside a join", beside_a_join)];
+            for (name, q) in queries {
                 let expected = bag(&q);
                 for (order, when, substitute) in VARIANTS {
                     let out = decorrelate_with(&q, order, when, substitute);
