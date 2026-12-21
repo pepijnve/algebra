@@ -3,8 +3,8 @@
 //! Run with `cargo test --test book -- --nocapture` to see the printed output.
 
 mod common;
-use common::*;
 use cod::*;
+use common::*;
 
 /// A bag of `s.name` rows, for comparing results by student name.
 fn names(ns: &[&str]) -> Vec<Tuple> {
@@ -24,13 +24,22 @@ fn introduction_in_versus_join() {
     let distinct = |s: Rel, e: Rel| set_project(join(s, e, on()), name());
     // SELECT s.name FROM (SELECT DISTINCT s.id, s.name FROM students s JOIN exams e ON ...)
     let distinct_by_id = |s: Rel, e: Rel| {
-        project(set_project(join(s, e, on()), attrs(&["s.id", "s.name"])), name())
+        project(
+            set_project(join(s, e, on()), attrs(&["s.id", "s.name"])),
+            name(),
+        )
     };
 
     assert_eq!(bag(&in_query(students(), exams())), names(&["Ann", "Bob"]));
-    assert_eq!(bag(&joined(students(), exams())), names(&["Ann", "Ann", "Ann", "Bob", "Bob"]));
+    assert_eq!(
+        bag(&joined(students(), exams())),
+        names(&["Ann", "Ann", "Ann", "Bob", "Bob"])
+    );
     // On the example tables, DISTINCT looks like a fix.
-    assert_equivalent(&in_query(students(), exams()), &distinct(students(), exams()));
+    assert_equivalent(
+        &in_query(students(), exams()),
+        &distinct(students(), exams()),
+    );
 
     // A second student called Ann, with id 4 and one exam.
     let students2 = || {
@@ -61,12 +70,30 @@ fn introduction_in_versus_join() {
             ],
         )
     };
-    assert_eq!(bag(&in_query(students2(), exams2())), names(&["Ann", "Ann", "Bob"]));
-    assert_eq!(bag(&distinct(students2(), exams2())), names(&["Ann", "Bob"]));
-    let diff = assert_not_equivalent(&in_query(students2(), exams2()), &distinct(students2(), exams2()));
-    assert_eq!(diff, BagDifference { only_lhs: names(&["Ann"]), only_rhs: vec![] });
+    assert_eq!(
+        bag(&in_query(students2(), exams2())),
+        names(&["Ann", "Ann", "Bob"])
+    );
+    assert_eq!(
+        bag(&distinct(students2(), exams2())),
+        names(&["Ann", "Bob"])
+    );
+    let diff = assert_not_equivalent(
+        &in_query(students2(), exams2()),
+        &distinct(students2(), exams2()),
+    );
+    assert_eq!(
+        diff,
+        BagDifference {
+            only_lhs: names(&["Ann"]),
+            only_rhs: vec![]
+        }
+    );
     // Keeping s.id identifies each student, and the rewrite is correct again.
-    assert_equivalent(&in_query(students2(), exams2()), &distinct_by_id(students2(), exams2()));
+    assert_equivalent(
+        &in_query(students2(), exams2()),
+        &distinct_by_id(students2(), exams2()),
+    );
 }
 
 #[test]
@@ -75,11 +102,17 @@ fn introduction_exists_is_correlated() {
     // WHERE EXISTS (SELECT * FROM exams e WHERE e.sid = s.id)
     let body = select(exams(), col("e.sid").eq(col("s.id")));
     assert_eq!(body.free(), attrs(&["s.id"])); // the subquery refers to the outer student
-    let exists = project(dep_semi_join(students(), body, Expr::always()), attrs(&["s.name"]));
+    let exists = project(
+        dep_semi_join(students(), body, Expr::always()),
+        attrs(&["s.name"]),
+    );
     assert_eq!(bag(&exists), names(&["Ann", "Bob"]));
 
     // Same rows as the IN query.
-    let in_query = project(semi_join(students(), exams(), col("s.id").eq(col("e.sid"))), attrs(&["s.name"]));
+    let in_query = project(
+        semi_join(students(), exams(), col("s.id").eq(col("e.sid"))),
+        attrs(&["s.name"]),
+    );
     assert_equivalent(&exists, &in_query);
 }
 
@@ -87,9 +120,16 @@ fn introduction_exists_is_correlated() {
 fn introduction_count_bug_teaser() {
     // SELECT s.name FROM students s
     // WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0
-    let sub = group_by(select(exams(), col("e.sid").eq(col("s.id"))), attrs(&[]), vec![("n", Agg::CountStar)]);
+    let sub = group_by(
+        select(exams(), col("e.sid").eq(col("s.id"))),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
     let nested = project(
-        select(dep_join(students(), sub, Expr::always()), col("n").eq(lit(0))),
+        select(
+            dep_join(students(), sub, Expr::always()),
+            col("n").eq(lit(0)),
+        ),
         attrs(&["s.name"]),
     );
     assert_eq!(bag(&nested), names(&["Cid", "Dee"]));
@@ -99,23 +139,32 @@ fn introduction_count_bug_teaser() {
     // WHERE c.n = 0
     let counts = group_by(exams(), attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
     let rewrite = project(
-        select(join(students(), counts, col("s.id").eq(col("e.sid"))), col("n").eq(lit(0))),
+        select(
+            join(students(), counts, col("s.id").eq(col("e.sid"))),
+            col("n").eq(lit(0)),
+        ),
         attrs(&["s.name"]),
     );
     let diff = assert_not_equivalent(&nested, &rewrite);
-    assert_eq!(diff, BagDifference { only_lhs: names(&["Cid", "Dee"]), only_rhs: vec![] });
+    assert_eq!(
+        diff,
+        BagDifference {
+            only_lhs: names(&["Cid", "Dee"]),
+            only_rhs: vec![]
+        }
+    );
 }
 
 #[test]
 fn iterator_filters_merge() {
     let xs = [4, 1, 3, 2];
-    let two_filters: Vec<i32> = xs.iter().copied()
+    let two_filters: Vec<i32> = xs
+        .iter()
+        .copied()
         .filter(|&x| x > 1)
         .filter(|&x| x < 4)
         .collect();
-    let one_filter: Vec<i32> = xs.iter().copied()
-        .filter(|&x| x > 1 && x < 4)
-        .collect();
+    let one_filter: Vec<i32> = xs.iter().copied().filter(|&x| x > 1 && x < 4).collect();
     assert_eq!(two_filters, one_filter); // [3, 2]
     assert_eq!(one_filter, vec![3, 2]);
 }
@@ -155,25 +204,38 @@ fn selection() {
     print!("{}", show(&bag(&good)));
     let exam_rows = |rows| bag(&scan("e", &["sid", "course", "grade"], rows));
     // Bob's DB exam, and Ann's DB exam twice.
-    assert_eq!(bag(&good), exam_rows(vec![row![2, "DB", 1], row![1, "DB", 2], row![1, "DB", 2]]));
+    assert_eq!(
+        bag(&good),
+        exam_rows(vec![row![2, "DB", 1], row![1, "DB", 2], row![1, "DB", 2]])
+    );
 }
 
 #[test]
 fn selection_and_null() {
     let p = col("e.sid").eq(lit(1));
-    let ann = select(exams(), p.clone());       // e.sid = 1
-    let others = select(exams(), p.negate());   // ¬(e.sid = 1)
+    let ann = select(exams(), p.clone()); // e.sid = 1
+    let others = select(exams(), p.negate()); // ¬(e.sid = 1)
 
     let exam_rows = |rows| bag(&scan("e", &["sid", "course", "grade"], rows));
-    assert_eq!(bag(&ann), exam_rows(vec![row![1, "DB", 2], row![1, "DB", 2], row![1, "OS", 4]]));
-    assert_eq!(bag(&others), exam_rows(vec![row![2, "DB", 1], row![2, "AI", 5]]));
+    assert_eq!(
+        bag(&ann),
+        exam_rows(vec![row![1, "DB", 2], row![1, "DB", 2], row![1, "OS", 4]])
+    );
+    assert_eq!(
+        bag(&others),
+        exam_rows(vec![row![2, "DB", 1], row![2, "AI", 5]])
+    );
 
     // SELECT * FROM exams e EXCEPT ALL SELECT * FROM exams e WHERE e.sid = 1:
     // the rows of exams that aren't among Ann's, copy by copy.
     let except_all = assert_not_equivalent(&exams(), &ann).only_lhs;
     assert_eq!(
         except_all,
-        exam_rows(vec![row![2, "DB", 1], row![2, "AI", 5], row![Value::Null, "AI", 3]])
+        exam_rows(vec![
+            row![2, "DB", 1],
+            row![2, "AI", 5],
+            row![Value::Null, "AI", 3]
+        ])
     );
     // NOT gives Bob's two exams; EXCEPT ALL also keeps the exam without a student id.
 }
@@ -196,8 +258,21 @@ fn projection() {
     let distinct = set_project(exams(), attrs(&["e.sid"]));
     let sid_rows = |rows| bag(&scan("e", &["sid"], rows));
     // 1 three times for Ann, 2 twice for Bob, NULL for the exam without a student id
-    assert_eq!(bag(&sids), sid_rows(vec![row![1], row![1], row![1], row![2], row![2], row![Value::Null]]));
-    assert_eq!(bag(&distinct), sid_rows(vec![row![1], row![2], row![Value::Null]]));
+    assert_eq!(
+        bag(&sids),
+        sid_rows(vec![
+            row![1],
+            row![1],
+            row![1],
+            row![2],
+            row![2],
+            row![Value::Null]
+        ])
+    );
+    assert_eq!(
+        bag(&distinct),
+        sid_rows(vec![row![1], row![2], row![Value::Null]])
+    );
     print!("{}", show(&bag(&distinct)));
 }
 
@@ -230,7 +305,10 @@ fn law_filter_pushdown() {
 #[test]
 fn law_join_commutativity() {
     let on = col("s.id").eq(col("e.sid"));
-    assert_equivalent(&join(students(), exams(), on.clone()), &join(exams(), students(), on));
+    assert_equivalent(
+        &join(students(), exams(), on.clone()),
+        &join(exams(), students(), on),
+    );
 }
 
 #[test]
@@ -241,7 +319,11 @@ fn grouping() {
     assert_eq!(run(&per_student).len(), 3);
 
     // SELECT count(*) AS n FROM exams e WHERE e.grade > 100
-    let none = group_by(select(exams(), lit(100).lt(col("e.grade"))), attrs(&[]), vec![("n", Agg::CountStar)]);
+    let none = group_by(
+        select(exams(), lit(100).lt(col("e.grade"))),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
     print!("{}", show(&bag(&none)));
     assert_eq!(run(&none).len(), 1);
 }
@@ -287,7 +369,10 @@ fn count_bug() {
         vec![("n", Agg::CountStar)],
     );
     let nested = project(
-        select(dep_join(students(), sub, Expr::always()), col("n").eq(lit(0))),
+        select(
+            dep_join(students(), sub, Expr::always()),
+            col("n").eq(lit(0)),
+        ),
         attrs(&["s.name"]),
     );
     print!("{}", explain_short(&nested));
@@ -300,33 +385,45 @@ fn count_bug() {
 #[test]
 fn notation_definitions() {
     // sq(x) := x · x
-    fn sq(x: i64) -> i64 { x * x }
+    fn sq(x: i64) -> i64 {
+        x * x
+    }
     assert_eq!(sq(3), 9);
 
     // x ↓ y := x if x ≤ y, otherwise y.
     // Rust has no custom infix operators, so ↓ becomes a function.
-    fn down(x: i64, y: i64) -> i64 { if x <= y { x } else { y } }
-    assert_eq!(down(3, 5), 3);              // 3 ↓ 5 = 3
+    fn down(x: i64, y: i64) -> i64 {
+        if x <= y {
+            x
+        } else {
+            y
+        }
+    }
+    assert_eq!(down(3, 5), 3); // 3 ↓ 5 = 3
 }
 
 #[test]
 fn notation_conditions() {
     // p(x) := x > 1 and q(x) := x < 3
-    fn p(x: i64) -> bool { x > 1 }
-    fn q(x: i64) -> bool { x < 3 }
+    fn p(x: i64) -> bool {
+        x > 1
+    }
+    fn q(x: i64) -> bool {
+        x < 3
+    }
 
-    assert!(p(2));            // p(2) holds
-    assert!(!p(0));           // ¬p(0): p(0) doesn't hold
+    assert!(p(2)); // p(2) holds
+    assert!(!p(0)); // ¬p(0): p(0) doesn't hold
 
     let x = 2;
-    assert!(p(x) && q(x));    // p(x) ∧ q(x), that is x > 1 ∧ x < 3
-    assert!(p(x) || q(x));    // p(x) ∨ q(x)
-    assert!(!(x == 3));       // ¬(x = 3)
+    assert!(p(x) && q(x)); // p(x) ∧ q(x), that is x > 1 ∧ x < 3
+    assert!(p(x) || q(x)); // p(x) ∨ q(x)
+    assert!(!(x == 3)); // ¬(x = 3)
 }
 
 #[test]
 fn notation_set_builder() {
-    let s = [1, 2, 2, 3];        // S = {1, 2, 2, 3}
+    let s = [1, 2, 2, 3]; // S = {1, 2, 2, 3}
 
     // { x | x ∈ S, x > 1 } = {2, 2, 3}
     let big: Vec<i64> = s.into_iter().filter(|&x| x > 1).collect();
@@ -339,11 +436,9 @@ fn notation_set_builder() {
     assert_eq!(squares, vec![1, 4, 4, 9]);
 
     // { (x, y) | x ∈ X, y ∈ Y }
-    let xs = [1, 2];       // X = {1, 2}
-    let ys = ['a', 'b'];   // Y = {a, b}
-    let pairs: Vec<(i64, char)> = xs.into_iter()
-        .flat_map(|x| ys.map(|y| (x, y)))
-        .collect();
+    let xs = [1, 2]; // X = {1, 2}
+    let ys = ['a', 'b']; // Y = {a, b}
+    let pairs: Vec<(i64, char)> = xs.into_iter().flat_map(|x| ys.map(|y| (x, y))).collect();
     assert_eq!(pairs, vec![(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]);
 
     // Reading a nested formula: { x · x | x ∈ { y | y ∈ S, y > 1 } }
@@ -356,21 +451,21 @@ fn notation_set_builder() {
 #[test]
 fn notation_collections() {
     use std::collections::BTreeSet;
-    let set = BTreeSet::from([1, 2, 3]);   // {1, 2, 3}, a set
-    let bag = vec![1, 2, 2, 3];            // {1, 2, 2, 3}, a bag
-    assert!(bag.contains(&2));             // 2 ∈ {1, 2, 2, 3}
+    let set = BTreeSet::from([1, 2, 3]); // {1, 2, 3}, a set
+    let bag = vec![1, 2, 2, 3]; // {1, 2, 2, 3}, a bag
+    assert!(bag.contains(&2)); // 2 ∈ {1, 2, 2, 3}
 
     let a = BTreeSet::from([1, 2]);
     let b = BTreeSet::from([2, 3]);
-    assert_eq!(&a | &b, set);                   // A ∪ B = {1, 2, 3}
-    assert_eq!(&a & &b, BTreeSet::from([2]));   // A ∩ B = {2}
-    assert_eq!(&a - &b, BTreeSet::from([1]));   // A ∖ B = {1}
-    assert!((&a - &a).is_empty());              // A ∖ A = ∅
+    assert_eq!(&a | &b, set); // A ∪ B = {1, 2, 3}
+    assert_eq!(&a & &b, BTreeSet::from([2])); // A ∩ B = {2}
+    assert_eq!(&a - &b, BTreeSet::from([1])); // A ∖ B = {1}
+    assert!((&a - &a).is_empty()); // A ∖ A = ∅
     assert!(BTreeSet::from([1]).is_subset(&a)); // {1} ⊆ A
 
     let m = |s: &[i64], x: i64| s.iter().filter(|&&y| y == x).count();
-    assert_eq!(m(&bag, 2), 2);                  // m_S(2) = 2 for S = {1, 2, 2, 3}
-    assert_eq!(m(&bag, 5), 0);                  // m_S(5) = 0
+    assert_eq!(m(&bag, 2), 2); // m_S(2) = 2 for S = {1, 2, 2, 3}
+    assert_eq!(m(&bag, 5), 0); // m_S(5) = 0
 }
 
 #[test]
@@ -378,9 +473,15 @@ fn law_projections_collapse_and_deduplication_is_idempotent() {
     // Π_A(Π_B(T)) ≡ Π_A(T)   if A ⊆ B
     let a = attrs(&["e.sid"]);
     let b = attrs(&["e.sid", "e.course"]);
-    assert_equivalent(&project(project(exams(), b.clone()), a.clone()), &project(exams(), a.clone()));
+    assert_equivalent(
+        &project(project(exams(), b.clone()), a.clone()),
+        &project(exams(), a.clone()),
+    );
     // Π^set_A(Π^set_A(T)) ≡ Π^set_A(T)
-    assert_equivalent(&set_project(set_project(exams(), b.clone()), b.clone()), &set_project(exams(), b));
+    assert_equivalent(
+        &set_project(set_project(exams(), b.clone()), b.clone()),
+        &set_project(exams(), b),
+    );
 }
 
 #[test]
@@ -406,11 +507,26 @@ fn projection_first_rewrite() {
 
     let steps = [
         // start: Π_sid(σ_grade<3(Π_sid,grade(σ_course='DB'(exams))))
-        project(select(project(select(exams(), db.clone()), sid_grade.clone()), good.clone()), sid.clone()),
+        project(
+            select(
+                project(select(exams(), db.clone()), sid_grade.clone()),
+                good.clone(),
+            ),
+            sid.clone(),
+        ),
         // filter through projection
-        project(project(select(select(exams(), db.clone()), good.clone()), sid_grade.clone()), sid.clone()),
+        project(
+            project(
+                select(select(exams(), db.clone()), good.clone()),
+                sid_grade.clone(),
+            ),
+            sid.clone(),
+        ),
         // projections collapse
-        project(select(select(exams(), db.clone()), good.clone()), sid.clone()),
+        project(
+            select(select(exams(), db.clone()), good.clone()),
+            sid.clone(),
+        ),
         // filters merge
         project(select(exams(), good.and(db)), sid.clone()),
     ];
@@ -424,28 +540,59 @@ fn projection_first_rewrite() {
 
 #[test]
 fn projection_first_rewrite_with_iterators() {
-    struct Exam { sid: Option<i64>, course: &'static str, grade: i64 }
+    struct Exam {
+        sid: Option<i64>,
+        course: &'static str,
+        grade: i64,
+    }
     let exams = [
-        Exam { sid: Some(1), course: "DB", grade: 2 },
-        Exam { sid: Some(1), course: "DB", grade: 2 },
-        Exam { sid: Some(1), course: "OS", grade: 4 },
-        Exam { sid: Some(2), course: "DB", grade: 1 },
-        Exam { sid: Some(2), course: "AI", grade: 5 },
-        Exam { sid: None, course: "AI", grade: 3 },
+        Exam {
+            sid: Some(1),
+            course: "DB",
+            grade: 2,
+        },
+        Exam {
+            sid: Some(1),
+            course: "DB",
+            grade: 2,
+        },
+        Exam {
+            sid: Some(1),
+            course: "OS",
+            grade: 4,
+        },
+        Exam {
+            sid: Some(2),
+            course: "DB",
+            grade: 1,
+        },
+        Exam {
+            sid: Some(2),
+            course: "AI",
+            grade: 5,
+        },
+        Exam {
+            sid: None,
+            course: "AI",
+            grade: 3,
+        },
     ];
 
     // before
-    let db: Vec<(Option<i64>, i64)> = exams.iter()
+    let db: Vec<(Option<i64>, i64)> = exams
+        .iter()
         .filter(|e| e.course == "DB")
         .map(|e| (e.sid, e.grade))
         .collect();
-    let before: Vec<Option<i64>> = db.iter()
+    let before: Vec<Option<i64>> = db
+        .iter()
         .filter(|&&(_, grade)| grade < 3)
         .map(|&(sid, _)| sid)
         .collect();
 
     // after
-    let after: Vec<Option<i64>> = exams.iter()
+    let after: Vec<Option<i64>> = exams
+        .iter()
         .filter(|e| e.course == "DB" && e.grade < 3)
         .map(|e| e.sid)
         .collect();
@@ -458,12 +605,21 @@ fn projection_first_rewrite_with_iterators() {
 fn projection_tempting_collapse() {
     // Π_sid(Π^set_sid,course(exams))  is not  Π_sid(exams)
     let sid = attrs(&["e.sid"]);
-    let lhs = project(set_project(exams(), attrs(&["e.sid", "e.course"])), sid.clone());
+    let lhs = project(
+        set_project(exams(), attrs(&["e.sid", "e.course"])),
+        sid.clone(),
+    );
     let rhs = project(exams(), sid);
     let diff = assert_not_equivalent(&lhs, &rhs);
     // The extra row is Ann's duplicate DB exam.
     let sids = |rows| bag(&scan("e", &["sid"], rows));
-    assert_eq!(diff, BagDifference { only_lhs: vec![], only_rhs: sids(vec![row![1]]) });
+    assert_eq!(
+        diff,
+        BagDifference {
+            only_lhs: vec![],
+            only_rhs: sids(vec![row![1]])
+        }
+    );
     assert_eq!(run(&lhs).len(), 5);
     assert_eq!(run(&rhs).len(), 6);
 }
@@ -476,27 +632,56 @@ fn rewrite_step_by_step() {
     let cs = col("s.major").eq(lit("CS"));
     let good = col("e.grade").lt(lit(3));
     let name = attrs(&["s.name"]);
-    let cross = |l: Rel, r: Rel| join(l, r, Expr::always());   // L × R
+    let cross = |l: Rel, r: Rel| join(l, r, Expr::always()); // L × R
 
     let steps = [
         // start: the SQL read literally
-        project(select(cross(students(), exams()),
-                       on.clone().and(cs.clone()).and(good.clone())), name.clone()),
+        project(
+            select(
+                cross(students(), exams()),
+                on.clone().and(cs.clone()).and(good.clone()),
+            ),
+            name.clone(),
+        ),
         // filters merge
-        project(select(select(select(cross(students(), exams()), good.clone()),
-                              cs.clone()), on.clone()), name.clone()),
+        project(
+            select(
+                select(select(cross(students(), exams()), good.clone()), cs.clone()),
+                on.clone(),
+            ),
+            name.clone(),
+        ),
         // filter pushdown, right side
-        project(select(select(cross(students(), select(exams(), good.clone())),
-                              cs.clone()), on.clone()), name.clone()),
+        project(
+            select(
+                select(cross(students(), select(exams(), good.clone())), cs.clone()),
+                on.clone(),
+            ),
+            name.clone(),
+        ),
         // filter pushdown, left side
-        project(select(cross(select(students(), cs.clone()), select(exams(), good.clone())),
-                       on.clone()), name.clone()),
+        project(
+            select(
+                cross(
+                    select(students(), cs.clone()),
+                    select(exams(), good.clone()),
+                ),
+                on.clone(),
+            ),
+            name.clone(),
+        ),
         // filter into join
-        project(join(select(students(), cs.clone()), select(exams(), good.clone()), on.clone()),
-                name.clone()),
+        project(
+            join(
+                select(students(), cs.clone()),
+                select(exams(), good.clone()),
+                on.clone(),
+            ),
+            name.clone(),
+        ),
     ];
     for pair in steps.windows(2) {
         assert_equivalent(&pair[0], &pair[1]);
     }
-    assert_eq!(run(&steps[4]).len(), 2);   // Ann twice
+    assert_eq!(run(&steps[4]).len(), 2); // Ann twice
 }

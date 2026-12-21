@@ -3,9 +3,9 @@
 //! expression and checks they give the same bag.
 
 mod common;
-use common::*;
 use cod::ops::Agg;
 use cod::*;
+use common::*;
 
 /// Every order, with every time to materialise the domains, with and without
 /// substitution.
@@ -28,7 +28,12 @@ const VARIANTS: [(Order, Materialise, Substitute); 8] = {
 /// Decorrelate `rel` with one variant, and check that no dependent join is
 /// left and that the result is unchanged, before and after [`materialise`].
 /// Returns the rewritten expression, before [`materialise`].
-fn check_decorrelate_with(rel: &Rel, order: Order, when: Materialise, substitute: Substitute) -> Rel {
+fn check_decorrelate_with(
+    rel: &Rel,
+    order: Order,
+    when: Materialise,
+    substitute: Substitute,
+) -> Rel {
     let out = decorrelate_with(rel, order, when, substitute);
     assert!(
         !contains_dependent_join(&out),
@@ -61,7 +66,11 @@ fn d() -> Rel {
 fn check_rule(t: Rel) {
     let d = d();
     let rewritten = push_down(&d, &t);
-    assert!(!contains_dependent_join(&rewritten), "{}", explain(&rewritten));
+    assert!(
+        !contains_dependent_join(&rewritten),
+        "{}",
+        explain(&rewritten)
+    );
     assert_equivalent(&dep_join(d, t, Expr::always()), &rewritten);
 }
 
@@ -102,7 +111,11 @@ fn rule_set_operations() {
 
 #[test]
 fn rule_map() {
-    check_rule(map(select(exams(), corr("e")), "e.next", col("e.grade").plus(lit(1))));
+    check_rule(map(
+        select(exams(), corr("e")),
+        "e.next",
+        col("e.grade").plus(lit(1)),
+    ));
 }
 
 #[test]
@@ -112,7 +125,10 @@ fn rule_bag_projection() {
 
 #[test]
 fn rule_set_projection() {
-    check_rule(set_project(select(exams(), corr("e")), attrs(&["e.course"])));
+    check_rule(set_project(
+        select(exams(), corr("e")),
+        attrs(&["e.course"]),
+    ));
 }
 
 #[test]
@@ -159,12 +175,19 @@ fn rule_inner_join_dependent_on_both_sides() {
 
 #[test]
 fn rule_join_predicate_reads_d() {
-    check_rule(join(exams_as("e1"), exams_as("e2"), col("e1.sid").eq(col("s.id"))));
+    check_rule(join(
+        exams_as("e1"),
+        exams_as("e2"),
+        col("e1.sid").eq(col("s.id")),
+    ));
 }
 
 #[test]
 fn rule_domain() {
-    check_rule(domain(set_project(select(exams(), corr("e")), attrs(&["e.course"]))));
+    check_rule(domain(set_project(
+        select(exams(), corr("e")),
+        attrs(&["e.course"]),
+    )));
 }
 
 /// A materialised domain that reads D. On its own, `D ⋈dep S` and its
@@ -181,21 +204,54 @@ fn rule_domain() {
 fn rule_materialised_domain() {
     let taken = || select(exams(), corr("e"));
     let courses = materialised(domain(set_project(taken(), attrs(&["e.course"]))));
-    let same_course = select(join(courses, exams_as("e2"), Expr::always()), col("e2.course").eq(col("e.course")));
-    check_rule(join_with(JoinKind::Inner, taken(), same_course, Expr::always(), attrs(&["e.course"])));
+    let same_course = select(
+        join(courses, exams_as("e2"), Expr::always()),
+        col("e2.course").eq(col("e.course")),
+    );
+    check_rule(join_with(
+        JoinKind::Inner,
+        taken(),
+        same_course,
+        Expr::always(),
+        attrs(&["e.course"]),
+    ));
 }
 
 #[test]
 fn rule_semi_anti_outer_joins() {
-    let courses = || scan("c", &["name", "level"], vec![row!["DB", 1], row!["OS", 2], row!["ML", 3]]);
+    let courses = || {
+        scan(
+            "c",
+            &["name", "level"],
+            vec![row!["DB", 1], row!["OS", 2], row!["ML", 3]],
+        )
+    };
     let on = || col("e.course").eq(col("c.name"));
     for kind in [JoinKind::Semi, JoinKind::Anti, JoinKind::LeftOuter] {
         // dependent left side only
-        check_rule(join_with(kind.clone(), select(exams(), corr("e")), courses(), on(), attrs(&[])));
+        check_rule(join_with(
+            kind.clone(),
+            select(exams(), corr("e")),
+            courses(),
+            on(),
+            attrs(&[]),
+        ));
         // dependent right side: D on both sides
-        check_rule(join_with(kind.clone(), courses(), select(exams(), corr("e")), col("c.name").eq(col("e.course")), attrs(&[])));
+        check_rule(join_with(
+            kind.clone(),
+            courses(),
+            select(exams(), corr("e")),
+            col("c.name").eq(col("e.course")),
+            attrs(&[]),
+        ));
         // only the predicate reads D
-        check_rule(join_with(kind, exams(), courses(), on().and(col("c.level").lt(col("s.id"))), attrs(&[])));
+        check_rule(join_with(
+            kind,
+            exams(),
+            courses(),
+            on().and(col("c.level").lt(col("s.id"))),
+            attrs(&[]),
+        ));
     }
 }
 
@@ -209,16 +265,34 @@ fn rule_nested_dependent_join() {
     let others = || {
         select(
             exams_as("e2"),
-            col("e2.course").eq(col("e.course")).and(col("e2.sid").eq(col("s.id")).negate()),
+            col("e2.course")
+                .eq(col("e.course"))
+                .and(col("e2.sid").eq(col("s.id")).negate()),
         )
     };
     let better = || col("e2.grade").lt(col("e.grade"));
-    for kind in [JoinKind::Inner, JoinKind::Semi, JoinKind::Anti, JoinKind::LeftOuter, JoinKind::Mark("beaten".into())] {
+    for kind in [
+        JoinKind::Inner,
+        JoinKind::Semi,
+        JoinKind::Anti,
+        JoinKind::LeftOuter,
+        JoinKind::Mark("beaten".into()),
+    ] {
         check_rule(dep_join_with(kind, taken(), others(), better(), attrs(&[])));
     }
     // A single join needs at most one match: the best grade of the others.
-    let best = group_by(others(), attrs(&[]), vec![("m", Agg::Min("e2.grade".into()))]);
-    check_rule(dep_join_with(JoinKind::Single, taken(), best, Expr::always(), attrs(&[])));
+    let best = group_by(
+        others(),
+        attrs(&[]),
+        vec![("m", Agg::Min("e2.grade".into()))],
+    );
+    check_rule(dep_join_with(
+        JoinKind::Single,
+        taken(),
+        best,
+        Expr::always(),
+        attrs(&[]),
+    ));
 }
 
 /// A dependent join in the side of a join that doesn't read D. Bottom-up
@@ -232,12 +306,20 @@ fn rule_join_beside_an_uncorrelated_dependent_join() {
             exams_as("x"),
             select(
                 exams_as("y"),
-                col("y.sid").eq(col("x.sid")).and(col("y.course").eq(col("x.course")).negate()),
+                col("y.sid")
+                    .eq(col("x.sid"))
+                    .and(col("y.course").eq(col("x.course")).negate()),
             ),
             Expr::always(),
         )
     };
-    let count = || group_by(select(exams(), corr("e")), attrs(&[]), vec![("n", Agg::CountStar)]);
+    let count = || {
+        group_by(
+            select(exams(), corr("e")),
+            attrs(&[]),
+            vec![("n", Agg::CountStar)],
+        )
+    };
     // Only the right side reads D.
     let right_reads_d = || join(other_course(), count(), Expr::always());
     // Only the left side reads D: a semi join keeps D out of its right side.
@@ -294,7 +376,10 @@ fn paper_q1_best_exams() {
         vec![("m", Agg::Min("e2.grade".into()))],
     );
     let q = project(
-        select(dep_join(outer, sub, Expr::always()), col("e.grade").eq(col("m"))),
+        select(
+            dep_join(outer, sub, Expr::always()),
+            col("e.grade").eq(col("m")),
+        ),
         attrs(&["s.name", "e.course"]),
     );
     let out = check_decorrelate(&q);
@@ -349,7 +434,9 @@ fn paper_q2_disjunctive_correlation() {
     };
     let outer = select(
         join(students, exams_as("e"), col("s.id").eq(col("e.sid"))),
-        col("s.major").eq(lit("CS")).or(col("s.major").eq(lit("Games Eng"))),
+        col("s.major")
+            .eq(lit("CS"))
+            .or(col("s.major").eq(lit("Games Eng"))),
     );
     let sub = map(
         group_by(
@@ -366,7 +453,10 @@ fn paper_q2_disjunctive_correlation() {
         col("m0").plus(lit(1)),
     );
     let q = project(
-        select(dep_join(outer, sub, Expr::always()), col("m").lt(col("e.grade")).or(col("m").eq(col("e.grade")))),
+        select(
+            dep_join(outer, sub, Expr::always()),
+            col("m").lt(col("e.grade")).or(col("m").eq(col("e.grade"))),
+        ),
         attrs(&["s.name", "e.course"]),
     );
     let out = check_decorrelate(&q);
@@ -386,13 +476,23 @@ fn paper_q2_disjunctive_correlation() {
 /// inner join would lose both.
 #[test]
 fn count_bug() {
-    let sub = group_by(select(exams(), corr("e")), attrs(&[]), vec![("n", Agg::CountStar)]);
+    let sub = group_by(
+        select(exams(), corr("e")),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
     let q = project(
-        select(dep_join(students(), sub, Expr::always()), col("n").eq(lit(0))),
+        select(
+            dep_join(students(), sub, Expr::always()),
+            col("n").eq(lit(0)),
+        ),
         attrs(&["s.name"]),
     );
     let out = check_decorrelate(&q);
-    let names: Vec<Value> = bag(&out).iter().map(|t| t.get("s.name").unwrap().clone()).collect();
+    let names: Vec<Value> = bag(&out)
+        .iter()
+        .map(|t| t.get("s.name").unwrap().clone())
+        .collect();
     assert_eq!(names, vec![Value::from("Cid"), Value::from("Dee")]);
 }
 
@@ -402,12 +502,22 @@ fn count_bug() {
 /// above the substitution.
 fn count_query_with_substitution(keep_filter: bool) -> Rel {
     let substituted = map(exams(), "s.id", col("e.sid"));
-    let input = if keep_filter { select(substituted, corr("e")) } else { substituted };
+    let input = if keep_filter {
+        select(substituted, corr("e"))
+    } else {
+        substituted
+    };
     let groups = group_by(input, attrs(&["s.id"]), vec![("n'", Agg::CountStar)]);
     let d = set_project(students(), attrs(&["s.id"]));
     let counts = project(
         map(
-            join_with(JoinKind::LeftOuter, d, groups, Expr::always(), attrs(&["s.id"])),
+            join_with(
+                JoinKind::LeftOuter,
+                d,
+                groups,
+                Expr::always(),
+                attrs(&["s.id"]),
+            ),
             "n",
             col("n'").coalesce(lit(0)),
         ),
@@ -415,7 +525,13 @@ fn count_query_with_substitution(keep_filter: bool) -> Rel {
     );
     project(
         select(
-            join_with(JoinKind::Inner, students(), counts, Expr::always(), attrs(&["s.id"])),
+            join_with(
+                JoinKind::Inner,
+                students(),
+                counts,
+                Expr::always(),
+                attrs(&["s.id"]),
+            ),
             col("n").eq(lit(0)),
         ),
         attrs(&["s.name"]),
@@ -428,14 +544,25 @@ fn count_query_with_substitution(keep_filter: bool) -> Rel {
 /// and she drops out of the result.
 #[test]
 fn substitution_needs_the_filter_for_null() {
-    let sub = group_by(select(exams(), corr("e")), attrs(&[]), vec![("n", Agg::CountStar)]);
+    let sub = group_by(
+        select(exams(), corr("e")),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
     let q = project(
-        select(dep_join(students(), sub, Expr::always()), col("n").eq(lit(0))),
+        select(
+            dep_join(students(), sub, Expr::always()),
+            col("n").eq(lit(0)),
+        ),
         attrs(&["s.name"]),
     );
     assert_equivalent(&q, &count_query_with_substitution(true));
     let diff = assert_not_equivalent(&q, &count_query_with_substitution(false));
-    let missing: Vec<Value> = diff.only_lhs.iter().map(|t| t.get("s.name").unwrap().clone()).collect();
+    let missing: Vec<Value> = diff
+        .only_lhs
+        .iter()
+        .map(|t| t.get("s.name").unwrap().clone())
+        .collect();
     assert_eq!(missing, vec![Value::from("Dee")]);
     assert!(diff.only_rhs.is_empty());
 }
@@ -460,7 +587,9 @@ fn two_levels_query() -> Rel {
     let inner = group_by(
         select(
             exams_as("e2"),
-            col("e2.course").eq(col("e.course")).and(col("e2.sid").eq(col("s.id")).negate()),
+            col("e2.course")
+                .eq(col("e.course"))
+                .and(col("e2.sid").eq(col("s.id")).negate()),
         ),
         attrs(&[]),
         vec![("m", Agg::Min("e2.grade".into()))],
@@ -469,7 +598,10 @@ fn two_levels_query() -> Rel {
         dep_join(select(exams(), corr("e")), inner, Expr::always()),
         col("e.grade").lt(col("m")).or(col("e.grade").eq(col("m"))),
     );
-    project(dep_semi_join(students(), middle, Expr::always()), attrs(&["s.name"]))
+    project(
+        dep_semi_join(students(), middle, Expr::always()),
+        attrs(&["s.name"]),
+    )
 }
 
 #[test]
@@ -490,7 +622,12 @@ fn two_levels_of_nesting() {
 fn substitution_makes_top_down_cheapest_on_two_levels_of_nesting() {
     let q = two_levels_query();
     let cost_of = |order, substitute| {
-        let rows = cost(&materialise(&check_decorrelate_with(&q, order, Materialise::Afterwards, substitute)));
+        let rows = cost(&materialise(&check_decorrelate_with(
+            &q,
+            order,
+            Materialise::Afterwards,
+            substitute,
+        )));
         println!("{order:?}, {substitute:?}: {rows} rows materialised");
         rows
     };
@@ -502,8 +639,15 @@ fn substitution_makes_top_down_cheapest_on_two_levels_of_nesting() {
 
 /// Each row's `s.name` with the value of `attr`, sorted by name.
 fn name_and(rel: &Rel, attr: &str) -> Vec<(Value, Value)> {
-    let mut pairs: Vec<(Value, Value)> =
-        run(rel).iter().map(|t| (t.get("s.name").unwrap().clone(), t.get(attr).unwrap().clone())).collect();
+    let mut pairs: Vec<(Value, Value)> = run(rel)
+        .iter()
+        .map(|t| {
+            (
+                t.get("s.name").unwrap().clone(),
+                t.get(attr).unwrap().clone(),
+            )
+        })
+        .collect();
     pairs.sort();
     pairs
 }
@@ -522,12 +666,20 @@ fn scalar_subquery_is_a_single_join() {
         select(exams(), corr("e").and(col("e.course").eq(lit("AI")))),
         attrs(&["e.grade"]),
     );
-    let q = project(dep_single_join(students(), sub, Expr::always()), attrs(&["s.name", "e.grade"]));
+    let q = project(
+        dep_single_join(students(), sub, Expr::always()),
+        attrs(&["s.name", "e.grade"]),
+    );
     let out = check_decorrelate(&q);
     let null = Value::Null;
     assert_eq!(
         name_and(&out, "e.grade"),
-        vec![("Ann".into(), null.clone()), ("Bob".into(), 5.into()), ("Cid".into(), null.clone()), ("Dee".into(), null)]
+        vec![
+            ("Ann".into(), null.clone()),
+            ("Bob".into(), 5.into()),
+            ("Cid".into(), null.clone()),
+            ("Dee".into(), null)
+        ]
     );
 }
 
@@ -535,7 +687,10 @@ fn scalar_subquery_is_a_single_join() {
 #[test]
 #[should_panic(expected = "has 2 matches")]
 fn decorrelated_single_join_still_fails_on_two_matches() {
-    let sub = project(select(exams(), corr("e").and(col("e.course").eq(lit("DB")))), attrs(&["e.grade"]));
+    let sub = project(
+        select(exams(), corr("e").and(col("e.course").eq(lit("DB")))),
+        attrs(&["e.grade"]),
+    );
     let q = dep_single_join(students(), sub, Expr::always());
     bag(&decorrelate(&q));
 }
@@ -549,14 +704,26 @@ fn decorrelated_single_join_still_fails_on_two_matches() {
 /// ```
 #[test]
 fn scalar_aggregate_single_join_needs_d() {
-    let sub = group_by(select(exams(), corr("e")), attrs(&[]), vec![("best", Agg::Min("e.grade".into()))]);
-    let q = project(dep_single_join(students(), sub, Expr::always()), attrs(&["s.name", "best"]));
+    let sub = group_by(
+        select(exams(), corr("e")),
+        attrs(&[]),
+        vec![("best", Agg::Min("e.grade".into()))],
+    );
+    let q = project(
+        dep_single_join(students(), sub, Expr::always()),
+        attrs(&["s.name", "best"]),
+    );
     let out = check_decorrelate(&q);
     assert!(explain(&out).contains("Π_set"), "{}", explain(&out));
     let null = Value::Null;
     assert_eq!(
         name_and(&out, "best"),
-        vec![("Ann".into(), 2.into()), ("Bob".into(), 1.into()), ("Cid".into(), null.clone()), ("Dee".into(), null)]
+        vec![
+            ("Ann".into(), 2.into()),
+            ("Bob".into(), 1.into()),
+            ("Cid".into(), null.clone()),
+            ("Dee".into(), null)
+        ]
     );
 }
 
@@ -570,12 +737,24 @@ fn scalar_aggregate_single_join_needs_d() {
 /// ```
 #[test]
 fn count_bug_under_a_single_join() {
-    let sub = group_by(select(exams(), corr("e")), attrs(&[]), vec![("n", Agg::CountStar)]);
-    let q = project(dep_single_join(students(), sub, Expr::always()), attrs(&["s.name", "n"]));
+    let sub = group_by(
+        select(exams(), corr("e")),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
+    let q = project(
+        dep_single_join(students(), sub, Expr::always()),
+        attrs(&["s.name", "n"]),
+    );
     let out = check_decorrelate(&q);
     assert_eq!(
         name_and(&out, "n"),
-        vec![("Ann".into(), 3.into()), ("Bob".into(), 2.into()), ("Cid".into(), 0.into()), ("Dee".into(), 0.into())]
+        vec![
+            ("Ann".into(), 3.into()),
+            ("Bob".into(), 2.into()),
+            ("Cid".into(), 0.into()),
+            ("Dee".into(), 0.into())
+        ]
     );
 }
 
@@ -588,15 +767,26 @@ fn count_bug_under_a_single_join() {
 /// ```
 #[test]
 fn exists_in_a_disjunction_is_a_mark_join() {
-    let marked = dep_mark_join(students(), select(exams(), corr("e")), "has_exam", Expr::always());
+    let marked = dep_mark_join(
+        students(),
+        select(exams(), corr("e")),
+        "has_exam",
+        Expr::always(),
+    );
     let q = project(
         select(marked, col("has_exam").or(col("s.major").eq(lit("Math")))),
         attrs(&["s.name"]),
     );
     let out = check_decorrelate(&q);
     // Ann and Bob have exams; Cid has none but studies Math.
-    let names: Vec<Value> = bag(&out).iter().map(|t| t.get("s.name").unwrap().clone()).collect();
-    assert_eq!(names, vec![Value::from("Ann"), Value::from("Bob"), Value::from("Cid")]);
+    let names: Vec<Value> = bag(&out)
+        .iter()
+        .map(|t| t.get("s.name").unwrap().clone())
+        .collect();
+    assert_eq!(
+        names,
+        vec![Value::from("Ann"), Value::from("Bob"), Value::from("Cid")]
+    );
 }
 
 /// A mark join whose correlation sits below an aggregate, so it needs D.
@@ -608,16 +798,28 @@ fn exists_in_a_disjunction_is_a_mark_join() {
 /// ```
 #[test]
 fn mark_join_with_correlation_below_an_aggregate_needs_d() {
-    let per_course = group_by(select(exams(), corr("e")), attrs(&["e.course"]), vec![("n", Agg::CountStar)]);
+    let per_course = group_by(
+        select(exams(), corr("e")),
+        attrs(&["e.course"]),
+        vec![("n", Agg::CountStar)],
+    );
     let retakes = select(per_course, lit(1).lt(col("n")));
-    let q = project(dep_mark_join(students(), retakes, "retook", Expr::always()), attrs(&["s.name", "retook"]));
+    let q = project(
+        dep_mark_join(students(), retakes, "retook", Expr::always()),
+        attrs(&["s.name", "retook"]),
+    );
     let out = check_decorrelate(&q);
     assert!(explain(&out).contains("Π_set"), "{}", explain(&out));
     // Only Ann took a course (DB) twice.
     let f = || Value::Bool(false);
     assert_eq!(
         name_and(&out, "retook"),
-        vec![("Ann".into(), Value::Bool(true)), ("Bob".into(), f()), ("Cid".into(), f()), ("Dee".into(), f())]
+        vec![
+            ("Ann".into(), Value::Bool(true)),
+            ("Bob".into(), f()),
+            ("Cid".into(), f()),
+            ("Dee".into(), f())
+        ]
     );
 }
 
@@ -633,14 +835,24 @@ fn mark_join_with_correlation_below_an_aggregate_needs_d() {
 #[test]
 fn lifting_a_filter_into_a_mark_join_keeps_exists_two_valued() {
     let q = project(
-        dep_mark_join(students(), select(exams(), corr("e")), "has_exam", Expr::always()),
+        dep_mark_join(
+            students(),
+            select(exams(), corr("e")),
+            "has_exam",
+            Expr::always(),
+        ),
         attrs(&["s.name", "has_exam"]),
     );
     let out = check_decorrelate(&q);
     let (t, f) = (|| Value::Bool(true), || Value::Bool(false));
     assert_eq!(
         name_and(&out, "has_exam"),
-        vec![("Ann".into(), t()), ("Bob".into(), t()), ("Cid".into(), f()), ("Dee".into(), f())]
+        vec![
+            ("Ann".into(), t()),
+            ("Bob".into(), t()),
+            ("Cid".into(), f()),
+            ("Dee".into(), f())
+        ]
     );
 }
 
@@ -654,11 +866,18 @@ fn lifting_a_filter_into_a_mark_join_keeps_exists_two_valued() {
 #[test]
 fn decorrelate_rebuilds_a_rename() {
     let q = project(
-        dep_semi_join(students(), select(exams_table().rename("e"), corr("e")), Expr::always()),
+        dep_semi_join(
+            students(),
+            select(exams_table().rename("e"), corr("e")),
+            Expr::always(),
+        ),
         attrs(&["s.name"]),
     );
     let out = check_decorrelate(&q);
-    let names: Vec<Value> = bag(&out).iter().map(|t| t.get("s.name").unwrap().clone()).collect();
+    let names: Vec<Value> = bag(&out)
+        .iter()
+        .map(|t| t.get("s.name").unwrap().clone())
+        .collect();
     assert_eq!(names, vec![Value::from("Ann"), Value::from("Bob")]);
 }
 
@@ -673,13 +892,27 @@ fn decorrelate_rebuilds_a_rename() {
 /// ```
 #[test]
 fn correlated_derived_table_with_an_alias() {
-    let per_course = group_by(select(exams(), corr("e")), attrs(&["e.course"]), vec![("n", Agg::CountStar)]);
+    let per_course = group_by(
+        select(exams(), corr("e")),
+        attrs(&["e.course"]),
+        vec![("n", Agg::CountStar)],
+    );
     let t = per_course.rename("t");
-    let q = project(dep_semi_join(students(), select(t, lit(1).lt(col("t.n"))), Expr::always()), attrs(&["s.name"]));
+    let q = project(
+        dep_semi_join(students(), select(t, lit(1).lt(col("t.n"))), Expr::always()),
+        attrs(&["s.name"]),
+    );
     let out = check_decorrelate(&q);
-    assert!(explain(&out).contains("ρ[t; keep s.id]"), "{}", explain(&out));
+    assert!(
+        explain(&out).contains("ρ[t; keep s.id]"),
+        "{}",
+        explain(&out)
+    );
     // Only Ann took a course (DB) twice.
-    let names: Vec<Value> = bag(&out).iter().map(|t| t.get("s.name").unwrap().clone()).collect();
+    let names: Vec<Value> = bag(&out)
+        .iter()
+        .map(|t| t.get("s.name").unwrap().clone())
+        .collect();
     assert_eq!(names, vec![Value::from("Ann")]);
 }
 
@@ -702,7 +935,10 @@ fn courses_per_student(op: fn(Rel, Rel) -> Rel) -> Vec<(Value, Value)> {
     )
     .rename("c");
     let n = group_by(op(taken, good), attrs(&[]), vec![("n", Agg::CountStar)]);
-    let q = project(dep_join(students(), n, Expr::always()), attrs(&["s.name", "n"]));
+    let q = project(
+        dep_join(students(), n, Expr::always()),
+        attrs(&["s.name", "n"]),
+    );
     let out = check_decorrelate(&q);
     name_and(&out, "n")
 }
@@ -712,7 +948,12 @@ fn set_operations_in_a_correlated_subquery() {
     // Ann took DB, DB, OS with good grades in DB, DB.
     // Bob took DB, AI with a good grade in DB. Cid and Dee took nothing.
     let counts = |ann: i64, bob: i64| {
-        vec![("Ann".into(), ann.into()), ("Bob".into(), bob.into()), ("Cid".into(), 0.into()), ("Dee".into(), 0.into())]
+        vec![
+            ("Ann".into(), ann.into()),
+            ("Bob".into(), bob.into()),
+            ("Cid".into(), 0.into()),
+            ("Dee".into(), 0.into()),
+        ]
     };
     assert_eq!(courses_per_student(union_all), counts(5, 3));
     assert_eq!(courses_per_student(union), counts(2, 2));
@@ -735,9 +976,16 @@ fn set_operations_in_a_correlated_subquery() {
 fn decorrelate_keeps_a_domain_one_domain() {
     let courses = domain(set_project(exams(), attrs(&["e.course"])));
     let taken = select(exams_as("e2"), col("e2.course").eq(col("e.course")));
-    let q = union_all(dep_semi_join(courses.clone(), taken, Expr::always()), courses);
+    let q = union_all(
+        dep_semi_join(courses.clone(), taken, Expr::always()),
+        courses,
+    );
     let out = materialise(&check_decorrelate(&q));
-    assert!(explain_short(&out).contains("→ materialised#1"), "{}", explain_short(&out));
+    assert!(
+        explain_short(&out).contains("→ materialised#1"),
+        "{}",
+        explain_short(&out)
+    );
 }
 
 /// A domain that contains a dependent join is decorrelated once, and stays
@@ -755,9 +1003,16 @@ fn decorrelate_keeps_a_domain_with_a_dependent_join_one_domain() {
     let enrolled = dep_semi_join(exams(), select(students(), corr("e")), Expr::always());
     let courses = domain(set_project(enrolled, attrs(&["e.course"])));
     let taken = select(exams_as("e2"), col("e2.course").eq(col("e.course")));
-    let q = union_all(dep_semi_join(courses.clone(), taken, Expr::always()), courses);
+    let q = union_all(
+        dep_semi_join(courses.clone(), taken, Expr::always()),
+        courses,
+    );
     let out = materialise(&check_decorrelate(&q));
-    assert!(explain_short(&out).contains("→ materialised#1"), "{}", explain_short(&out));
+    assert!(
+        explain_short(&out).contains("→ materialised#1"),
+        "{}",
+        explain_short(&out)
+    );
 }
 
 /// The example from Neumann 2025, §2.3, where bottom-up unnesting with
@@ -776,24 +1031,47 @@ fn decorrelate_keeps_a_domain_with_a_dependent_join_one_domain() {
 /// 3 values of `b` for each `a`; `t3` has 2 rows for each `(a, b)`.
 fn paper_2025_example() -> Rel {
     let n = 12;
-    let t1 = scan("t1", &["a", "f"], (0..n).map(|a| row![a, if a % 2 == 0 { 123 } else { 7 }]).collect());
-    let t2 = scan("t2", &["a", "b"], (0..n).flat_map(|a| (0..3).map(move |k| row![a, 10 * a + k])).collect());
+    let t1 = scan(
+        "t1",
+        &["a", "f"],
+        (0..n)
+            .map(|a| row![a, if a % 2 == 0 { 123 } else { 7 }])
+            .collect(),
+    );
+    let t2 = scan(
+        "t2",
+        &["a", "b"],
+        (0..n)
+            .flat_map(|a| (0..3).map(move |k| row![a, 10 * a + k]))
+            .collect(),
+    );
     let t3 = scan(
         "t3",
         &["a", "b", "v"],
-        (0..n).flat_map(|a| (0..3).flat_map(move |k| (0..2).map(move |j| row![a, 10 * a + k, j + k]))).collect(),
+        (0..n)
+            .flat_map(|a| (0..3).flat_map(move |k| (0..2).map(move |j| row![a, 10 * a + k, j + k])))
+            .collect(),
     );
     let sum = group_by(
-        select(t3, col("t3.b").eq(col("t2.b")).and(col("t3.a").eq(col("t1.a")))),
+        select(
+            t3,
+            col("t3.b").eq(col("t2.b")).and(col("t3.a").eq(col("t1.a"))),
+        ),
         attrs(&[]),
         vec![("t", Agg::Sum("t3.v".into()))],
     );
     let count = group_by(
-        select(dep_join(select(t2, col("t2.a").eq(col("t1.a"))), sum, Expr::always()), lit(1).lt(col("t"))),
+        select(
+            dep_join(select(t2, col("t2.a").eq(col("t1.a"))), sum, Expr::always()),
+            lit(1).lt(col("t")),
+        ),
         attrs(&[]),
         vec![("cnt", Agg::CountStar)],
     );
-    select(dep_join(select(t1, col("t1.f").eq(lit(123))), count, Expr::always()), lit(1).lt(col("cnt")))
+    select(
+        dep_join(select(t1, col("t1.f").eq(lit(123))), count, Expr::always()),
+        lit(1).lt(col("cnt")),
+    )
 }
 
 /// Materialised immediately, the inner domain can no longer be widened when
@@ -856,20 +1134,37 @@ fn top_down_avoids_the_cross_product_of_materialised_domains() {
 #[test]
 fn substitution_through_a_group_by() {
     let above_id = col("s.id").coalesce(lit(0)).lt(col("e.grade"));
-    let per_student = group_by(select(exams(), above_id), attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
+    let per_student = group_by(
+        select(exams(), above_id),
+        attrs(&["e.sid"]),
+        vec![("n", Agg::CountStar)],
+    );
     let sub = project(select(per_student, corr("e")), attrs(&["n"]));
-    let q = project(dep_single_join(students(), sub, Expr::always()), attrs(&["s.name", "n"]));
+    let q = project(
+        dep_single_join(students(), sub, Expr::always()),
+        attrs(&["s.name", "n"]),
+    );
     let out = check_decorrelate(&q);
     // Ann's grades 2, 2 and 4 are above her id 1; of Bob's 1 and 5, only 5
     // is above 2. Cid has no exams, and no exam has Dee's NULL id.
     let null = Value::Null;
     assert_eq!(
         name_and(&out, "n"),
-        vec![("Ann".into(), 3.into()), ("Bob".into(), 1.into()), ("Cid".into(), null.clone()), ("Dee".into(), null)]
+        vec![
+            ("Ann".into(), 3.into()),
+            ("Bob".into(), 1.into()),
+            ("Cid".into(), null.clone()),
+            ("Dee".into(), null)
+        ]
     );
     // Substitution replaces D × exams, so the plan does less work.
     let cost_of = |substitute| {
-        cost(&materialise(&check_decorrelate_with(&q, Order::BottomUp, Materialise::Afterwards, substitute)))
+        cost(&materialise(&check_decorrelate_with(
+            &q,
+            Order::BottomUp,
+            Materialise::Afterwards,
+            substitute,
+        )))
     };
     assert!(cost_of(Substitute::Always) < cost_of(Substitute::Never));
 }
@@ -881,8 +1176,16 @@ fn substitution_through_a_group_by() {
 /// there.
 fn substitution_beside_a_join_query(kind: JoinKind, s: Rel, e: Rel) -> Rel {
     let above_id = col("s.id").coalesce(lit(0)).lt(col("e.grade"));
-    let same_grade = col("f.grade").eq(col("e.grade")).and(col("f.sid").eq(col("e.sid")).negate());
-    let joined = join_with(kind, select(e.clone(), above_id), e.rename("f"), same_grade, attrs(&[]));
+    let same_grade = col("f.grade")
+        .eq(col("e.grade"))
+        .and(col("f.sid").eq(col("e.sid")).negate());
+    let joined = join_with(
+        kind,
+        select(e.clone(), above_id),
+        e.rename("f"),
+        same_grade,
+        attrs(&[]),
+    );
     let per_student = group_by(joined, attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
     let n = project(select(per_student, corr("e")), attrs(&["n"]));
     dep_single_join(s, n, Expr::always())
@@ -890,7 +1193,13 @@ fn substitution_beside_a_join_query(kind: JoinKind, s: Rel, e: Rel) -> Rel {
 
 /// The join kinds [`substitution_beside_a_join_query`] is checked with.
 fn kinds_beside_d() -> [JoinKind; 5] {
-    [JoinKind::Inner, JoinKind::Semi, JoinKind::Anti, JoinKind::LeftOuter, JoinKind::Mark("m".into())]
+    [
+        JoinKind::Inner,
+        JoinKind::Semi,
+        JoinKind::Anti,
+        JoinKind::LeftOuter,
+        JoinKind::Mark("m".into()),
+    ]
 }
 
 /// Equalities from above a join reach its left side, for every kind of
@@ -901,9 +1210,17 @@ fn substitution_in_the_left_side_of_a_join() {
         let q = substitution_beside_a_join_query(kind.clone(), students(), exams());
         check_decorrelate(&q);
         let cost_of = |substitute| {
-            cost(&materialise(&check_decorrelate_with(&q, Order::BottomUp, Materialise::Afterwards, substitute)))
+            cost(&materialise(&check_decorrelate_with(
+                &q,
+                Order::BottomUp,
+                Materialise::Afterwards,
+                substitute,
+            )))
         };
-        assert!(cost_of(Substitute::Always) < cost_of(Substitute::Never), "{kind:?}");
+        assert!(
+            cost_of(Substitute::Always) < cost_of(Substitute::Never),
+            "{kind:?}"
+        );
     }
 }
 
@@ -940,7 +1257,12 @@ fn bags_of(rows: &[Vec<Value>], max: usize) -> Vec<Vec<Vec<Value>>> {
 /// Every set of `values`, as one-column rows.
 fn sets_of(values: &[Value]) -> Vec<Vec<Vec<Value>>> {
     (0..1usize << values.len())
-        .map(|mask| (0..values.len()).filter(|i| mask & (1 << i) != 0).map(|i| vec![values[i].clone()]).collect())
+        .map(|mask| {
+            (0..values.len())
+                .filter(|i| mask & (1 << i) != 0)
+                .map(|i| vec![values[i].clone()])
+                .collect()
+        })
         .collect()
 }
 
@@ -961,12 +1283,24 @@ fn sets_of(values: &[Value]) -> Vec<Vec<Vec<Value>>> {
 #[test]
 fn substitution_lemma_on_every_small_table() {
     let values = small_values();
-    let rows: Vec<Vec<Value>> =
-        values.iter().flat_map(|c| values.iter().map(move |v| vec![c.clone(), v.clone()])).collect();
+    let rows: Vec<Vec<Value>> = values
+        .iter()
+        .flat_map(|c| values.iter().map(move |v| vec![c.clone(), v.clone()]))
+        .collect();
     let d_equals_c = || col("d.x").eq(col("r.c"));
-    let s = |t: Rel| map(select(t, col("d.x").coalesce(lit(0)).lt(col("r.v"))), "w", col("r.v").plus(lit(1)));
+    let s = |t: Rel| {
+        map(
+            select(t, col("d.x").coalesce(lit(0)).lt(col("r.v"))),
+            "w",
+            col("r.v").plus(lit(1)),
+        )
+    };
     let grouped = |t: Rel| {
-        group_by(s(t), attrs(&["d.x", "r.c"]), vec![("n", Agg::CountStar), ("total", Agg::Sum("w".into()))])
+        group_by(
+            s(t),
+            attrs(&["d.x", "r.c"]),
+            vec![("n", Agg::CountStar), ("total", Agg::Sum("w".into()))],
+        )
     };
     for r_rows in bags_of(&rows, 3) {
         for d_rows in sets_of(&values) {
@@ -977,11 +1311,19 @@ fn substitution_lemma_on_every_small_table() {
 
             let plain = select(grouped(join(d(), r(), Expr::always())), d_equals_c());
             let through_group_by = select(grouped(substituted()), d_equals_c());
-            assert_eq!(bag(&in_d(through_group_by)), bag(&plain), "group by, R = {r_rows:?}, D = {d_rows:?}");
+            assert_eq!(
+                bag(&in_d(through_group_by)),
+                bag(&plain),
+                "group by, R = {r_rows:?}, D = {d_rows:?}"
+            );
 
             let plain = select(join(d(), r(), Expr::always()), d_equals_c());
             let directly_above = select(substituted(), d_equals_c());
-            assert_eq!(bag(&in_d(directly_above)), bag(&plain), "Lemma 4.2, R = {r_rows:?}, D = {d_rows:?}");
+            assert_eq!(
+                bag(&in_d(directly_above)),
+                bag(&plain),
+                "Lemma 4.2, R = {r_rows:?}, D = {d_rows:?}"
+            );
         }
     }
 }
@@ -998,15 +1340,25 @@ fn substitution_lemma_on_every_small_table() {
 #[test]
 fn decorrelation_on_every_small_table() {
     let ids: Vec<Vec<Value>> = small_values().into_iter().map(|v| vec![v]).collect();
-    let exam_rows: Vec<Vec<Value>> =
-        small_values().into_iter().flat_map(|sid| [1, 2].map(|g| vec![sid.clone(), Value::from(g)])).collect();
+    let exam_rows: Vec<Vec<Value>> = small_values()
+        .into_iter()
+        .flat_map(|sid| [1, 2].map(|g| vec![sid.clone(), Value::from(g)]))
+        .collect();
     let count_bug = |s: Rel, e: Rel| {
-        let n = group_by(select(e, corr("e")), attrs(&[]), vec![("n", Agg::CountStar)]);
+        let n = group_by(
+            select(e, corr("e")),
+            attrs(&[]),
+            vec![("n", Agg::CountStar)],
+        );
         dep_join(s, n, Expr::always())
     };
     let through_group_by = |s: Rel, e: Rel| {
         let above_id = col("s.id").coalesce(lit(0)).lt(col("e.grade"));
-        let per_student = group_by(select(e, above_id), attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
+        let per_student = group_by(
+            select(e, above_id),
+            attrs(&["e.sid"]),
+            vec![("n", Agg::CountStar)],
+        );
         let n = project(select(per_student, corr("e")), attrs(&["n"]));
         dep_single_join(s, n, Expr::always())
     };
@@ -1014,8 +1366,13 @@ fn decorrelation_on_every_small_table() {
         for e_rows in bags_of(&exam_rows, 3) {
             let s = || scan("s", &["id"], s_rows.clone());
             let e = || scan("e", &["sid", "grade"], e_rows.clone());
-            let beside_a_join = substitution_beside_a_join_query(JoinKind::Mark("m".into()), s(), e());
-            let queries = [("count bug", count_bug(s(), e())), ("group by", through_group_by(s(), e())), ("beside a join", beside_a_join)];
+            let beside_a_join =
+                substitution_beside_a_join_query(JoinKind::Mark("m".into()), s(), e());
+            let queries = [
+                ("count bug", count_bug(s(), e())),
+                ("group by", through_group_by(s(), e())),
+                ("beside a join", beside_a_join),
+            ];
             for (name, q) in queries {
                 let expected = bag(&q);
                 for (order, when, substitute) in VARIANTS {

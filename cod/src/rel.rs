@@ -85,7 +85,9 @@ pub fn bag(rel: &Rel) -> Vec<Tuple> {
 /// appearance in the printed tree.
 pub fn explain(rel: &Rel) -> String {
     let fmt_set = |s: Attrs| format!("{{{}}}", s.into_iter().collect::<Vec<_>>().join(", "));
-    print_tree(rel, &|rel| format!("    A={} F={}", fmt_set(rel.attrs()), fmt_set(rel.free())))
+    print_tree(rel, &|rel| {
+        format!("    A={} F={}", fmt_set(rel.attrs()), fmt_set(rel.free()))
+    })
 }
 
 /// Like [`explain`], but only shows `F(T)`, and only where it is not empty.
@@ -123,14 +125,19 @@ fn print_tree(rel: &Rel, details: &dyn Fn(&Rel) -> String) -> String {
                         self.domains.len()
                     }
                 };
-                self.out.push_str(&format!("{indent}{label}#{n}{details}\n"));
+                self.out
+                    .push_str(&format!("{indent}{label}#{n}{details}\n"));
             } else if downcast::<Materialised>(rel).is_some() {
                 if let Some(i) = self.materialised.iter().position(|m| Rc::ptr_eq(m, rel)) {
-                    self.out.push_str(&format!("{indent}→ {label}#{}{details}\n", i + 1));
+                    self.out
+                        .push_str(&format!("{indent}→ {label}#{}{details}\n", i + 1));
                     return;
                 }
                 self.materialised.push(rel.clone());
-                self.out.push_str(&format!("{indent}{label}#{}{details}\n", self.materialised.len()));
+                self.out.push_str(&format!(
+                    "{indent}{label}#{}{details}\n",
+                    self.materialised.len()
+                ));
             } else {
                 self.out.push_str(&format!("{indent}{label}{details}\n"));
             }
@@ -139,7 +146,12 @@ fn print_tree(rel: &Rel, details: &dyn Fn(&Rel) -> String) -> String {
             }
         }
     }
-    let mut printer = Printer { details, domains: Vec::new(), materialised: Vec::new(), out: String::new() };
+    let mut printer = Printer {
+        details,
+        domains: Vec::new(),
+        materialised: Vec::new(),
+        out: String::new(),
+    };
     printer.go(rel, 0);
     printer.out
 }

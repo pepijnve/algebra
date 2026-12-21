@@ -208,7 +208,12 @@ pub enum Substitute {
 /// domains to be materialised afterwards, without substitution. The same as
 /// `decorrelate_with(rel, Order::BottomUp, Materialise::Afterwards, Substitute::Never)`.
 pub fn decorrelate(rel: &Rel) -> Rel {
-    decorrelate_with(rel, Order::BottomUp, Materialise::Afterwards, Substitute::Never)
+    decorrelate_with(
+        rel,
+        Order::BottomUp,
+        Materialise::Afterwards,
+        Substitute::Never,
+    )
 }
 
 /// Remove every dependent join from `rel`, in the given order, materialising
@@ -217,14 +222,20 @@ pub fn decorrelate(rel: &Rel) -> Rel {
 ///
 /// Panics if a dependent join's right side reads the left side inside a
 /// [`Materialised`] node that isn't over a [`Domain`], as [`push_down`] does.
-pub fn decorrelate_with(rel: &Rel, order: Order, materialise: Materialise, substitute: Substitute) -> Rel {
+pub fn decorrelate_with(
+    rel: &Rel,
+    order: Order,
+    materialise: Materialise,
+    substitute: Substitute,
+) -> Rel {
     Unnester::new(order, materialise, substitute).decorrelate(rel)
 }
 
 /// Rewrite one dependent join whose inputs contain no dependent joins, as
 /// [`decorrelate`] does.
 pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
-    Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Never).unnest(dj, &Equalities::default())
+    Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Never)
+        .unnest(dj, &Equalities::default())
 }
 
 /// Return an expression equivalent to `D ⋈dep T`, with no dependent join on
@@ -240,7 +251,11 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
 /// Panics if `T` reads `D` inside a [`Materialised`] node that isn't over a
 /// [`Domain`]: there is no rule to push `D` into it.
 pub fn push_down(d: &Rel, t: &Rel) -> Rel {
-    Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Never).push_down(d, t, &Equalities::default())
+    Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Never).push_down(
+        d,
+        t,
+        &Equalities::default(),
+    )
 }
 
 /// Replace every [`Domain`] by a [`Materialised`] node over it, one for every
@@ -257,11 +272,15 @@ pub fn materialise(rel: &Rel) -> Rel {
     fn go(rel: &Rel, done: &mut Done) -> Rel {
         if let Some(m) = downcast::<Materialised>(rel) {
             if downcast::<Domain>(&m.input).is_some() {
-                return once(&m.input, done, |done| with_inputs(rel, vec![with_materialised_input(&m.input, done)]));
+                return once(&m.input, done, |done| {
+                    with_inputs(rel, vec![with_materialised_input(&m.input, done)])
+                });
             }
         }
         if downcast::<Domain>(rel).is_some() {
-            return once(rel, done, |done| materialised(with_materialised_input(rel, done)));
+            return once(rel, done, |done| {
+                materialised(with_materialised_input(rel, done))
+            });
         }
         let inputs = rel.inputs().iter().map(|i| go(i, done)).collect();
         with_inputs(rel, inputs)
@@ -325,7 +344,13 @@ struct Unnester {
 
 impl Unnester {
     fn new(order: Order, materialise: Materialise, substitute: Substitute) -> Unnester {
-        Unnester { order, materialise, substitute, decorrelated: HashMap::new(), pushed: HashMap::new() }
+        Unnester {
+            order,
+            materialise,
+            substitute,
+            decorrelated: HashMap::new(),
+            pushed: HashMap::new(),
+        }
     }
 
     fn decorrelate(&mut self, rel: &Rel) -> Rel {
@@ -354,7 +379,8 @@ impl Unnester {
             }
         };
         if memoised {
-            self.decorrelated.insert(node(rel), (rel.clone(), done.clone()));
+            self.decorrelated
+                .insert(node(rel), (rel.clone(), done.clone()));
         }
         done
     }
@@ -378,7 +404,13 @@ impl Unnester {
         if !depends_on(&right, &outer) {
             // Top-down, the right side may still contain dependent joins.
             let right = self.decorrelate(&right);
-            return join_with(dj.kind.clone(), dj.left.clone(), right, pred, dj.natural.clone());
+            return join_with(
+                dj.kind.clone(),
+                dj.left.clone(),
+                right,
+                pred,
+                dj.natural.clone(),
+            );
         }
 
         // 2. General unnesting: introduce D and push it down.
@@ -434,7 +466,10 @@ pub fn pull_up_predicates(rel: &Rel, outer: &Attrs) -> (Rel, Vec<Expr>) {
                 lifted.push(pred);
                 pred = Expr::always();
             }
-            return (join_with(JoinKind::Inner, left, right, pred, j.natural.clone()), lifted);
+            return (
+                join_with(JoinKind::Inner, left, right, pred, j.natural.clone()),
+                lifted,
+            );
         }
     }
     (rel.clone(), vec![])
@@ -466,7 +501,10 @@ impl Unnester {
 
         // D ⋈dep σ_p(T)  ≡  σ_p(D ⋈dep T)
         if let Some(s) = downcast::<Select>(t) {
-            return select(self.push_down(d, &s.input, &eq.and(&s.pred)), s.pred.clone());
+            return select(
+                self.push_down(d, &s.input, &eq.and(&s.pred)),
+                s.pred.clone(),
+            );
         }
 
         // D ⋈dep ρ_n(T)  ≡  ρ_{n; keep A(D)}(D ⋈dep T)
@@ -487,7 +525,11 @@ impl Unnester {
             let mut a = p.attrs.clone();
             a.extend(da.iter().cloned());
             let input = self.push_down(d, &p.input, eq);
-            return if p.distinct { set_project(input, a) } else { project(input, a) };
+            return if p.distinct {
+                set_project(input, a)
+            } else {
+                project(input, a)
+            };
         }
 
         if let Some(g) = downcast::<GroupBy>(t) {
@@ -518,7 +560,10 @@ impl Unnester {
                 // ... ≡ (D ⋈dep T1) ⋈_{p ∧ natural D} (D ⋈dep T2)
                 let mut natural = j.natural.clone();
                 natural.extend(da.iter().cloned());
-                let (left, right) = (this.push_down(d, &j.left, left_eq), this.push_down(d, &j.right, right_eq));
+                let (left, right) = (
+                    this.push_down(d, &j.left, left_eq),
+                    this.push_down(d, &j.right, right_eq),
+                );
                 join_with(j.kind.clone(), left, right, j.pred.clone(), natural)
             };
             // The side that D doesn't go into may still contain dependent
@@ -527,7 +572,13 @@ impl Unnester {
                 // D ⋈dep (T1 ⋈_p T2)  ≡  T1 ⋈_p (D ⋈dep T2)      if F(T1) ∩ A(D) = ∅
                 (JoinKind::Inner, false, true) => {
                     let left = self.decorrelate(&j.left);
-                    join_with(j.kind.clone(), left, self.push_down(d, &j.right, right_eq), j.pred.clone(), j.natural.clone())
+                    join_with(
+                        j.kind.clone(),
+                        left,
+                        self.push_down(d, &j.right, right_eq),
+                        j.pred.clone(),
+                        j.natural.clone(),
+                    )
                 }
                 (JoinKind::Inner, true, true) => both(self),
                 // D ⋈dep (T1 ⋈_p T2)  ≡  (D ⋈dep T1) ⋈_p T2      if F(T2) ∩ A(D) = ∅
@@ -535,7 +586,13 @@ impl Unnester {
                 // side, so D must go left even when only the predicate reads it.
                 (_, _, false) => {
                     let right = self.decorrelate(&j.right);
-                    join_with(j.kind.clone(), self.push_down(d, &j.left, left_eq), right, j.pred.clone(), j.natural.clone())
+                    join_with(
+                        j.kind.clone(),
+                        self.push_down(d, &j.left, left_eq),
+                        right,
+                        j.pred.clone(),
+                        j.natural.clone(),
+                    )
                 }
                 // For the other kinds, a dependent right side needs D on both sides.
                 (_, _, true) => both(self),
@@ -546,7 +603,12 @@ impl Unnester {
         // D goes into both sides even if only one reads it, so that both have
         // A(D) and every output tuple is matched within its own binding.
         if let Some(s) = downcast::<SetOp>(t) {
-            return set_op(s.kind, self.push_down(d, &s.left, &none), self.push_down(d, &s.right, &none), s.distinct);
+            return set_op(
+                s.kind,
+                self.push_down(d, &s.left, &none),
+                self.push_down(d, &s.right, &none),
+                s.distinct,
+            );
         }
 
         // D ⋈dep (T1 ⋈dep_p T2)  ≡  (D ⋈dep T1) ⋈dep_p T2      (2024, Lemma 4.18)
@@ -565,7 +627,9 @@ impl Unnester {
         // The projection rule, once for every place that reads the domain.
         if let Some(dom) = downcast::<Domain>(t) {
             let input = dom.input.clone();
-            return self.push_down_once(d, t, |this| domain(this.push_down(d, &input, &Equalities::default())));
+            return self.push_down_once(d, t, |this| {
+                domain(this.push_down(d, &input, &Equalities::default()))
+            });
         }
 
         // D ⋈dep S  ≡  D × materialised(domain(Π_set_{A(S)}(D ⋈dep T)))
@@ -575,7 +639,10 @@ impl Unnester {
                 let projection = downcast::<Project>(&dom.input).expect("a domain is a Π_set");
                 let (input, attrs) = (projection.input.clone(), projection.attrs.clone());
                 return self.push_down_once(d, t, |this| {
-                    let pushed = domain(set_project(this.push_down(d, &input, &Equalities::default()), attrs));
+                    let pushed = domain(set_project(
+                        this.push_down(d, &input, &Equalities::default()),
+                        attrs,
+                    ));
                     join(d.clone(), materialised(pushed), Expr::always())
                 });
             }
@@ -602,7 +669,8 @@ impl Unnester {
             return done.clone();
         }
         let done = rewrite(self);
-        self.pushed.insert(key, (s.clone(), d.clone(), done.clone()));
+        self.pushed
+            .insert(key, (s.clone(), d.clone(), done.clone()));
         done
     }
 }
@@ -613,7 +681,10 @@ fn substituted(da: &Attrs, t: &Rel, eq: &Equalities) -> Option<Rel> {
     let ta = t.attrs();
     let mut mapped = t.clone();
     for a in da {
-        let b = eq.class(a).into_iter().find(|b| ta.contains(b) && !da.contains(b))?;
+        let b = eq
+            .class(a)
+            .into_iter()
+            .find(|b| ta.contains(b) && !da.contains(b))?;
         mapped = map(mapped, a, crate::expr::col(&b));
     }
     Some(mapped)
@@ -685,7 +756,13 @@ fn push_down_scalar_aggregate(d: &Rel, pushed_input: Rel, aggs: &[(String, Agg)]
     let tmp = |n: &str| format!("{n}'");
     let tmp_aggs: Vec<(String, Agg)> = aggs.iter().map(|(n, f)| (tmp(n), f.clone())).collect();
     let grouped = regroup(pushed_input, da.clone(), &tmp_aggs);
-    let mut rel = join_with(JoinKind::LeftOuter, d.clone(), grouped, Expr::always(), da.clone());
+    let mut rel = join_with(
+        JoinKind::LeftOuter,
+        d.clone(),
+        grouped,
+        Expr::always(),
+        da.clone(),
+    );
     let mut keep = da;
     for (n, f) in aggs {
         let padded = crate::expr::col(&tmp(n));
@@ -710,7 +787,11 @@ fn push_down_scalar_aggregate(d: &Rel, pushed_input: Rel, aggs: &[(String, Agg)]
 /// A rewrite that does change the input of a domain must call this once for
 /// that node and give the result to every parent.
 pub fn with_inputs(rel: &Rel, inputs: Vec<Rel>) -> Rel {
-    let unchanged = rel.inputs().iter().zip(&inputs).all(|(old, new)| Rc::ptr_eq(old, new));
+    let unchanged = rel
+        .inputs()
+        .iter()
+        .zip(&inputs)
+        .all(|(old, new)| Rc::ptr_eq(old, new));
     if unchanged {
         return rel.clone();
     }
@@ -722,15 +803,31 @@ pub fn with_inputs(rel: &Rel, inputs: Vec<Rel>) -> Rel {
     } else if let Some(m) = downcast::<Map>(rel) {
         map(one(), &m.name, m.expr.clone())
     } else if let Some(p) = downcast::<Project>(rel) {
-        if p.distinct { set_project(one(), p.attrs.clone()) } else { project(one(), p.attrs.clone()) }
+        if p.distinct {
+            set_project(one(), p.attrs.clone())
+        } else {
+            project(one(), p.attrs.clone())
+        }
     } else if let Some(g) = downcast::<GroupBy>(rel) {
         regroup(one(), g.group.clone(), &g.aggs)
     } else if let Some(j) = downcast::<Join>(rel) {
-        join_with(j.kind.clone(), inputs[0].clone(), inputs[1].clone(), j.pred.clone(), j.natural.clone())
+        join_with(
+            j.kind.clone(),
+            inputs[0].clone(),
+            inputs[1].clone(),
+            j.pred.clone(),
+            j.natural.clone(),
+        )
     } else if let Some(s) = downcast::<SetOp>(rel) {
         set_op(s.kind, inputs[0].clone(), inputs[1].clone(), s.distinct)
     } else if let Some(j) = downcast::<DependentJoin>(rel) {
-        dep_join_with(j.kind.clone(), inputs[0].clone(), inputs[1].clone(), j.pred.clone(), j.natural.clone())
+        dep_join_with(
+            j.kind.clone(),
+            inputs[0].clone(),
+            inputs[1].clone(),
+            j.pred.clone(),
+            j.natural.clone(),
+        )
     } else if downcast::<Domain>(rel).is_some() {
         domain(one())
     } else if downcast::<Materialised>(rel).is_some() {

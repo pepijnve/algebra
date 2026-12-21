@@ -17,8 +17,8 @@
 //!    The same holds for every join kind (semi, anti, left outer...).
 
 mod common;
-use common::*;
 use cod::*;
+use common::*;
 
 fn disjoint(a: &Attrs, b: &Attrs) -> bool {
     a.intersection(b).next().is_none()
@@ -30,7 +30,10 @@ fn disjoint(a: &Attrs, b: &Attrs) -> bool {
 fn uncorrelated_dependent_join_is_a_regular_join() {
     let l = students();
     let r = select(exams(), col("e.grade").lt(lit(3))); // no outer references
-    assert!(disjoint(&l.attrs(), &r.free()), "precondition: A(L) ∩ F(R) = ∅");
+    assert!(
+        disjoint(&l.attrs(), &r.free()),
+        "precondition: A(L) ∩ F(R) = ∅"
+    );
 
     let pred = col("s.id").eq(col("e.sid"));
     let lhs = dep_join(l.clone(), r.clone(), pred.clone());
@@ -57,11 +60,21 @@ fn exists_subquery_semi_join() {
     let q = col("l1.okey").eq(col("l2.okey"));
 
     let lhs = dep_semi_join(l1.clone(), select(l2.clone(), q.clone()), Expr::always());
-    assert_eq!(lhs.inputs()[1].free(), attrs(&["l1.okey"]), "the subquery is correlated");
+    assert_eq!(
+        lhs.inputs()[1].free(),
+        attrs(&["l1.okey"]),
+        "the subquery is correlated"
+    );
 
-    assert!(disjoint(&l1.attrs(), &l2.free()), "precondition after pull-up");
+    assert!(
+        disjoint(&l1.attrs(), &l2.free()),
+        "precondition after pull-up"
+    );
     let rhs = semi_join(l1, l2, q);
-    assert!(rhs.inputs().iter().all(|i| i.free().is_empty()), "no correlation left");
+    assert!(
+        rhs.inputs().iter().all(|i| i.free().is_empty()),
+        "no correlation left"
+    );
 
     assert_equivalent(&lhs, &rhs);
     // With bag semantics, the duplicate okey = 30 row survives; the NULL row

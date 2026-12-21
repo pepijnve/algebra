@@ -105,7 +105,12 @@ impl Expr {
                 out.insert(a.clone());
             }
             Lit(_) => {}
-            Eq(a, b) | Lt(a, b) | IsNotDistinct(a, b) | And(a, b) | Or(a, b) | Add(a, b)
+            Eq(a, b)
+            | Lt(a, b)
+            | IsNotDistinct(a, b)
+            | And(a, b)
+            | Or(a, b)
+            | Add(a, b)
             | Coalesce(a, b) => {
                 a.collect_cols(out);
                 b.collect_cols(out);
@@ -149,7 +154,9 @@ impl Expr {
             Not(a) => a.truth(t).map_or(Value::Null, |b| Value::Bool(!b)),
             Add(a, b) => match (a.eval(t), b.eval(t)) {
                 (Value::Int(x), Value::Int(y)) => Value::Int(x + y),
-                (Value::Null, Value::Int(_) | Value::Null) | (Value::Int(_), Value::Null) => Value::Null,
+                (Value::Null, Value::Int(_) | Value::Null) | (Value::Int(_), Value::Null) => {
+                    Value::Null
+                }
                 (x, y) => panic!("{self}: can't add {x} and {y}"),
             },
             Coalesce(a, b) => match a.eval(t) {
@@ -188,7 +195,9 @@ impl Expr {
     /// Panic unless `a` and `b` have the same type or one is NULL. `Value`
     /// orders values of different types too, but SQL can't compare them.
     fn check_comparable(&self, a: &Value, b: &Value) {
-        let comparable = *a == Value::Null || *b == Value::Null || std::mem::discriminant(a) == std::mem::discriminant(b);
+        let comparable = *a == Value::Null
+            || *b == Value::Null
+            || std::mem::discriminant(a) == std::mem::discriminant(b);
         assert!(comparable, "{self}: can't compare {a} with {b}");
     }
 }

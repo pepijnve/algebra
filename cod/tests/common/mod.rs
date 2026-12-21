@@ -39,13 +39,20 @@ pub fn assert_not_equivalent(lhs: &Rel, rhs: &Rel) -> BagDifference {
         show(&l)
     );
     let diff = bag_difference(&l, &r);
-    print!("only in lhs:\n{}only in rhs:\n{}", show(&diff.only_lhs), show(&diff.only_rhs));
+    print!(
+        "only in lhs:\n{}only in rhs:\n{}",
+        show(&diff.only_lhs),
+        show(&diff.only_rhs)
+    );
     diff
 }
 
 /// Both multiset differences of two sorted bags, in one merge pass.
 fn bag_difference(l: &[Tuple], r: &[Tuple]) -> BagDifference {
-    let mut diff = BagDifference { only_lhs: vec![], only_rhs: vec![] };
+    let mut diff = BagDifference {
+        only_lhs: vec![],
+        only_rhs: vec![],
+    };
     let (mut i, mut j) = (0, 0);
     while i < l.len() || j < r.len() {
         if j == r.len() || (i < l.len() && l[i] < r[j]) {
@@ -79,10 +86,18 @@ pub fn cost(rel: &Rel) -> usize {
             }
             counted.push(rel.clone());
         }
-        let own = if downcast::<Domain>(rel).is_some() { 0 } else { run(rel).len() };
+        let own = if downcast::<Domain>(rel).is_some() {
+            0
+        } else {
+            run(rel).len()
+        };
         own + rel.inputs().iter().map(|i| go(i, counted)).sum::<usize>()
     }
-    assert!(!contains_dependent_join(rel), "cost needs a plan without dependent joins:\n{}", explain(rel));
+    assert!(
+        !contains_dependent_join(rel),
+        "cost needs a plan without dependent joins:\n{}",
+        explain(rel)
+    );
     go(rel, &mut Vec::new())
 }
 

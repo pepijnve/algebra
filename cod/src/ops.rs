@@ -53,7 +53,11 @@ pub struct Scan {
 pub fn scan(alias: &str, columns: &[&str], rows: Vec<Vec<Value>>) -> Rel {
     let names: Vec<Attr> = columns.iter().map(|c| format!("{alias}.{c}")).collect();
     let attrs: Attrs = names.iter().cloned().collect();
-    assert_eq!(attrs.len(), names.len(), "scan {alias}: the columns {columns:?} repeat a name");
+    assert_eq!(
+        attrs.len(),
+        names.len(),
+        "scan {alias}: the columns {columns:?} repeat a name"
+    );
     let tuples = rows
         .into_iter()
         .map(|row| {
@@ -117,12 +121,19 @@ pub fn rename(input: Rel, name: &str) -> Rel {
 ///
 /// Panics if two attributes would get the same name.
 pub fn rename_keeping(input: Rel, name: &str, keep: Attrs) -> Rel {
-    let rename = Rename { input, name: name.to_string(), keep };
+    let rename = Rename {
+        input,
+        name: name.to_string(),
+        keep,
+    };
     let mut renamed: BTreeMap<Attr, Attr> = BTreeMap::new();
     for a in rename.input.attrs() {
         let new = rename.new_name(&a);
         if let Some(other) = renamed.insert(new.clone(), a.clone()) {
-            panic!("{}: both {other} and {a} would be named {new}", rename.label());
+            panic!(
+                "{}: both {other} and {a} would be named {new}",
+                rename.label()
+            );
         }
     }
     Rc::new(rename)
@@ -154,16 +165,28 @@ impl Rename {
 
 impl Relation for Rename {
     fn attrs(&self) -> Attrs {
-        self.input.attrs().iter().map(|a| self.new_name(a)).collect()
+        self.input
+            .attrs()
+            .iter()
+            .map(|a| self.new_name(a))
+            .collect()
     }
     fn free(&self) -> Attrs {
         self.input.free()
     }
     fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
-        let names: BTreeMap<Attr, Attr> =
-            self.input.attrs().iter().map(|a| (a.clone(), self.new_name(a))).collect();
+        let names: BTreeMap<Attr, Attr> = self
+            .input
+            .attrs()
+            .iter()
+            .map(|a| (a.clone(), self.new_name(a)))
+            .collect();
         Box::new(self.input.eval(env).map(move |t| {
-            Tuple(t.0.into_iter().map(|(a, v)| (names[&a].clone(), v)).collect())
+            Tuple(
+                t.0.into_iter()
+                    .map(|(a, v)| (names[&a].clone(), v))
+                    .collect(),
+            )
         }))
     }
     fn label(&self) -> String {
@@ -249,8 +272,15 @@ pub struct Map {
 ///
 /// Panics if `input` already has an attribute `name`.
 pub fn map(input: Rel, name: &str, expr: Expr) -> Rel {
-    assert!(!input.attrs().contains(name), "χ[{name}: {expr}]: the input already has an attribute {name}");
-    Rc::new(Map { input, name: name.to_string(), expr })
+    assert!(
+        !input.attrs().contains(name),
+        "χ[{name}: {expr}]: the input already has an attribute {name}"
+    );
+    Rc::new(Map {
+        input,
+        name: name.to_string(),
+        expr,
+    })
 }
 
 impl Relation for Map {
@@ -316,9 +346,22 @@ pub fn set_project(input: Rel, attrs: Attrs) -> Rel {
 }
 
 fn projection(input: Rel, attrs: Attrs, distinct: bool) -> Rel {
-    let projection = Project { input, attrs, distinct };
-    let missing: Attrs = projection.attrs.difference(&projection.input.attrs()).cloned().collect();
-    assert!(missing.is_empty(), "{}: the input has no attribute {}", projection.label(), set_str(&missing));
+    let projection = Project {
+        input,
+        attrs,
+        distinct,
+    };
+    let missing: Attrs = projection
+        .attrs
+        .difference(&projection.input.attrs())
+        .cloned()
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "{}: the input has no attribute {}",
+        projection.label(),
+        set_str(&missing)
+    );
     Rc::new(projection)
 }
 
@@ -387,10 +430,16 @@ impl Agg {
     pub fn compute(&self, group: &[Tuple]) -> Value {
         let values = || {
             let a = self.input_attr().unwrap();
-            group.iter().map(move |t| t.get(a).unwrap().clone()).filter(|v| *v != Value::Null)
+            group
+                .iter()
+                .map(move |t| t.get(a).unwrap().clone())
+                .filter(|v| *v != Value::Null)
         };
         let comparable = |values: Vec<Value>| {
-            if let Some([x, y]) = values.windows(2).find(|w| std::mem::discriminant(&w[0]) != std::mem::discriminant(&w[1])) {
+            if let Some([x, y]) = values
+                .windows(2)
+                .find(|w| std::mem::discriminant(&w[0]) != std::mem::discriminant(&w[1]))
+            {
                 panic!("{self}: can't compare {x} with {y}");
             }
             values.into_iter()
@@ -452,13 +501,26 @@ pub fn group_by(input: Rel, group: Attrs, aggs: Vec<(&str, Agg)>) -> Rel {
     let g = GroupBy { input, group, aggs };
     let input_attrs = g.input.attrs();
     let missing: Attrs = g.group.difference(&input_attrs).cloned().collect();
-    assert!(missing.is_empty(), "{}: the input has no attribute {}", g.label(), set_str(&missing));
+    assert!(
+        missing.is_empty(),
+        "{}: the input has no attribute {}",
+        g.label(),
+        set_str(&missing)
+    );
     let mut names = g.group.clone();
     for (name, f) in &g.aggs {
         if let Some(a) = f.input_attr() {
-            assert!(input_attrs.contains(a), "{}: the input has no attribute {a}", g.label());
+            assert!(
+                input_attrs.contains(a),
+                "{}: the input has no attribute {a}",
+                g.label()
+            );
         }
-        assert!(names.insert(name.clone()), "{}: two attributes are named {name}", g.label());
+        assert!(
+            names.insert(name.clone()),
+            "{}: two attributes are named {name}",
+            g.label()
+        );
     }
     Rc::new(g)
 }
@@ -558,13 +620,34 @@ fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple>
         .filter(|r| j.natural.iter().all(|a| l.get(a) == r.get(a)))
         .map(|r| l.concat(r))
         .collect();
-    let matches: Vec<Tuple> =
-        candidates.iter().filter(|lr| j.pred.holds(&env.concat(lr))).cloned().collect();
+    let matches: Vec<Tuple> = candidates
+        .iter()
+        .filter(|lr| j.pred.holds(&env.concat(lr)))
+        .cloned()
+        .collect();
     match &j.kind {
         JoinKind::Inner => matches,
-        JoinKind::Semi => if matches.is_empty() { vec![] } else { vec![l.clone()] },
-        JoinKind::Anti => if matches.is_empty() { vec![l.clone()] } else { vec![] },
-        JoinKind::LeftOuter => if matches.is_empty() { vec![padded(j, l)] } else { matches },
+        JoinKind::Semi => {
+            if matches.is_empty() {
+                vec![]
+            } else {
+                vec![l.clone()]
+            }
+        }
+        JoinKind::Anti => {
+            if matches.is_empty() {
+                vec![l.clone()]
+            } else {
+                vec![]
+            }
+        }
+        JoinKind::LeftOuter => {
+            if matches.is_empty() {
+                vec![padded(j, l)]
+            } else {
+                matches
+            }
+        }
         JoinKind::Single => match matches.len() {
             0 => vec![padded(j, l)],
             1 => matches,
@@ -640,9 +723,16 @@ fn check_join(label: &str, kind: &JoinKind, left: &Rel, right: &Rel, natural: &A
         set_str(&unmatched)
     );
     let missing: Attrs = natural.difference(&shared).cloned().collect();
-    assert!(missing.is_empty(), "{label}: natural join on {}, which not both sides have", set_str(&missing));
+    assert!(
+        missing.is_empty(),
+        "{label}: natural join on {}, which not both sides have",
+        set_str(&missing)
+    );
     if let JoinKind::Mark(marker) = kind {
-        assert!(!l.contains(marker), "{label}: the left side already has an attribute {marker}");
+        assert!(
+            !l.contains(marker),
+            "{label}: the left side already has an attribute {marker}"
+        );
     }
 }
 
@@ -662,7 +752,11 @@ fn join_label(kind: &JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> Strin
     if natural.is_empty() {
         format!("{}{dep}[{pred}]", kind.symbol())
     } else {
-        format!("{}{dep}[{pred}; natural {}]", kind.symbol(), set_str(natural))
+        format!(
+            "{}{dep}[{pred}; natural {}]",
+            kind.symbol(),
+            set_str(natural)
+        )
     }
 }
 
@@ -690,8 +784,20 @@ pub struct Join {
 /// `natural` has an attribute that one side lacks, or if a mark join's
 /// marker is an attribute of `left`.
 pub fn join_with(kind: JoinKind, left: Rel, right: Rel, pred: Expr, natural: Attrs) -> Rel {
-    check_join(&join_label(&kind, false, &pred, &natural), &kind, &left, &right, &natural);
-    Rc::new(Join { kind, left, right, pred, natural })
+    check_join(
+        &join_label(&kind, false, &pred, &natural),
+        &kind,
+        &left,
+        &right,
+        &natural,
+    );
+    Rc::new(Join {
+        kind,
+        left,
+        right,
+        pred,
+        natural,
+    })
 }
 /// `left ⋈_pred right`: an inner join. With [`Expr::always`] as the
 /// predicate, it is a cross product.
@@ -718,7 +824,13 @@ pub fn single_join(left: Rel, right: Rel, pred: Expr) -> Rel {
 }
 /// `left ⋈ᴹ_pred right`, adding the marker attribute `marker`.
 pub fn mark_join(left: Rel, right: Rel, marker: &str, pred: Expr) -> Rel {
-    join_with(JoinKind::Mark(marker.to_string()), left, right, pred, Attrs::new())
+    join_with(
+        JoinKind::Mark(marker.to_string()),
+        left,
+        right,
+        pred,
+        Attrs::new(),
+    )
 }
 
 impl Relation for Join {
@@ -784,8 +896,20 @@ pub struct DependentJoin {
 ///
 /// Panics in the same cases as [`join_with`].
 pub fn dep_join_with(kind: JoinKind, left: Rel, right: Rel, pred: Expr, natural: Attrs) -> Rel {
-    check_join(&join_label(&kind, true, &pred, &natural), &kind, &left, &right, &natural);
-    Rc::new(DependentJoin { kind, left, right, pred, natural })
+    check_join(
+        &join_label(&kind, true, &pred, &natural),
+        &kind,
+        &left,
+        &right,
+        &natural,
+    );
+    Rc::new(DependentJoin {
+        kind,
+        left,
+        right,
+        pred,
+        natural,
+    })
 }
 /// `left ⋈dep_pred right`: the dependent form of [`join`].
 pub fn dep_join(left: Rel, right: Rel, pred: Expr) -> Rel {
@@ -810,7 +934,13 @@ pub fn dep_single_join(left: Rel, right: Rel, pred: Expr) -> Rel {
 /// The dependent form of [`mark_join`], for a predicate subquery such as
 /// `EXISTS` inside an `OR`.
 pub fn dep_mark_join(left: Rel, right: Rel, marker: &str, pred: Expr) -> Rel {
-    dep_join_with(JoinKind::Mark(marker.to_string()), left, right, pred, Attrs::new())
+    dep_join_with(
+        JoinKind::Mark(marker.to_string()),
+        left,
+        right,
+        pred,
+        Attrs::new(),
+    )
 }
 
 impl Relation for DependentJoin {
@@ -893,7 +1023,12 @@ pub struct SetOp {
 ///
 /// Panics if `left` and `right` have different attributes.
 pub fn set_op(kind: SetOpKind, left: Rel, right: Rel, distinct: bool) -> Rel {
-    let op = SetOp { kind, left, right, distinct };
+    let op = SetOp {
+        kind,
+        left,
+        right,
+        distinct,
+    };
     assert_eq!(
         op.left.attrs(),
         op.right.attrs(),
@@ -948,7 +1083,11 @@ impl Relation for SetOp {
 
         let (kind, distinct) = (self.kind, self.distinct);
         Box::new(counts.into_iter().flat_map(move |(t, (a, b))| {
-            let (a, b) = if distinct { (a.min(1), b.min(1)) } else { (a, b) };
+            let (a, b) = if distinct {
+                (a.min(1), b.min(1))
+            } else {
+                (a, b)
+            };
             let n = match kind {
                 SetOpKind::Union => a + b,
                 SetOpKind::Intersect => a.min(b),
@@ -964,7 +1103,11 @@ impl Relation for SetOp {
             SetOpKind::Intersect => "∩",
             SetOpKind::Except => "∖",
         };
-        if self.distinct { format!("{symbol}_set") } else { symbol.to_string() }
+        if self.distinct {
+            format!("{symbol}_set")
+        } else {
+            symbol.to_string()
+        }
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
@@ -1042,7 +1185,10 @@ pub struct Materialised {
 /// has rows for each binding of those attributes, and computes them once for
 /// each binding.
 pub fn materialised(input: Rel) -> Rel {
-    Rc::new(Materialised { input, cache: RefCell::new(BTreeMap::new()) })
+    Rc::new(Materialised {
+        input,
+        cache: RefCell::new(BTreeMap::new()),
+    })
 }
 
 impl Relation for Materialised {

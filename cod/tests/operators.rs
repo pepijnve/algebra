@@ -1,8 +1,8 @@
 //! The basic operators, and the A(T) / F(T) bookkeeping.
 
 mod common;
-use common::*;
 use cod::*;
+use common::*;
 
 #[test]
 fn scan_produces_qualified_attributes_and_has_no_free_variables() {
@@ -58,7 +58,17 @@ fn projection_keeps_duplicates_and_set_projection_removes_them() {
     let bag_p = project(exams(), attrs(&["e.sid"]));
     let set_p = set_project(exams(), attrs(&["e.sid"]));
     let sids = |rows| bag(&scan("e", &["sid"], rows));
-    assert_eq!(bag(&bag_p), sids(vec![row![1], row![1], row![1], row![2], row![2], row![Value::Null]]));
+    assert_eq!(
+        bag(&bag_p),
+        sids(vec![
+            row![1],
+            row![1],
+            row![1],
+            row![2],
+            row![2],
+            row![Value::Null]
+        ])
+    );
     assert_eq!(bag(&set_p), sids(vec![row![1], row![2], row![Value::Null]]));
 }
 
@@ -69,11 +79,17 @@ fn not_equivalent_returns_the_copies_each_side_has_extra() {
     let sids = |rows| bag(&scan("e", &["sid"], rows));
     assert_eq!(
         assert_not_equivalent(&bag_p, &set_p),
-        BagDifference { only_lhs: sids(vec![row![1], row![1], row![2]]), only_rhs: vec![] }
+        BagDifference {
+            only_lhs: sids(vec![row![1], row![1], row![2]]),
+            only_rhs: vec![]
+        }
     );
     assert_eq!(
         assert_not_equivalent(&set_p, &bag_p),
-        BagDifference { only_lhs: vec![], only_rhs: sids(vec![row![1], row![1], row![2]]) }
+        BagDifference {
+            only_lhs: vec![],
+            only_rhs: sids(vec![row![1], row![1], row![2]])
+        }
     );
 }
 
@@ -85,7 +101,11 @@ fn not_equivalent_fails_on_equal_bags() {
 
 #[test]
 fn set_projection_treats_nulls_as_equal() {
-    let t = scan("t", &["a"], vec![row![Value::Null], row![Value::Null], row![1]]);
+    let t = scan(
+        "t",
+        &["a"],
+        vec![row![Value::Null], row![Value::Null], row![1]],
+    );
     assert_eq!(run(&set_project(t, attrs(&["t.a"]))).len(), 2);
 }
 
@@ -130,15 +150,28 @@ fn explain_shows_attributes_and_free_variables() {
 /// `(SELECT e.grade FROM exams e WHERE e.sid = s.id AND e.course = c)` as a
 /// single join, keeping each student's name and that grade.
 fn grade_in(course: &str) -> Rel {
-    let on = col("s.id").eq(col("e.sid")).and(col("e.course").eq(lit(course)));
-    project(single_join(students(), exams(), on), attrs(&["s.name", "e.grade"]))
+    let on = col("s.id")
+        .eq(col("e.sid"))
+        .and(col("e.course").eq(lit(course)));
+    project(
+        single_join(students(), exams(), on),
+        attrs(&["s.name", "e.grade"]),
+    )
 }
 
 /// Rows of `s.name` and one more attribute, sorted like `bag`.
 fn names_with(attr: &str, rows: &[(&str, Value)]) -> Vec<Tuple> {
     let mut out: Vec<Tuple> = rows
         .iter()
-        .map(|(n, v)| Tuple([("s.name".to_string(), Value::from(*n)), (attr.to_string(), v.clone())].into()))
+        .map(|(n, v)| {
+            Tuple(
+                [
+                    ("s.name".to_string(), Value::from(*n)),
+                    (attr.to_string(), v.clone()),
+                ]
+                .into(),
+            )
+        })
         .collect();
     out.sort();
     out
@@ -149,7 +182,15 @@ fn single_join_pads_a_student_without_a_match_with_nulls() {
     // Only Bob took AI. The AI exam with a NULL sid matches nobody.
     assert_eq!(
         bag(&grade_in("AI")),
-        names_with("e.grade", &[("Ann", Value::Null), ("Bob", Value::Int(5)), ("Cid", Value::Null), ("Dee", Value::Null)])
+        names_with(
+            "e.grade",
+            &[
+                ("Ann", Value::Null),
+                ("Bob", Value::Int(5)),
+                ("Cid", Value::Null),
+                ("Dee", Value::Null)
+            ]
+        )
     );
 }
 
@@ -163,14 +204,20 @@ fn single_join_fails_when_a_student_has_two_matches() {
 #[test]
 fn explain_shows_the_single_join() {
     let text = explain(&grade_in("AI"));
-    assert!(text.contains("⟕¹[(s.id = e.sid AND e.course = 'AI')]"), "{text}");
+    assert!(
+        text.contains("⟕¹[(s.id = e.sid AND e.course = 'AI')]"),
+        "{text}"
+    );
 }
 
 /// `s.id = ANY (SELECT e.sid FROM exams e WHERE e.course = c) AS took` as a
 /// mark join, keeping each student's name and the marker.
 fn took(course: &str) -> Rel {
     let in_course = select(exams(), col("e.course").eq(lit(course)));
-    project(mark_join(students(), in_course, "took", col("s.id").eq(col("e.sid"))), attrs(&["s.name", "took"]))
+    project(
+        mark_join(students(), in_course, "took", col("s.id").eq(col("e.sid"))),
+        attrs(&["s.name", "took"]),
+    )
 }
 
 #[test]
@@ -180,7 +227,12 @@ fn mark_join_marks_every_student_true_false_or_null() {
         bag(&took("DB")),
         names_with(
             "took",
-            &[("Ann", Value::Bool(true)), ("Bob", Value::Bool(true)), ("Cid", Value::Bool(false)), ("Dee", Value::Null)]
+            &[
+                ("Ann", Value::Bool(true)),
+                ("Bob", Value::Bool(true)),
+                ("Cid", Value::Bool(false)),
+                ("Dee", Value::Null)
+            ]
         )
     );
 }
@@ -191,7 +243,15 @@ fn mark_join_is_null_without_a_match_if_a_right_value_is_null() {
     // comparison with the NULL sid is unknown.
     assert_eq!(
         bag(&took("AI")),
-        names_with("took", &[("Ann", Value::Null), ("Bob", Value::Bool(true)), ("Cid", Value::Null), ("Dee", Value::Null)])
+        names_with(
+            "took",
+            &[
+                ("Ann", Value::Null),
+                ("Bob", Value::Bool(true)),
+                ("Cid", Value::Null),
+                ("Dee", Value::Null)
+            ]
+        )
     );
 }
 
@@ -212,12 +272,19 @@ fn explain_shows_the_mark_join_and_its_marker() {
 /// Student ids from all exams (1, 1, 1, 2, 2, NULL) and from AI exams (2, NULL).
 fn all_and_ai_sids() -> (Rel, Rel) {
     let sids = |e: Rel| project(e, attrs(&["e.sid"]));
-    (sids(exams()), sids(select(exams(), col("e.course").eq(lit("AI")))))
+    (
+        sids(exams()),
+        sids(select(exams(), col("e.course").eq(lit("AI")))),
+    )
 }
 
 /// A bag of `e.sid` values.
 fn sids(values: Vec<Value>) -> Vec<Tuple> {
-    bag(&scan("e", &["sid"], values.into_iter().map(|v| vec![v]).collect()))
+    bag(&scan(
+        "e",
+        &["sid"],
+        values.into_iter().map(|v| vec![v]).collect(),
+    ))
 }
 
 #[test]
@@ -230,12 +297,24 @@ fn set_operations_count_copies_and_match_null_with_null() {
         bag(&union_all(all.clone(), ai.clone())),
         sids(vec![i(1), i(1), i(1), i(2), i(2), i(2), null(), null()])
     );
-    assert_eq!(bag(&intersect_all(all.clone(), ai.clone())), sids(vec![i(2), null()]));
-    assert_eq!(bag(&except_all(all.clone(), ai.clone())), sids(vec![i(1), i(1), i(1), i(2)]));
+    assert_eq!(
+        bag(&intersect_all(all.clone(), ai.clone())),
+        sids(vec![i(2), null()])
+    );
+    assert_eq!(
+        bag(&except_all(all.clone(), ai.clone())),
+        sids(vec![i(1), i(1), i(1), i(2)])
+    );
     // Set forms: each tuple at most once. EXCEPT drops 2 entirely because
     // the AI exams contain it, even though the bag form keeps one copy.
-    assert_eq!(bag(&union(all.clone(), ai.clone())), sids(vec![i(1), i(2), null()]));
-    assert_eq!(bag(&intersect(all.clone(), ai.clone())), sids(vec![i(2), null()]));
+    assert_eq!(
+        bag(&union(all.clone(), ai.clone())),
+        sids(vec![i(1), i(2), null()])
+    );
+    assert_eq!(
+        bag(&intersect(all.clone(), ai.clone())),
+        sids(vec![i(2), null()])
+    );
     assert_eq!(bag(&except(all, ai)), sids(vec![i(1)]));
 }
 
@@ -296,7 +375,10 @@ fn a_projection_keeps_only_attributes_its_input_has() {
 /// domain in order of appearance.
 #[test]
 fn explain_numbers_domains_in_order_of_appearance() {
-    let cs = domain(set_project(select(students(), col("s.major").eq(lit("CS"))), attrs(&["s.id"])));
+    let cs = domain(set_project(
+        select(students(), col("s.major").eq(lit("CS"))),
+        attrs(&["s.id"]),
+    ));
     let all = domain(set_project(students(), attrs(&["s.id"])));
     let q = union_all(all.clone(), union_all(cs.clone(), union_all(cs, all)));
     assert_eq!(
@@ -327,8 +409,14 @@ fn explain_numbers_domains_in_order_of_appearance() {
 fn materialised_gives_every_binding_its_own_rows() {
     // Each student's courses, read twice: once from the cache.
     let twice = |c: Rel| dep_join(students(), union_all(c.clone(), c), Expr::always());
-    let courses = materialised(project(select(exams(), col("e.sid").eq(col("s.id"))), attrs(&["e.course"])));
-    let recomputed = project(select(exams(), col("e.sid").eq(col("s.id"))), attrs(&["e.course"]));
+    let courses = materialised(project(
+        select(exams(), col("e.sid").eq(col("s.id"))),
+        attrs(&["e.course"]),
+    ));
+    let recomputed = project(
+        select(exams(), col("e.sid").eq(col("s.id"))),
+        attrs(&["e.course"]),
+    );
     assert_eq!(bag(&twice(courses)), bag(&twice(recomputed)));
 }
 
@@ -373,12 +461,20 @@ fn a_predicate_that_is_not_a_boolean_panics() {
 #[should_panic(expected = "min(t.x): can't compare 1 with 'a'")]
 fn min_of_values_of_two_types_panics() {
     let t = scan("t", &["x"], vec![row![1], row!["a"]]);
-    run(&group_by(t, attrs(&[]), vec![("m", Agg::Min("t.x".into()))]));
+    run(&group_by(
+        t,
+        attrs(&[]),
+        vec![("m", Agg::Min("t.x".into()))],
+    ));
 }
 
 #[test]
 fn null_fits_every_type() {
     let t = scan("t", &["x"], vec![row![Value::Null]]);
-    let q = map(select(t, col("t.x").lt(lit("a")).negate()), "y", col("t.x").plus(lit(1)));
+    let q = map(
+        select(t, col("t.x").lt(lit("a")).negate()),
+        "y",
+        col("t.x").plus(lit(1)),
+    );
     assert!(run(&q).is_empty());
 }
