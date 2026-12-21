@@ -107,7 +107,7 @@ fn introduction_count_bug_teaser() {
 
 #[test]
 fn iterator_filters_merge() {
-    let xs = vec![4, 1, 3, 2];
+    let xs = [4, 1, 3, 2];
     let two_filters: Vec<i32> = xs.iter().copied()
         .filter(|&x| x > 1)
         .filter(|&x| x < 4)
@@ -424,7 +424,7 @@ fn projection_first_rewrite() {
 #[test]
 fn projection_first_rewrite_with_iterators() {
     struct Exam { sid: Option<i64>, course: &'static str, grade: i64 }
-    let exams = vec![
+    let exams = [
         Exam { sid: Some(1), course: "DB", grade: 2 },
         Exam { sid: Some(1), course: "DB", grade: 2 },
         Exam { sid: Some(1), course: "OS", grade: 4 },

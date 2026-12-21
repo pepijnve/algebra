@@ -132,7 +132,7 @@ Rust's iterators already come with laws of the same kind as the integer laws.
 Two filters in a row keep the same elements as one filter on both conditions:
 
 ```rust
-let xs = vec![4, 1, 3, 2];
+let xs = [4, 1, 3, 2];
 let two_filters: Vec<i32> = xs.iter().copied()
     .filter(|&x| x > 1)
     .filter(|&x| x < 4)
