@@ -292,3 +292,15 @@ tr.hi td {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Expression trees from the diagram crate, included from src/diagrams.
+   They draw their glyphs in black, so they take the text colour here to
+   follow the light and dark themes. */
+svg.plan-diagram {
+    display: block;
+    margin: 1.5em auto;
+}
+svg.plan-diagram text,
+svg.plan-diagram rect {
+    fill: currentColor;
+}

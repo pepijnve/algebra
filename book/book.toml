@@ -7,7 +7,8 @@ src = "src"
 after = ["links"]
 # macros.txt defines symbols KaTeX lacks (\leftouterjoin, \antijoin) and \str{...},
 # a quoted string with straight quotes. It builds the symbols from glyphs of KaTeX's
-# own fonts, so they don't depend on the reader's fonts.
+# own fonts, so they don't depend on the reader's fonts. The diagram crate reads
+# the same file.
 macros = "macros.txt"
 
 [output.html]

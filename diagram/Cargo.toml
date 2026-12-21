@@ -1,0 +1,12 @@
+[package]
+name = "diagram"
+version = "0.1.0"
+edition = "2021"
+description = "Draws cod expressions as compact tree diagrams in SVG, with LaTeX labels laid out by RaTeX"
+
+[dependencies]
+cod = { path = "../cod" }
+ratex-layout = "0.1.16"
+ratex-parser = "0.1.16"
+ratex-svg = { version = "0.1.16", features = ["standalone", "embed-fonts"] }
+ratex-types = "0.1.16"
