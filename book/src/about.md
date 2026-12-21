@@ -59,6 +59,8 @@ It's deliberately separate from DataFusion, so that the ideas aren't hidden behi
 The library is written to be easy to read rather than fast: joins are nested loops, and values are cloned freely to keep lifetimes out of the way.
 Every code snippet in the book is also a test in the library (`tests/book.rs`), so the text can't drift from the code.
 The tests also check, on the example tables, the results the book quotes and the laws it states.
+The [API documentation of `cod`](api/cod/index.html) describes every type and function in the library.
+It starts with a tour of the library, whose examples are tests too.
 
 ## Prerequisites
 
