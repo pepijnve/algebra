@@ -100,6 +100,9 @@ impl Relation for Scan {
     fn latex(&self) -> String {
         latex_name(&self.alias)
     }
+    fn describe(&self) -> String {
+        format!("Scan: reads all rows of the table {}.", self.alias)
+    }
     fn inputs(&self) -> Vec<Rel> {
         vec![]
     }
@@ -221,6 +224,20 @@ impl Relation for Rename {
             )
         }
     }
+    fn describe(&self) -> String {
+        let rename = format!(
+            "Rename: gives the attributes of its input the prefix {0}., so that x.col becomes {0}.col",
+            self.name
+        );
+        if self.keep.is_empty() {
+            format!("{rename}. The rows are unchanged.")
+        } else {
+            format!(
+                "{rename}, except {}, which keep their names. The rows are unchanged.",
+                set_str(&self.keep)
+            )
+        }
+    }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
     }
@@ -271,6 +288,12 @@ impl Relation for Select {
     }
     fn latex(&self) -> String {
         format!("\\sigma_{{{}}}", self.pred.latex())
+    }
+    fn describe(&self) -> String {
+        format!(
+            "Selection: keeps the rows of its input where {} is true.",
+            self.pred
+        )
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
@@ -338,6 +361,12 @@ impl Relation for Map {
             "\\chi_{{{} : {}}}",
             latex_name(&self.name),
             self.expr.latex()
+        )
+    }
+    fn describe(&self) -> String {
+        format!(
+            "Map: adds the attribute {} to each row of its input, computed as {}.",
+            self.name, self.expr
         )
     }
     fn inputs(&self) -> Vec<Rel> {
@@ -431,6 +460,19 @@ impl Relation for Project {
             ""
         };
         format!("\\Pi{set}_{{{}}}", set_latex(&self.attrs))
+    }
+    fn describe(&self) -> String {
+        if self.distinct {
+            format!(
+                "Set projection: keeps only the attributes {} of each row, and removes duplicate rows.",
+                set_str(&self.attrs)
+            )
+        } else {
+            format!(
+                "Projection: keeps only the attributes {} of each row. Duplicate rows are kept.",
+                set_str(&self.attrs)
+            )
+        }
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
@@ -622,6 +664,25 @@ impl Relation for GroupBy {
             set_latex(&self.group),
             aggs.join(", ")
         )
+    }
+    fn describe(&self) -> String {
+        let aggs: Vec<String> = self
+            .aggs
+            .iter()
+            .map(|(n, f)| format!("{n} = {f}"))
+            .collect();
+        if self.group.is_empty() {
+            format!(
+                "Aggregation: computes {} over all rows of its input, as one row, also when the input is empty.",
+                aggs.join(", ")
+            )
+        } else {
+            format!(
+                "Grouping: groups the rows of its input by {}, and computes {} for each group, one row per group.",
+                set_str(&self.group),
+                aggs.join(", ")
+            )
+        }
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
@@ -879,6 +940,79 @@ fn join_latex(kind: &JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> Strin
     out
 }
 
+/// A join's name for [`Relation::describe`], such as `Left outer join`, and
+/// what it does with each left row, as a phrase that follows "it".
+fn join_describe(
+    kind: &JoinKind,
+    dep: bool,
+    pred: &Expr,
+    natural: &Attrs,
+) -> (&'static str, String) {
+    // A dependent join's right input is evaluated for each left row.
+    let right = if dep {
+        "right row produced for it"
+    } else {
+        "row of the right input"
+    };
+    let mut conditions = Vec::new();
+    if !matches!(pred, Expr::Lit(Value::Bool(true))) {
+        conditions.push(format!("{pred} is true"));
+    }
+    if !natural.is_empty() {
+        conditions.push(format!(
+            "the values of {} are equal on both sides (NULL equals NULL)",
+            set_str(natural)
+        ));
+    }
+    let condition = if conditions.is_empty() {
+        String::new()
+    } else {
+        format!(" where {}", conditions.join(" and "))
+    };
+    // Every kind is listed, so that a new kind needs a description.
+    match kind {
+        JoinKind::Inner if !dep && condition.is_empty() => (
+            "Cross product",
+            format!("pairs each row of the left input with each {right}"),
+        ),
+        JoinKind::Inner => (
+            "Join",
+            format!("pairs each row of the left input with each {right}{condition}"),
+        ),
+        JoinKind::Semi => (
+            "Semi join",
+            format!("keeps each row of the left input that has at least one {right}{condition}"),
+        ),
+        JoinKind::Anti => (
+            "Anti join",
+            format!("keeps each row of the left input that has no {right}{condition}"),
+        ),
+        JoinKind::LeftOuter => (
+            "Left outer join",
+            format!(
+                "pairs each row of the left input with each {right}{condition}, \
+                 and keeps a left row without such a match, with NULL for the attributes of the right input"
+            ),
+        ),
+        JoinKind::Single => (
+            "Single join",
+            format!(
+                "pairs each row of the left input with the one {right}{condition}, \
+                 or with NULLs if there is none; more than one is an error. \
+                 A scalar subquery is translated into this join"
+            ),
+        ),
+        JoinKind::Mark(marker) => (
+            "Mark join",
+            format!(
+                "keeps each row of the left input once, and adds the attribute {marker}: \
+                 true if there is a {right}{condition}, NULL if there is none but the \
+                 condition is unknown for some, and false otherwise"
+            ),
+        ),
+    }
+}
+
 // --- Regular join  L ⋈_p R ---------------------------------------------------
 
 /// A regular join. The right side is evaluated once, in the same
@@ -984,6 +1118,10 @@ impl Relation for Join {
     }
     fn latex(&self) -> String {
         join_latex(&self.kind, false, &self.pred, &self.natural)
+    }
+    fn describe(&self) -> String {
+        let (name, what) = join_describe(&self.kind, false, &self.pred, &self.natural);
+        format!("{name}: {what}.")
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
@@ -1098,6 +1236,24 @@ impl Relation for DependentJoin {
     }
     fn latex(&self) -> String {
         join_latex(&self.kind, true, &self.pred, &self.natural)
+    }
+    fn describe(&self) -> String {
+        let (name, what) = join_describe(&self.kind, true, &self.pred, &self.natural);
+        let read: Attrs = self
+            .right
+            .free()
+            .intersection(&self.left.attrs())
+            .cloned()
+            .collect();
+        let read = if read.is_empty() {
+            String::new()
+        } else {
+            format!(", reading {} from that row", set_str(&read))
+        };
+        format!(
+            "Dependent {}: evaluates the right input once for each row of the left input{read}. Then it {what}.",
+            name.to_lowercase()
+        )
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
@@ -1246,6 +1402,25 @@ impl Relation for SetOp {
             symbol.to_string()
         }
     }
+    fn describe(&self) -> String {
+        let what = match (self.kind, self.distinct) {
+            (SetOpKind::Union, false) => "Union: the rows of both inputs, duplicates included",
+            (SetOpKind::Union, true) => "Set union: the rows of both inputs, without duplicates",
+            (SetOpKind::Intersect, false) => {
+                "Intersection: the rows that are in both inputs, each as often as in the input that has it fewer times"
+            }
+            (SetOpKind::Intersect, true) => {
+                "Set intersection: the rows that are in both inputs, without duplicates"
+            }
+            (SetOpKind::Except, false) => {
+                "Difference: the rows of the left input, with one copy of a row removed for each copy of it in the right input"
+            }
+            (SetOpKind::Except, true) => {
+                "Set difference: the rows of the left input that are not in the right input, without duplicates"
+            }
+        };
+        format!("{what}.")
+    }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
     }
@@ -1296,6 +1471,14 @@ impl Relation for Domain {
     }
     fn latex(&self) -> String {
         "D".to_string()
+    }
+    fn describe(&self) -> String {
+        format!(
+            "Domain: the distinct values of {}, the outer attributes that a correlated subquery reads. \
+             The subquery is computed for each of these values rather than for each outer row, \
+             and joined back to the outer rows on them.",
+            set_str(&self.attrs())
+        )
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
@@ -1353,6 +1536,17 @@ impl Relation for Materialised {
     }
     fn latex(&self) -> String {
         "\\mathrm{materialised}".to_string()
+    }
+    fn describe(&self) -> String {
+        let free = self.free();
+        let once = if free.is_empty() {
+            "once".to_string()
+        } else {
+            format!("once for each value of {}", set_str(&free))
+        };
+        format!(
+            "Materialised: computes its input {once} and keeps the rows, so that every place that reads this node reuses them."
+        )
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]

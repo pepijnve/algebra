@@ -44,6 +44,13 @@ pub trait Relation {
     /// `\sigma_{\mathrm{s.id} = \mathrm{e.sid}}`.
     fn latex(&self) -> String;
 
+    /// What this node does, in sentences, for a reader who doesn't know the
+    /// notation, e.g. `Selection: keeps the rows of its input where s.id =
+    /// e.sid is true.` It says what the operator does with its inputs, not
+    /// what the result means in a query. A diagram shows it when the reader
+    /// points at the node.
+    fn describe(&self) -> String;
+
     /// The direct inputs of this node.
     fn inputs(&self) -> Vec<Rel>;
 
