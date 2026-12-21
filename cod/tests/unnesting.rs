@@ -7,18 +7,23 @@ use common::*;
 use cod::ops::Agg;
 use cod::*;
 
-/// Every time to materialise the domains.
-const VARIANTS: [Materialise; 2] = [Materialise::Afterwards, Materialise::Immediately];
+/// Every order with every time to materialise the domains.
+const VARIANTS: [(Order, Materialise); 4] = [
+    (Order::BottomUp, Materialise::Afterwards),
+    (Order::BottomUp, Materialise::Immediately),
+    (Order::TopDown, Materialise::Afterwards),
+    (Order::TopDown, Materialise::Immediately),
+];
 
-/// Decorrelate `rel`, materialising the domains at one time, and check that
-/// no dependent join is left and that the result is unchanged, before and
-/// after [`materialise`]. Returns the rewritten expression, before
-/// [`materialise`].
-fn check_decorrelate_with(rel: &Rel, when: Materialise) -> Rel {
-    let out = decorrelate_with(rel, when);
+/// Decorrelate `rel` in one order, materialising the domains at one time,
+/// and check that no dependent join is left and that the result is
+/// unchanged, before and after [`materialise`]. Returns the rewritten
+/// expression, before [`materialise`].
+fn check_decorrelate_with(rel: &Rel, order: Order, when: Materialise) -> Rel {
+    let out = decorrelate_with(rel, order, when);
     assert!(
         !contains_dependent_join(&out),
-        "{when:?}: a dependent join is left:\n{}",
+        "{order:?}, {when:?}: a dependent join is left:\n{}",
         explain(&out)
     );
     assert_equivalent(rel, &out);
@@ -29,8 +34,8 @@ fn check_decorrelate_with(rel: &Rel, when: Materialise) -> Rel {
 /// Check every variant with [`check_decorrelate_with`]. Returns the
 /// expression [`decorrelate`] gives.
 fn check_decorrelate(rel: &Rel) -> Rel {
-    for when in VARIANTS {
-        check_decorrelate_with(rel, when);
+    for (order, when) in VARIANTS {
+        check_decorrelate_with(rel, order, when);
     }
     decorrelate(rel)
 }
@@ -721,15 +726,38 @@ fn paper_2025_example() -> Rel {
 }
 
 /// Materialised immediately, the inner domain can no longer be widened when
-/// the outer pass reaches it: it keeps its attributes and is crossed with
-/// the outer domain. Materialised afterwards, the outer pass widens it to
-/// the pairs that occur together.
+/// the bottom-up outer pass reaches it: it keeps its attributes and is
+/// crossed with the outer domain. Materialised afterwards, the outer pass
+/// widens it to the pairs that occur together.
 #[test]
 fn materialising_immediately_crosses_the_domains() {
     let q = paper_2025_example();
-    assert!(!bag(&q).is_empty());
-    let afterwards = cost(&materialise(&check_decorrelate_with(&q, Materialise::Afterwards)));
-    let immediately = cost(&check_decorrelate_with(&q, Materialise::Immediately));
+    let check = |when| check_decorrelate_with(&q, Order::BottomUp, when);
+    let afterwards = cost(&materialise(&check(Materialise::Afterwards)));
+    let immediately = cost(&check(Materialise::Immediately));
     println!("materialised afterwards: {afterwards} rows, immediately: {immediately} rows");
     assert!(afterwards < immediately);
+}
+
+/// Bottom-up with domains materialised immediately, the outer pass reaches
+/// the inner domain after it is materialised, keeps its attributes, and
+/// crosses it with the outer domain. Top-down builds the inner domain from
+/// the outer one, so it has no cross product. Materialised, each domain is
+/// computed once, which is cheaper than computing every copy.
+#[test]
+fn top_down_avoids_the_cross_product_of_materialised_domains() {
+    let q = paper_2025_example();
+    assert!(!bag(&q).is_empty());
+    let cost_of = |order, when| {
+        let copies = check_decorrelate_with(&q, order, when);
+        let (copies_cost, materialised_cost) = (cost(&copies), cost(&materialise(&copies)));
+        println!("{order:?}, {when:?}: {copies_cost} rows, {materialised_cost} rows materialised");
+        (copies_cost, materialised_cost)
+    };
+    let (bottom_up_copies, _) = cost_of(Order::BottomUp, Materialise::Afterwards);
+    let (_, bottom_up_immediately) = cost_of(Order::BottomUp, Materialise::Immediately);
+    let (top_down_copies, top_down) = cost_of(Order::TopDown, Materialise::Afterwards);
+    assert!(top_down < bottom_up_immediately);
+    assert!(top_down < bottom_up_copies);
+    assert!(top_down < top_down_copies);
 }

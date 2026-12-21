@@ -25,6 +25,22 @@
 //! `L`'s `s.id` by name, with IS semantics. That is the papers'
 //! "natural join on D". The `natural` field on [`Join`] implements it.
 //!
+//! # Two orders
+//!
+//! [`decorrelate_with`] can also unnest top-down, as Neumann, *Improving
+//! Unnesting of Complex Queries* (BTW 2025) does ([`Order::TopDown`]). The
+//! report *A Formalization of Top-Down Unnesting* (Neumann, 2024, §5)
+//! shows that this is the same two steps, applied to the outermost dependent
+//! join first, plus one more push-down rule. When `D` reaches an inner
+//! dependent join, it goes into that join's left side only:
+//!
+//! ```text
+//! D ⋈dep (T1 ⋈dep T2)   ≡   (D ⋈dep T1) ⋈dep T2        (2024, Lemma 4.18)
+//! ```
+//!
+//! The inner join is then unnested with its own domain, computed from
+//! `D ⋈dep T1`, which has the outer domain's attributes as well as its own.
+//!
 //! # Domains and materialisation
 //!
 //! Every `D` is a [`Domain`] node: a set projection, marked as a domain.
@@ -51,9 +67,20 @@
 //!   only with those that occur together: the cross product of two domains
 //!   that the 2025 paper shows in §2.3.
 //!
+//! Only the bottom-up order meets a domain that a later pass has to change.
+//! Top-down builds every domain from a left side that already has the outer
+//! domain's attributes, so the two choices give the same plan once it is
+//! materialised.
+//!
 //! The paper doesn't say why its engine keeps the inner domain's attributes.
 //! Materialising each domain as soon as it is built is our hypothesis, which
 //! [`Materialise::Immediately`] models.
+//!
+//! Simple unnesting is the same in both orders. Top-down meets an inner
+//! level while it is still a dependent join, which [`pull_up_predicates`]
+//! doesn't look through, so on some queries the top-down plan does more
+//! work. The 2025 paper avoids that with substitution through equivalence
+//! classes (§3.2), which `cod` doesn't implement.
 
 use crate::expr::Expr;
 use crate::ops::*;
@@ -89,6 +116,21 @@ pub fn contains_dependent_join(rel: &Rel) -> bool {
 // The driver
 // ---------------------------------------------------------------------------
 
+/// The order in which nested dependent joins are unnested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Innermost first: the 2015 algorithm. When an outer dependent join is
+    /// unnested, the inner ones are regular joins already, and their domains
+    /// still read the outer query's attributes.
+    BottomUp,
+    /// Outermost first: the 2025 algorithm. When the outer `D` reaches an
+    /// inner dependent join, it goes into that join's left side only
+    /// (2024, Lemma 4.18), and the inner join is unnested with a domain
+    /// that has the outer domain's attributes too. No domain that is
+    /// already built ever has to receive another `D`.
+    TopDown,
+}
+
 /// When each domain `D` is materialised, so that it is computed once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Materialise {
@@ -111,28 +153,29 @@ pub enum Materialise {
     /// `D ⋈dep S` becomes `D × materialised(domain(Π_set_{A(S)}(D ⋈dep T)))`
     /// for `S = materialised(domain(Π_set_{A(S)}(T)))`. The domain then holds
     /// the bindings for every row of `D`, a superset of those for each one,
-    /// and the cross product pairs every row of `D` with all of them.
+    /// and the cross product pairs every row of `D` with all of them. Only
+    /// the bottom-up order reaches such a domain.
     Immediately,
 }
 
 /// Remove every dependent join from `rel`, innermost first, leaving the
 /// domains to be materialised afterwards. The same as
-/// `decorrelate_with(rel, Materialise::Afterwards)`.
+/// `decorrelate_with(rel, Order::BottomUp, Materialise::Afterwards)`.
 pub fn decorrelate(rel: &Rel) -> Rel {
-    decorrelate_with(rel, Materialise::Afterwards)
+    decorrelate_with(rel, Order::BottomUp, Materialise::Afterwards)
 }
 
-/// Remove every dependent join from `rel`, innermost first, materialising
-/// each domain `D` when `materialise` says. Both choices give an expression
-/// with the same result as `rel`.
-pub fn decorrelate_with(rel: &Rel, materialise: Materialise) -> Rel {
-    Unnester::new(materialise).decorrelate(rel)
+/// Remove every dependent join from `rel`, in the given order, materialising
+/// each domain `D` when `materialise` says. Every combination gives an
+/// expression with the same result as `rel`.
+pub fn decorrelate_with(rel: &Rel, order: Order, materialise: Materialise) -> Rel {
+    Unnester::new(order, materialise).decorrelate(rel)
 }
 
 /// Rewrite one dependent join whose inputs contain no dependent joins, as
 /// [`decorrelate`] does.
 pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
-    Unnester::new(Materialise::Afterwards).unnest(dj)
+    Unnester::new(Order::BottomUp, Materialise::Afterwards).unnest(dj)
 }
 
 /// Return an expression equivalent to `D ⋈dep T`, with no dependent join on
@@ -142,10 +185,10 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
 /// for example pushing `D` into both sides of a join: with duplicates in
 /// `D`, the join would multiply them.
 ///
-/// A dependent join in `T` that reads `D` is unnested too, as [`decorrelate`]
-/// does.
+/// The result has no dependent joins at all: those that `T` contains are
+/// unnested too, as [`decorrelate`] does.
 pub fn push_down(d: &Rel, t: &Rel) -> Rel {
-    Unnester::new(Materialise::Afterwards).push_down(d, t)
+    Unnester::new(Order::BottomUp, Materialise::Afterwards).push_down(d, t)
 }
 
 /// Replace every [`Domain`] by a [`Materialised`] node over it, one for every
@@ -219,6 +262,7 @@ fn is_read_by_several(r: &Rel) -> bool {
 /// nodes alive, so that an address can't be reused by a different node while
 /// the run lasts.
 struct Unnester {
+    order: Order,
     materialise: Materialise,
     /// `decorrelate(S)` for each domain or materialised node `S`.
     decorrelated: HashMap<*const (), (Rel, Rel)>,
@@ -228,8 +272,8 @@ struct Unnester {
 }
 
 impl Unnester {
-    fn new(materialise: Materialise) -> Unnester {
-        Unnester { materialise, decorrelated: HashMap::new(), pushed: HashMap::new() }
+    fn new(order: Order, materialise: Materialise) -> Unnester {
+        Unnester { order, materialise, decorrelated: HashMap::new(), pushed: HashMap::new() }
     }
 
     fn decorrelate(&mut self, rel: &Rel) -> Rel {
@@ -239,12 +283,23 @@ impl Unnester {
                 return done.clone();
             }
         }
-        // Innermost first: the inputs, then this node.
-        let inputs: Vec<Rel> = rel.inputs().iter().map(|i| self.decorrelate(i)).collect();
-        let rebuilt = with_inputs(rel, inputs);
-        let done = match downcast::<DependentJoin>(&rebuilt) {
-            Some(dj) => self.unnest(dj),
-            None => rebuilt,
+        let done = match (self.order, downcast::<DependentJoin>(rel)) {
+            // Outermost first: D is computed from the left side, so only that
+            // has to be free of dependent joins. Unnesting the join pushes D
+            // into the right side, which unnests the dependent joins there.
+            (Order::TopDown, Some(dj)) => {
+                let left = self.decorrelate(&dj.left);
+                self.unnest(&with_left(dj, left))
+            }
+            // Innermost first: the inputs, then this node.
+            _ => {
+                let inputs: Vec<Rel> = rel.inputs().iter().map(|i| self.decorrelate(i)).collect();
+                let rebuilt = with_inputs(rel, inputs);
+                match downcast::<DependentJoin>(&rebuilt) {
+                    Some(dj) => self.unnest(dj),
+                    None => rebuilt,
+                }
+            }
         };
         if memoised {
             self.decorrelated.insert(node(rel), (rel.clone(), done.clone()));
@@ -267,6 +322,8 @@ impl Unnester {
         });
         let pred = lifted.fold(dj.pred.clone(), and_simplified);
         if !depends_on(&right, &outer) {
+            // Top-down, the right side may still contain dependent joins.
+            let right = self.decorrelate(&right);
             return join_with(dj.kind.clone(), dj.left.clone(), right, pred, dj.natural.clone());
         }
 
@@ -330,8 +387,9 @@ impl Unnester {
         let da = d.attrs();
 
         // D ⋈dep T  ≡  D × T                          if F(T) ∩ A(D) = ∅
+        // Top-down, T may still contain dependent joins that don't read D.
         if !depends_on(t, &da) {
-            return join(d.clone(), t.clone(), Expr::always());
+            return join(d.clone(), self.decorrelate(t), Expr::always());
         }
 
         // D ⋈dep σ_p(T)  ≡  σ_p(D ⋈dep T)
