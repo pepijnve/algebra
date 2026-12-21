@@ -22,6 +22,7 @@ pub trait Relation {
 | Tuples are `BTreeMap<attr name, Value>` | The papers assume globally unique attribute names, so `l ∘ r` is a map union and `env` lookups are by name. |
 | Bag semantics everywhere | The papers preserve SQL multiset semantics. Duplicates are kept by every operator. |
 | `set_project` dedups | Only the domain `D` is a set: "it is important to implement the projection in the true, duplicate-eliminating semantics" (2015, §3.2). |
+| `domain` marks `D`; `materialise` computes it once | An engine doesn't compute `D` again for every place that reads it (2015, §3.2). Every place that reads `D` holds the same node, so that a separate pass can materialise it. When that pass runs decides whether a later unnesting pass may still reshape `D`. |
 | `Value::Null == Value::Null` | The natural join on `D` and the `=_A` comparison use IS semantics: "NULL is considered a dedicated value, and two NULLs compare as equal" (2025, §2.2; 2015, §2). |
 | `Expr::Eq` is SQL `=` (NULL in, NULL out) | Ordinary predicates written in the query keep SQL's three-valued logic. `Expr::IsNotDistinct` is there for the `D` join. |
 | Nested loops, `Rc`, cloning | Readability over speed. No lifetimes in the public API. |
@@ -32,13 +33,16 @@ pub trait Relation {
 - `src/expr.rs`: scalar predicates
 - `src/rel.rs`: the `Relation` trait, `run`, `bag`, `explain`
 - `src/ops.rs`: scan, ρ, σ, χ, Π, Π_set, Γ, ⋈ / ⋉ / ▷ / ⟕ / ⟕¹ / ⋈ᴹ and their dependent variants,
-  and ∪ / ∩ / ∖ in their bag and set forms
+  ∪ / ∩ / ∖ in their bag and set forms, the domain D, and a materialised common table expression
 - `src/unnest.rs`: the rewrites. `decorrelate` runs the 2015 bottom-up algorithm:
-  simple unnesting (`pull_up_predicates`) first, then D and the push-down rules (`push_down`)
+  simple unnesting (`pull_up_predicates`) first, then D and the push-down rules (`push_down`).
+  `decorrelate_with` can also run the 2025 top-down order, and materialise each D as soon as it is built.
+  `materialise` computes each D once
 - `tests/operators.rs`: what each operator does, and A(T) / F(T)
 - `tests/simple_unnesting.rs`: the simple unnesting identities, written out by hand
 - `tests/unnesting.rs`: every push-down rule, plus the paper's Q1 and Q2, the count bug and a two-level nesting,
-  each checked by evaluating the expression before and after `decorrelate`
+  each checked by evaluating the expression before and after unnesting, in both orders, with D materialised early and late;
+  and the 2025 paper's §2.3 query, where the four plans' work is compared
 - `tests/book.rs`: every code sample from the relational algebra book, so the book cannot drift from the code
 
 Run `cargo test`. `explain(&rel)` prints an expression with A and F on each node (`explain_short` shows only non-empty F):
@@ -58,5 +62,5 @@ and rebuilds with the same constructors you use to write expressions.
 
 ## Not yet
 
-The 2025 top-down variant (one D for stacked dependent joins) and the
-DataFusion `LogicalPlan` mapping.
+Substitution through equivalence classes (2025, §3.2), which replaces a
+cross product with `D` by a map, and the DataFusion `LogicalPlan` mapping.

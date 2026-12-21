@@ -152,6 +152,22 @@
 //! into 0. `D` appears twice, and is computed in both places.
 //! [`materialise`] replaces it by one [`Materialised`] node, computed once.
 //!
+//! [`decorrelate`] unnests the innermost dependent join first, as Neumann
+//! and Kemper (2015) do. [`decorrelate_with`] can also unnest the outermost
+//! one first, as Neumann (2025) does, and materialise each domain as soon as
+//! it is built:
+//!
+//! ```
+//! # use cod::*;
+//! # let students = scan("s", &["id"], vec![row![1], row![3]]);
+//! # let exams = scan("e", &["sid"], vec![row![1], row![1]]);
+//! # let count = group_by(select(exams, col("e.sid").eq(col("s.id"))), attrs(&[]), vec![("n", Agg::CountStar)]);
+//! # let q = dep_join(students, count, Expr::always());
+//! let top_down = decorrelate_with(&q, Order::TopDown, Materialise::Immediately);
+//! assert_eq!(bag(&top_down), bag(&q));
+//! assert_eq!(bag(&materialise(&decorrelate(&q))), bag(&q));
+//! ```
+//!
 //! # Predicate subqueries and the mark join
 //!
 //! SQL's `IN` is three-valued: `2 IN (1, NULL)` is NULL, not `false`. A
