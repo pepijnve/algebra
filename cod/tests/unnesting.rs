@@ -248,6 +248,16 @@ fn rule_join_beside_an_uncorrelated_dependent_join() {
     }
 }
 
+/// A materialised node that isn't a domain, such as a common table
+/// expression, can't take D: the places that read it were built against its
+/// attributes. Decorrelation fails visibly rather than leaving the dependent
+/// join in place.
+#[test]
+#[should_panic(expected = "push_down has no rule for `materialised`")]
+fn rule_materialised_common_table_expression_panics() {
+    check_rule(materialised(select(exams(), corr("e"))));
+}
+
 // ---------------------------------------------------------------------------
 // Whole queries
 // ---------------------------------------------------------------------------

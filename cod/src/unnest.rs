@@ -210,6 +210,9 @@ pub fn decorrelate(rel: &Rel) -> Rel {
 /// Remove every dependent join from `rel`, in the given order, materialising
 /// each domain `D` when `materialise` says, and substituting as `substitute`
 /// says. Every combination gives an expression with the same result as `rel`.
+///
+/// Panics if a dependent join's right side reads the left side inside a
+/// [`Materialised`] node that isn't over a [`Domain`], as [`push_down`] does.
 pub fn decorrelate_with(rel: &Rel, order: Order, materialise: Materialise, substitute: Substitute) -> Rel {
     Unnester::new(order, materialise, substitute).decorrelate(rel)
 }
@@ -229,6 +232,9 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
 ///
 /// The result has no dependent joins at all: those that `T` contains are
 /// unnested too, as [`decorrelate`] does.
+///
+/// Panics if `T` reads `D` inside a [`Materialised`] node that isn't over a
+/// [`Domain`]: there is no rule to push `D` into it.
 pub fn push_down(d: &Rel, t: &Rel) -> Rel {
     Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Never).push_down(d, t, &Equalities::default())
 }
@@ -566,9 +572,16 @@ impl Unnester {
             }
         }
 
-        // Anything else (an operator without a rule): leave the dependent
-        // join in place.
-        dep_join(d.clone(), t.clone(), Expr::always())
+        // Every operator has a rule except a materialised node over something
+        // other than a domain, such as a common table expression. The places
+        // that read it were built against its attributes, so D can't widen it,
+        // and only a domain may be replaced by a superset of its rows.
+        panic!(
+            "push_down has no rule for `{}`, which reads {:?} from the domain; \
+             a dependent join above it can't be removed",
+            t.label(),
+            t.free().intersection(&da).collect::<Vec<_>>()
+        )
     }
 
     /// `rewrite`, which must compute `push_down(d, s)`, run once for each `s`
