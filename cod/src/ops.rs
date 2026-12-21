@@ -14,6 +14,12 @@
 //!
 //! Fields are public so that the rewrite rules in [`crate::unnest`] can take
 //! nodes apart.
+//!
+//! The constructors check that an expression is well formed, and panic where
+//! it isn't. In particular, they keep attribute names unique, as the papers
+//! assume: no operator may output two attributes with the same name, and the
+//! two sides of a join may only share the attributes it joins on with
+//! `natural`.
 
 use crate::expr::Expr;
 use crate::rel::{downcast, Rel, Relation};
@@ -45,6 +51,8 @@ pub struct Scan {
 /// produces tuples with attributes `s.id` and `s.name`.
 pub fn scan(alias: &str, columns: &[&str], rows: Vec<Vec<Value>>) -> Rel {
     let names: Vec<Attr> = columns.iter().map(|c| format!("{alias}.{c}")).collect();
+    let attrs: Attrs = names.iter().cloned().collect();
+    assert_eq!(attrs.len(), names.len(), "scan {alias}: the columns {columns:?} repeat a name");
     let tuples = rows
         .into_iter()
         .map(|row| {
@@ -54,7 +62,7 @@ pub fn scan(alias: &str, columns: &[&str], rows: Vec<Vec<Value>>) -> Rel {
         .collect();
     Rc::new(Scan {
         alias: alias.to_string(),
-        attrs: names.into_iter().collect(),
+        attrs,
         rows: Rc::new(tuples),
     })
 }
@@ -105,8 +113,18 @@ pub fn rename(input: Rel, name: &str) -> Rel {
 
 /// `ρ_{n; keep K}(input)`: like [`rename`], but the attributes in `keep`
 /// keep their name.
+///
+/// Panics if two attributes would get the same name.
 pub fn rename_keeping(input: Rel, name: &str, keep: Attrs) -> Rel {
-    Rc::new(Rename { input, name: name.to_string(), keep })
+    let rename = Rename { input, name: name.to_string(), keep };
+    let mut renamed: BTreeMap<Attr, Attr> = BTreeMap::new();
+    for a in rename.input.attrs() {
+        let new = rename.new_name(&a);
+        if let Some(other) = renamed.insert(new.clone(), a.clone()) {
+            panic!("{}: both {other} and {a} would be named {new}", rename.label());
+        }
+    }
+    Rc::new(rename)
 }
 
 /// Method syntax for [`rename`]: `exams.rename("e")` is
@@ -227,7 +245,10 @@ pub struct Map {
 /// `χ_{name:expr}(input)`: add the attribute `name`, computed by `expr`,
 /// to every tuple of `input`. `expr` may read outer attributes, which then
 /// become free variables.
+///
+/// Panics if `input` already has an attribute `name`.
 pub fn map(input: Rel, name: &str, expr: Expr) -> Rel {
+    assert!(!input.attrs().contains(name), "χ[{name}: {expr}]: the input already has an attribute {name}");
     Rc::new(Map { input, name: name.to_string(), expr })
 }
 
@@ -277,15 +298,27 @@ pub struct Project {
 }
 
 /// Bag projection: keeps duplicates, like SQL `SELECT` without `DISTINCT`.
+///
+/// Panics if `input` lacks one of `attrs`. A projection can't read an
+/// attribute from the environment.
 pub fn project(input: Rel, attrs: Attrs) -> Rel {
-    Rc::new(Project { input, attrs, distinct: false })
+    projection(input, attrs, false)
 }
 
 /// Set projection: removes duplicates. NULLs count as equal (IS semantics),
 /// so `{NULL, NULL}` collapses to one row. The papers compute the domain
 /// `D` with this operator.
+///
+/// Panics if `input` lacks one of `attrs`, as [`project`] does.
 pub fn set_project(input: Rel, attrs: Attrs) -> Rel {
-    Rc::new(Project { input, attrs, distinct: true })
+    projection(input, attrs, true)
+}
+
+fn projection(input: Rel, attrs: Attrs, distinct: bool) -> Rel {
+    let projection = Project { input, attrs, distinct };
+    let missing: Attrs = projection.attrs.difference(&projection.input.attrs()).cloned().collect();
+    assert!(missing.is_empty(), "{}: the input has no attribute {}", projection.label(), set_str(&missing));
+    Rc::new(projection)
 }
 
 impl Relation for Project {
@@ -293,9 +326,6 @@ impl Relation for Project {
         self.attrs.clone()
     }
     fn free(&self) -> Attrs {
-        // Projecting an attribute the input doesn't have would read it from
-        // the environment, which is not allowed here. Keep it simple.
-        assert!(self.attrs.is_subset(&self.input.attrs()), "projecting unknown attributes");
         self.input.free()
     }
     fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
@@ -405,9 +435,24 @@ pub struct GroupBy {
 
 /// `Γ_{A; a1:f1, a2:f2}(input)`. With an empty `group`, it always produces
 /// exactly one tuple, even for an empty input, like SQL without `GROUP BY`.
+///
+/// Panics if `input` lacks a grouping attribute or an attribute an aggregate
+/// reads, or if an aggregate's name is a grouping attribute or another
+/// aggregate's name.
 pub fn group_by(input: Rel, group: Attrs, aggs: Vec<(&str, Agg)>) -> Rel {
     let aggs = aggs.into_iter().map(|(n, f)| (n.to_string(), f)).collect();
-    Rc::new(GroupBy { input, group, aggs })
+    let g = GroupBy { input, group, aggs };
+    let input_attrs = g.input.attrs();
+    let missing: Attrs = g.group.difference(&input_attrs).cloned().collect();
+    assert!(missing.is_empty(), "{}: the input has no attribute {}", g.label(), set_str(&missing));
+    let mut names = g.group.clone();
+    for (name, f) in &g.aggs {
+        if let Some(a) = f.input_attr() {
+            assert!(input_attrs.contains(a), "{}: the input has no attribute {a}", g.label());
+        }
+        assert!(names.insert(name.clone()), "{}: two attributes are named {name}", g.label());
+    }
+    Rc::new(g)
 }
 
 impl Relation for GroupBy {
@@ -417,13 +462,6 @@ impl Relation for GroupBy {
         a
     }
     fn free(&self) -> Attrs {
-        let input_attrs = self.input.attrs();
-        assert!(self.group.is_subset(&input_attrs), "grouping by unknown attributes");
-        for (_, f) in &self.aggs {
-            if let Some(a) = f.input_attr() {
-                assert!(input_attrs.contains(a), "aggregating unknown attribute {a}");
-            }
-        }
         self.input.free()
     }
     fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
@@ -582,6 +620,24 @@ fn join_attrs(kind: &JoinKind, left: &Rel, right: &Rel) -> Attrs {
     }
 }
 
+/// Panic unless the two sides share exactly the `natural` attributes, and a
+/// mark join's marker is a new name. `label` names the join in the message.
+fn check_join(label: &str, kind: &JoinKind, left: &Rel, right: &Rel, natural: &Attrs) {
+    let (l, r) = (left.attrs(), right.attrs());
+    let shared: Attrs = l.intersection(&r).cloned().collect();
+    let unmatched: Attrs = shared.difference(natural).cloned().collect();
+    assert!(
+        unmatched.is_empty(),
+        "{label}: both sides have {}; rename one side, or join on them with `natural`",
+        set_str(&unmatched)
+    );
+    let missing: Attrs = natural.difference(&shared).cloned().collect();
+    assert!(missing.is_empty(), "{label}: natural join on {}, which not both sides have", set_str(&missing));
+    if let JoinKind::Mark(marker) = kind {
+        assert!(!l.contains(marker), "{label}: the left side already has an attribute {marker}");
+    }
+}
+
 /// Attributes the predicate reads that neither side produces.
 fn pred_free(pred: &Expr, left: &Rel, right: &Rel) -> Attrs {
     let mut produced = left.attrs();
@@ -621,7 +677,12 @@ pub struct Join {
 }
 
 /// The general constructor. The shorthands below cover the common cases.
+///
+/// Panics if the two sides share an attribute that isn't in `natural`, if
+/// `natural` has an attribute that one side lacks, or if a mark join's
+/// marker is an attribute of `left`.
 pub fn join_with(kind: JoinKind, left: Rel, right: Rel, pred: Expr, natural: Attrs) -> Rel {
+    check_join(&join_label(&kind, false, &pred, &natural), &kind, &left, &right, &natural);
     Rc::new(Join { kind, left, right, pred, natural })
 }
 /// `left ⋈_pred right`: an inner join. With [`Expr::always`] as the
@@ -712,7 +773,10 @@ pub struct DependentJoin {
 }
 
 /// The general constructor. The shorthands below cover the common cases.
+///
+/// Panics in the same cases as [`join_with`].
 pub fn dep_join_with(kind: JoinKind, left: Rel, right: Rel, pred: Expr, natural: Attrs) -> Rel {
+    check_join(&join_label(&kind, true, &pred, &natural), &kind, &left, &right, &natural);
     Rc::new(DependentJoin { kind, left, right, pred, natural })
 }
 /// `left ⋈dep_pred right`: the dependent form of [`join`].
@@ -818,8 +882,17 @@ pub struct SetOp {
 }
 
 /// The general constructor. The shorthands below cover the six SQL forms.
+///
+/// Panics if `left` and `right` have different attributes.
 pub fn set_op(kind: SetOpKind, left: Rel, right: Rel, distinct: bool) -> Rel {
-    Rc::new(SetOp { kind, left, right, distinct })
+    let op = SetOp { kind, left, right, distinct };
+    assert_eq!(
+        op.left.attrs(),
+        op.right.attrs(),
+        "{} needs inputs with the same attributes; rename them to the same name",
+        op.label()
+    );
+    Rc::new(op)
 }
 /// SQL `UNION ALL`.
 pub fn union_all(left: Rel, right: Rel) -> Rel {
@@ -851,12 +924,6 @@ impl Relation for SetOp {
         self.left.attrs()
     }
     fn free(&self) -> Attrs {
-        assert_eq!(
-            self.left.attrs(),
-            self.right.attrs(),
-            "{} needs inputs with the same attributes; rename them to the same name",
-            self.label()
-        );
         let mut f = self.left.free();
         f.extend(self.right.free());
         f

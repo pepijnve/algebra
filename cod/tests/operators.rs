@@ -244,13 +244,52 @@ fn set_operations_count_copies_and_match_null_with_null() {
 fn set_operations_need_inputs_with_the_same_attributes() {
     let sids = project(exams(), attrs(&["e.sid"]));
     let ids = project(students(), attrs(&["s.id"]));
-    union(sids, ids).free();
+    union(sids, ids);
 }
 
 #[test]
 #[should_panic(expected = "a domain is a set projection")]
 fn a_domain_is_a_set_projection() {
     domain(students());
+}
+
+// Attribute names are unique, as the papers assume. The constructors panic
+// where an expression would break that.
+
+#[test]
+#[should_panic(expected = "both e1.course and e2.course would be named e.course")]
+fn a_rename_cannot_give_two_attributes_the_same_name() {
+    join(exams_as("e1"), exams_as("e2"), Expr::always()).rename("e");
+}
+
+#[test]
+#[should_panic(expected = "the input already has an attribute e.grade")]
+fn a_map_cannot_replace_an_attribute() {
+    map(exams(), "e.grade", lit(1));
+}
+
+#[test]
+#[should_panic(expected = "both sides have e.course, e.grade, e.sid")]
+fn the_sides_of_a_join_share_only_its_natural_attributes() {
+    join(exams(), exams(), Expr::always());
+}
+
+#[test]
+#[should_panic(expected = "the left side already has an attribute s.name")]
+fn a_mark_join_marker_is_a_new_attribute() {
+    mark_join(students(), exams(), "s.name", col("e.sid").eq(col("s.id")));
+}
+
+#[test]
+#[should_panic(expected = "two attributes are named e.sid")]
+fn an_aggregate_cannot_take_the_name_of_a_grouping_attribute() {
+    group_by(exams(), attrs(&["e.sid"]), vec![("e.sid", Agg::CountStar)]);
+}
+
+#[test]
+#[should_panic(expected = "the input has no attribute s.id")]
+fn a_projection_keeps_only_attributes_its_input_has() {
+    project(exams(), attrs(&["s.id"]));
 }
 
 /// Two domains, each in two places: every place is printed, numbered by
