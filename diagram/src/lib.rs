@@ -21,7 +21,9 @@ pub mod book;
 use cod::{downcast, Domain, Materialised, Rel};
 use ratex_layout::{layout, to_display_list, LayoutOptions};
 use ratex_svg::{render_to_svg, SvgOptions};
+use ratex_types::display_item::{DisplayItem, DisplayList};
 use ratex_types::math_style::MathStyle;
+use std::collections::HashMap;
 use std::fmt::Write;
 use std::rc::Rc;
 
@@ -34,7 +36,10 @@ pub enum Glyphs {
     /// page's text.
     Text,
     /// Glyphs as outlines, for a standalone file to share. It looks the
-    /// same in every SVG viewer and needs no fonts.
+    /// same in every SVG viewer and needs no fonts. Each glyph's outline is
+    /// defined once and placed with `<use>` wherever it appears. The ids of
+    /// the definitions start with a hash of the diagram, so several diagrams
+    /// can be put in one HTML page.
     Outlines,
 }
 
@@ -68,7 +73,10 @@ pub fn svg(rel: &Rel, glyphs: Glyphs) -> String {
     // Build the tree of labels.
     let preamble = newcommands(MACROS);
     let mut numbering = Numbering::default();
-    let mut root = numbering.node(rel, 0, &|latex| Label::new(&preamble, latex, glyphs));
+    let mut outlines = Outlines::default();
+    let mut root = numbering.node(rel, 0, &mut |latex| {
+        Label::new(&preamble, latex, glyphs, &mut outlines)
+    });
 
     // Lay it out: subtree widths, then positions. Each row is as tall as its
     // tallest label, and the labels in a row share a baseline.
@@ -91,10 +99,22 @@ pub fn svg(rel: &Rel, glyphs: Glyphs) -> String {
         Glyphs::Text => format!(r#"width="{:.3}em" height="{:.3}em""#, w / EM, h / EM),
         Glyphs::Outlines => format!(r#"width="{w:.2}" height="{h:.2}""#),
     };
-    format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"plan-diagram\" viewBox=\"{:.2} {:.2} {w:.2} {h:.2}\" {size}>\n{body}</svg>\n",
+    let defs = if outlines.defs.is_empty() {
+        String::new()
+    } else {
+        format!("<defs>\n{}</defs>\n", outlines.defs)
+    };
+    let svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"plan-diagram\" viewBox=\"{:.2} {:.2} {w:.2} {h:.2}\" {size}>\n{defs}{body}</svg>\n",
         -MARGIN, -MARGIN
-    )
+    );
+
+    // Prefix the glyph ids with a hash of the diagram, so that ids from two
+    // diagrams in one page don't collide. RaTeX writes no ids or `#`
+    // references itself.
+    let prefix = format!("d{:016x}-", fnv1a(svg.as_bytes()));
+    svg.replace(r##"id="g"##, &format!(r#"id="{prefix}g"#))
+        .replace(r##"href="#g"##, &format!(r##"href="#{prefix}g"##))
 }
 
 /// `\newcommand` definitions for macros in the format of mdbook-katex's
@@ -132,7 +152,7 @@ struct Label {
 }
 
 impl Label {
-    fn new(preamble: &str, latex: &str, glyphs: Glyphs) -> Label {
+    fn new(preamble: &str, latex: &str, glyphs: Glyphs, outlines: &mut Outlines) -> Label {
         let source = format!("{preamble}{latex}");
         let nodes = ratex_parser::parse(&source)
             .unwrap_or_else(|e| panic!("RaTeX could not parse the label {latex}: {e:?}"));
@@ -141,25 +161,138 @@ impl Label {
             ..LayoutOptions::default()
         };
         let list = to_display_list(&layout(&nodes, &options));
-        let svg = render_to_svg(
-            &list,
-            &SvgOptions {
-                font_size: EM,
-                padding: 0.0,
-                embed_glyphs: glyphs == Glyphs::Outlines,
-                ..SvgOptions::default()
-            },
-        );
-        // RaTeX writes a whole document. Keep what is inside its root
-        // element, because we place the label ourselves.
-        let start = svg.find('>').expect("RaTeX writes an <svg> element") + 1;
-        let end = svg.rfind("</svg>").expect("RaTeX closes the <svg> element");
+        let body = match glyphs {
+            Glyphs::Text => render_body(&list, glyphs),
+            // Draw the glyphs as references to their outlines, and the rest,
+            // such as the strokes of \rule, as RaTeX draws it.
+            Glyphs::Outlines => {
+                let (glyph_items, other): (Vec<DisplayItem>, Vec<DisplayItem>) = list
+                    .items
+                    .iter()
+                    .cloned()
+                    .partition(|item| matches!(item, DisplayItem::GlyphPath { .. }));
+                let mut body = render_body(
+                    &DisplayList {
+                        items: other,
+                        ..list
+                    },
+                    glyphs,
+                );
+                for item in glyph_items {
+                    if let DisplayItem::GlyphPath { x, y, scale, .. } = &item {
+                        let id = outlines.id(&item);
+                        write!(
+                            body,
+                            r##"<use href="#g{id}" transform="translate({} {}) scale({})"/>"##,
+                            num(x * EM),
+                            num(y * EM),
+                            num(*scale)
+                        )
+                        .unwrap();
+                    }
+                }
+                body
+            }
+        };
         Label {
-            body: svg[start..end].to_string(),
+            body,
             width: list.width * EM,
             height: list.height * EM,
             depth: list.depth * EM,
         }
+    }
+}
+
+/// The SVG elements RaTeX draws for `list`, with the left end of the
+/// baseline at `(0, list.height)`. RaTeX writes a whole document; this keeps
+/// what is inside its root element, because we place the label ourselves.
+fn render_body(list: &DisplayList, glyphs: Glyphs) -> String {
+    let svg = render_to_svg(
+        list,
+        &SvgOptions {
+            font_size: EM,
+            padding: 0.0,
+            embed_glyphs: glyphs == Glyphs::Outlines,
+            ..SvgOptions::default()
+        },
+    );
+    let start = svg.find('>').expect("RaTeX writes an <svg> element") + 1;
+    let end = svg.rfind("</svg>").expect("RaTeX closes the <svg> element");
+    svg[start..end].to_string()
+}
+
+/// The glyph outlines of one diagram: each glyph, by font and character,
+/// drawn once at the origin and at scale 1, as an element of `<defs>` with
+/// the id `g<n>`.
+#[derive(Default)]
+struct Outlines {
+    ids: HashMap<(String, u32), usize>,
+    defs: String,
+}
+
+impl Outlines {
+    /// The number of the outline of the glyph that `item` draws. Draws the
+    /// outline the first time the glyph appears.
+    fn id(&mut self, item: &DisplayItem) -> usize {
+        let DisplayItem::GlyphPath {
+            font,
+            char_code,
+            color,
+            ..
+        } = item
+        else {
+            unreachable!("only glyphs have outlines");
+        };
+        let key = (font.clone(), *char_code);
+        if let Some(&id) = self.ids.get(&key) {
+            return id;
+        }
+        let id = self.ids.len();
+        let at_origin = DisplayItem::GlyphPath {
+            x: 0.0,
+            y: 0.0,
+            scale: 1.0,
+            font: font.clone(),
+            char_code: *char_code,
+            color: *color,
+        };
+        let list = DisplayList {
+            items: vec![at_origin],
+            width: 0.0,
+            height: 0.0,
+            depth: 0.0,
+        };
+        writeln!(
+            self.defs,
+            r#"<g id="g{id}">{}</g>"#,
+            render_body(&list, Glyphs::Outlines)
+        )
+        .unwrap();
+        self.ids.insert(key, id);
+        id
+    }
+}
+
+/// The 64-bit FNV-1a hash of `bytes`. Unlike `std`'s hasher, it is the same
+/// in every Rust version, so a diagram's ids only change when the diagram
+/// does.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// `x` with at most three decimals, without trailing zeros.
+fn num(x: f64) -> String {
+    let s = format!("{x:.3}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" {
+        "0".to_string()
+    } else {
+        s.to_string()
     }
 }
 
@@ -172,7 +305,7 @@ struct Numbering {
 }
 
 impl Numbering {
-    fn node(&mut self, rel: &Rel, row: usize, label: &dyn Fn(&str) -> Label) -> Node {
+    fn node(&mut self, rel: &Rel, row: usize, label: &mut dyn FnMut(&str) -> Label) -> Node {
         let mut latex = rel.latex();
         let mut inputs = rel.inputs();
         if downcast::<Domain>(rel).is_some() {
