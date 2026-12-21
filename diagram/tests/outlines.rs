@@ -49,3 +49,12 @@ fn two_diagrams_share_no_ids() {
     assert!(!a.is_empty() && !b.is_empty());
     assert!(a.is_disjoint(&b), "shared ids: {:?}", a.intersection(&b));
 }
+
+/// The glyph definitions set no colour, so that a page can colour the
+/// glyphs, for example in a dark theme, through the `fill` they inherit.
+#[test]
+fn glyph_definitions_leave_the_colour_to_where_they_are_used() {
+    let (a, _) = two_diagrams();
+    let defs = &a[a.find("<defs>").unwrap()..a.find("</defs>").unwrap()];
+    assert!(!defs.contains(" fill=\""), "{defs}");
+}

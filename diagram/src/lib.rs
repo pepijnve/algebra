@@ -299,15 +299,33 @@ impl Outlines {
             height: 0.0,
             depth: 0.0,
         };
+        // A colour on the definition would fix the colour of every place it is
+        // used: CSS can't reach the copies that <use> places, and the fill
+        // they inherit doesn't override one set on the definition. Without
+        // it, each copy inherits its fill, which is black unless a page sets
+        // another.
         writeln!(
             self.defs,
             r#"<g id="g{id}">{}</g>"#,
-            render_body(&list, Glyphs::Outlines)
+            without_fill(&render_body(&list, Glyphs::Outlines))
         )
         .unwrap();
         self.ids.insert(key, id);
         id
     }
+}
+
+/// `svg` without its `fill` and `fill-opacity` attributes.
+fn without_fill(svg: &str) -> String {
+    let mut out = svg.to_string();
+    for attr in [" fill=\"", " fill-opacity=\""] {
+        while let Some(start) = out.find(attr) {
+            let value = start + attr.len();
+            let end = value + out[value..].find('"').expect("a closed attribute value") + 1;
+            out.replace_range(start..end, "");
+        }
+    }
+    out
 }
 
 /// The 64-bit FNV-1a hash of `bytes`. Unlike `std`'s hasher, it is the same
