@@ -58,53 +58,100 @@ const MARGIN: f64 = 0.2 * EM;
 /// The book's KaTeX macros, which the labels use, such as `\leftouterjoin`.
 const MACROS: &str = include_str!("../../book/macros.txt");
 
-/// `rel` as a tree diagram: one SVG document, with the glyphs drawn as
-/// `glyphs` says.
-///
-/// Domains and materialised nodes are numbered in the order they first
-/// appear, as in [`cod::explain`]. Both can be read by several places, which
-/// hold the same node. Such a node is drawn with its subtree where it first
-/// appears, and as a reference, `→ D₁` or `→ materialised₁`, wherever it
-/// appears again, so that the diagram shows which places share it. Unlike
-/// [`cod::explain`], which prints a domain's subtree each time, this holds
-/// for domains too. A domain is still evaluated at every place that reads
-/// it; only a node labelled `materialised` is computed once.
-///
-/// Panics if RaTeX can't parse a label, which is a bug in
-/// [`cod::Relation::latex`].
-pub fn svg(rel: &Rel, glyphs: Glyphs) -> String {
-    svg_named(rel, glyphs, |_| None)
-}
-
-/// Like [`svg`], but `name` may give a domain a name of its own, in LaTeX,
-/// such as `D'`. A named domain is labelled with its name instead of `D` and
-/// a number, and a materialised node over it with `materialised` followed
-/// by the name, at the size of the label: a name such as `D_{s.id}` has a
-/// subscript of its own, which would be too small inside another one.
-/// Domains for which `name` returns `None`, and materialised nodes over
-/// them, are numbered as in [`svg`].
+/// How [`svg_with`] draws a diagram: the glyphs, and what the caller adds
+/// to the labels and descriptions that cod gives each node.
 ///
 /// The rewrites in cod build the domains, so a caller usually tells them
-/// apart by their attributes:
+/// apart by their attributes, and other nodes by the `Rc` it holds:
 ///
 /// ```
 /// use cod::*;
-/// use diagram::{svg_named, Glyphs};
+/// use diagram::{svg_with, Glyphs, Options};
+/// use std::rc::Rc;
 ///
 /// let s = scan("s", &["id"], vec![]);
 /// let e = scan("e", &["sid"], vec![]);
 /// let q = dep_join(s, select(e, col("e.sid").eq(col("s.id"))), Expr::always());
 /// let plan = decorrelate(&q);
-/// let named = svg_named(&plan, Glyphs::Outlines, |d| {
-///     d.attrs().contains("s.id").then(|| "D_s".to_string())
-/// });
-/// assert!(named.starts_with("<svg"));
+/// let options = Options::new(Glyphs::Outlines)
+///     .domain_names(|d| d.attrs().contains("s.id").then(|| "D_s".to_string()))
+///     .notes(|rel| Rc::ptr_eq(rel, &plan).then(|| "Each student with their exams.".to_string()));
+/// assert!(svg_with(&plan, &options).starts_with("<svg"));
 /// ```
-pub fn svg_named(rel: &Rel, glyphs: Glyphs, name: impl Fn(&Domain) -> Option<String>) -> String {
+pub struct Options<'a> {
+    glyphs: Glyphs,
+    domain_name: Annotation<'a, Domain>,
+    note: Annotation<'a, Rel>,
+}
+
+/// The caller's text for some nodes, and `None` for the others.
+type Annotation<'a, T> = Box<dyn Fn(&T) -> Option<String> + 'a>;
+
+impl<'a> Options<'a> {
+    /// Draws the glyphs as `glyphs` says, numbers the domains, and adds no
+    /// notes.
+    pub fn new(glyphs: Glyphs) -> Options<'a> {
+        Options {
+            glyphs,
+            domain_name: Box::new(|_| None),
+            note: Box::new(|_| None),
+        }
+    }
+
+    /// Gives a domain a name of its own, in LaTeX, such as `D'`, where
+    /// `name` returns one. A named domain is labelled with its name instead
+    /// of `D` and a number, and a materialised node over it with
+    /// `materialised` followed by the name, at the size of the label: a name
+    /// such as `D_{s.id}` has a subscript of its own, which would be too
+    /// small inside another one. Domains for which `name` returns `None`,
+    /// and materialised nodes over them, are numbered.
+    pub fn domain_names(mut self, name: impl Fn(&Domain) -> Option<String> + 'a) -> Options<'a> {
+        self.domain_name = Box::new(name);
+        self
+    }
+
+    /// Adds a note to a node's description where `note` returns one, in
+    /// plain text. A note says what the node means in this query, such as
+    /// "the students who took an exam", which cod can't tell. It follows
+    /// the description of [`cod::Relation::describe`], which says what the
+    /// operator does.
+    pub fn notes(mut self, note: impl Fn(&Rel) -> Option<String> + 'a) -> Options<'a> {
+        self.note = Box::new(note);
+        self
+    }
+}
+
+/// `rel` as a tree diagram, with the glyphs drawn as `glyphs` says. The
+/// same as [`svg_with`] with [`Options::new`].
+pub fn svg(rel: &Rel, glyphs: Glyphs) -> String {
+    svg_with(rel, &Options::new(glyphs))
+}
+
+/// `rel` as a tree diagram: one SVG document.
+///
+/// Domains and materialised nodes are numbered in the order they first
+/// appear, as in [`cod::explain`], unless [`Options::domain_names`] names
+/// them. Both can be read by several places, which hold the same node.
+/// Such a node is drawn with its subtree where it first appears, and as a
+/// reference, `→ D₁` or `→ materialised₁`, wherever it appears again, so
+/// that the diagram shows which places share it. Unlike [`cod::explain`],
+/// which prints a domain's subtree each time, this holds for domains too. A
+/// domain is still evaluated at every place that reads it; only a node
+/// labelled `materialised` is computed once.
+///
+/// Each label has a `<title>`: the node's [`cod::Relation::describe`],
+/// followed by the caller's note. A browser shows it when the reader points
+/// at the label, and a screen reader reads it.
+///
+/// Panics if RaTeX can't parse a label, which is a bug in
+/// [`cod::Relation::latex`].
+pub fn svg_with(rel: &Rel, options: &Options) -> String {
+    let glyphs = options.glyphs;
     // Build the tree of labels.
     let preamble = newcommands(MACROS);
     let mut numbering = Numbering {
-        name: &name,
+        name: &*options.domain_name,
+        note: &*options.note,
         domains: Vec::new(),
         named_domains: Vec::new(),
         materialised: Vec::new(),
@@ -328,6 +375,13 @@ fn without_fill(svg: &str) -> String {
     out
 }
 
+/// `text` with the characters that XML gives a meaning escaped.
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 /// The 64-bit FNV-1a hash of `bytes`. Unlike `std`'s hasher, it is the same
 /// in every Rust version, so a diagram's ids only change when the diagram
 /// does.
@@ -357,6 +411,8 @@ fn num(x: f64) -> String {
 struct Numbering<'a> {
     /// The caller's name for a domain, if it has one.
     name: &'a dyn Fn(&Domain) -> Option<String>,
+    /// The caller's note on a node, if it has one.
+    note: &'a dyn Fn(&Rel) -> Option<String>,
     /// The unnamed domains, in the order they first appear.
     domains: Vec<Rel>,
     /// The named domains, to tell their first appearance from the others.
@@ -372,6 +428,10 @@ impl Numbering<'_> {
     fn node(&mut self, rel: &Rel, row: usize, label: &mut dyn FnMut(&str) -> Label) -> Node {
         let mut latex = rel.latex();
         let mut inputs = rel.inputs();
+        let mut title = rel.describe();
+        if let Some(note) = (self.note)(rel) {
+            title = format!("{title}\n{note}");
+        }
         if let Some(d) = downcast::<Domain>(rel) {
             let (label, first) = match (self.name)(d) {
                 Some(name) => (name, number(&mut self.named_domains, rel).1),
@@ -385,6 +445,7 @@ impl Numbering<'_> {
             } else {
                 latex = format!("\\to {label}");
                 inputs.clear();
+                title = reference(&title);
             }
         } else if let Some(m) = downcast::<Materialised>(rel) {
             let name = downcast::<Domain>(&m.input).and_then(|d| (self.name)(d));
@@ -404,6 +465,7 @@ impl Numbering<'_> {
             } else {
                 latex = format!("\\to {latex}{which}");
                 inputs.clear();
+                title = reference(&title);
             }
         }
         let inputs = inputs
@@ -412,6 +474,7 @@ impl Numbering<'_> {
             .collect();
         Node {
             label: label(&latex),
+            title,
             row,
             inputs,
             span: 0.0,
@@ -419,6 +482,14 @@ impl Numbering<'_> {
             x: 0.0,
         }
     }
+}
+
+/// The title of a reference to a node drawn elsewhere, whose own title is
+/// `title`.
+fn reference(title: &str) -> String {
+    format!(
+        "{title}\nThe same node as the one drawn in full where it first appears in the diagram."
+    )
 }
 
 /// The number of `rel` in `seen`, counting from 1, and whether this is its
@@ -443,6 +514,9 @@ struct Row {
 /// One node of the tree, with its layout.
 struct Node {
     label: Label,
+    /// What the node does, as plain text, shown when the reader points at
+    /// the label.
+    title: String,
     /// The row of the tree, 0 for the root.
     row: usize,
     inputs: Vec<Node>,
@@ -490,9 +564,15 @@ impl Node {
         let baseline = baselines[self.row];
         let left = self.x - self.label.width / 2.0;
         let top = baseline - self.label.height;
+        // The rectangle makes the whole label respond to the pointer, not
+        // only the glyphs. It isn't drawn, whatever fill a page gives
+        // rectangles.
         writeln!(
             out,
-            r#"<g transform="translate({left:.2} {top:.2})">{}</g>"#,
+            r#"<g transform="translate({left:.2} {top:.2})"><title>{}</title><rect width="{:.2}" height="{:.2}" visibility="hidden" pointer-events="all"/>{}</g>"#,
+            escape(&self.title),
+            self.label.width,
+            self.label.height + self.label.depth,
             self.label.body
         )
         .unwrap();

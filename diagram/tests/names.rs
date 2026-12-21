@@ -1,7 +1,7 @@
 //! Domains named by the caller.
 
 use cod::*;
-use diagram::{svg, svg_named, Glyphs};
+use diagram::{svg, svg_with, Glyphs, Options};
 
 /// The number of `<text>` glyphs that draw `ch`. With `Glyphs::Text`, every
 /// character of a label is one `<text>` element.
@@ -27,7 +27,10 @@ fn plan() -> Rel {
 fn a_named_domain_is_labelled_with_its_name_everywhere() {
     let plan = plan();
     let numbered = svg(&plan, Glyphs::Text);
-    let named = svg_named(&plan, Glyphs::Text, |_| Some("\\Omega".to_string()));
+    let named = svg_with(
+        &plan,
+        &Options::new(Glyphs::Text).domain_names(|_| Some("\\Omega".to_string())),
+    );
 
     assert_eq!(glyphs_of(&numbered, 'Ω'), 0);
     assert!(glyphs_of(&numbered, '1') > 0, "the domain is numbered");
@@ -40,7 +43,7 @@ fn a_named_domain_is_labelled_with_its_name_everywhere() {
 fn unnamed_domains_are_numbered_as_without_names() {
     let plan = plan();
     assert_eq!(
-        svg_named(&plan, Glyphs::Text, |_| None),
+        svg_with(&plan, &Options::new(Glyphs::Text).domain_names(|_| None)),
         svg(&plan, Glyphs::Text)
     );
 }
@@ -60,7 +63,10 @@ fn sizes_of(svg: &str, ch: char) -> Vec<String> {
 /// node writes it at the size of the label, not as a subscript.
 #[test]
 fn a_materialised_node_writes_the_name_at_the_size_of_the_label() {
-    let named = svg_named(&plan(), Glyphs::Text, |_| Some("\\Omega".to_string()));
+    let named = svg_with(
+        &plan(),
+        &Options::new(Glyphs::Text).domain_names(|_| Some("\\Omega".to_string())),
+    );
     let sizes = sizes_of(&named, 'Ω');
     assert_eq!(sizes.len(), 3);
     assert!(sizes.iter().all(|s| *s == sizes[0]), "sizes: {sizes:?}");
@@ -78,7 +84,10 @@ fn a_shared_domain_is_drawn_once_and_referenced_elsewhere() {
         vec![("n", Agg::CountStar)],
     );
     let plan = decorrelate(&dep_join(s, count, Expr::always()));
-    let named = svg_named(&plan, Glyphs::Text, |_| Some("\\Omega".to_string()));
+    let named = svg_with(
+        &plan,
+        &Options::new(Glyphs::Text).domain_names(|_| Some("\\Omega".to_string())),
+    );
     assert_eq!(glyphs_of(&named, 'Ω'), 2);
     assert_eq!(glyphs_of(&named, '→'), 1);
 }

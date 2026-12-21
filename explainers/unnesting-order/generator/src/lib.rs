@@ -7,7 +7,7 @@
 //! and that the row counts are the ones the page quotes.
 
 use cod::*;
-use diagram::{svg_named, Glyphs};
+use diagram::{svg_with, Glyphs, Options};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -234,14 +234,15 @@ pub fn dir() -> PathBuf {
 /// The diagram of `rel`, with outlined glyphs and each domain named after
 /// its attributes, as `D_{s.id}`.
 pub fn render(rel: &Rel) -> String {
-    svg_named(rel, Glyphs::Outlines, |d| {
+    let options = Options::new(Glyphs::Outlines).domain_names(|d| {
         let attrs: Vec<String> = d
             .attrs()
             .iter()
             .map(|a| format!("\\mathrm{{{a}}}"))
             .collect();
         Some(format!("D_{{{}}}", attrs.join(", ")))
-    })
+    });
+    svg_with(rel, &options)
 }
 
 /// The work a plan does, as the page counts it: the rows every node
