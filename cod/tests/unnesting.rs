@@ -7,23 +7,32 @@ use common::*;
 use cod::ops::Agg;
 use cod::*;
 
-/// Every order with every time to materialise the domains.
-const VARIANTS: [(Order, Materialise); 4] = [
-    (Order::BottomUp, Materialise::Afterwards),
-    (Order::BottomUp, Materialise::Immediately),
-    (Order::TopDown, Materialise::Afterwards),
-    (Order::TopDown, Materialise::Immediately),
-];
+/// Every order, with every time to materialise the domains, with and without
+/// substitution.
+const VARIANTS: [(Order, Materialise, Substitute); 8] = {
+    use Materialise::*;
+    use Order::*;
+    use Substitute::*;
+    [
+        (BottomUp, Afterwards, Never),
+        (BottomUp, Immediately, Never),
+        (TopDown, Afterwards, Never),
+        (TopDown, Immediately, Never),
+        (BottomUp, Afterwards, Always),
+        (BottomUp, Immediately, Always),
+        (TopDown, Afterwards, Always),
+        (TopDown, Immediately, Always),
+    ]
+};
 
-/// Decorrelate `rel` in one order, materialising the domains at one time,
-/// and check that no dependent join is left and that the result is
-/// unchanged, before and after [`materialise`]. Returns the rewritten
-/// expression, before [`materialise`].
-fn check_decorrelate_with(rel: &Rel, order: Order, when: Materialise) -> Rel {
-    let out = decorrelate_with(rel, order, when);
+/// Decorrelate `rel` with one variant, and check that no dependent join is
+/// left and that the result is unchanged, before and after [`materialise`].
+/// Returns the rewritten expression, before [`materialise`].
+fn check_decorrelate_with(rel: &Rel, order: Order, when: Materialise, substitute: Substitute) -> Rel {
+    let out = decorrelate_with(rel, order, when, substitute);
     assert!(
         !contains_dependent_join(&out),
-        "{order:?}, {when:?}: a dependent join is left:\n{}",
+        "{order:?}, {when:?}, {substitute:?}: a dependent join is left:\n{}",
         explain(&out)
     );
     assert_equivalent(rel, &out);
@@ -34,8 +43,8 @@ fn check_decorrelate_with(rel: &Rel, order: Order, when: Materialise) -> Rel {
 /// Check every variant with [`check_decorrelate_with`]. Returns the
 /// expression [`decorrelate`] gives.
 fn check_decorrelate(rel: &Rel) -> Rel {
-    for (order, when) in VARIANTS {
-        check_decorrelate_with(rel, order, when);
+    for (order, when, substitute) in VARIANTS {
+        check_decorrelate_with(rel, order, when, substitute);
     }
     decorrelate(rel)
 }
@@ -410,8 +419,7 @@ fn substitution_needs_the_filter_for_null() {
 ///         e.grade <= (select min(e2.grade) from exams e2
 ///                     where e2.course = e.course and not (e2.sid = s.id)))
 /// ```
-#[test]
-fn two_levels_of_nesting() {
+fn two_levels_query() -> Rel {
     let inner = group_by(
         select(
             exams_as("e2"),
@@ -424,9 +432,35 @@ fn two_levels_of_nesting() {
         dep_join(select(exams(), corr("e")), inner, Expr::always()),
         col("e.grade").lt(col("m")).or(col("e.grade").eq(col("m"))),
     );
-    let q = project(dep_semi_join(students(), middle, Expr::always()), attrs(&["s.name"]));
-    let out = check_decorrelate(&q);
+    project(dep_semi_join(students(), middle, Expr::always()), attrs(&["s.name"]))
+}
+
+#[test]
+fn two_levels_of_nesting() {
+    let out = check_decorrelate(&two_levels_query());
     println!("{}", explain_short(&out));
+}
+
+/// With substitution, top-down gives the cheapest plan for the two-level
+/// query. The filter `e.sid = s.id` stays above `exams` in the inner
+/// dependent join's left side, so when D reaches `exams`, top-down computes
+/// `s.id` from `e.sid` instead of joining with D, and builds the inner domain
+/// from exams alone. Bottom-up unnests the inner join first, while `s.id` is
+/// still free; the only equality on it there is negated, so it can't
+/// substitute it, and the outer pass crosses the outer domain with the inner
+/// one.
+#[test]
+fn substitution_makes_top_down_cheapest_on_two_levels_of_nesting() {
+    let q = two_levels_query();
+    let cost_of = |order, substitute| {
+        let rows = cost(&materialise(&check_decorrelate_with(&q, order, Materialise::Afterwards, substitute)));
+        println!("{order:?}, {substitute:?}: {rows} rows materialised");
+        rows
+    };
+    let top_down = cost_of(Order::TopDown, Substitute::Always);
+    assert!(top_down < cost_of(Order::BottomUp, Substitute::Always));
+    assert!(top_down < cost_of(Order::BottomUp, Substitute::Never));
+    assert!(top_down < cost_of(Order::TopDown, Substitute::Never));
 }
 
 /// Each row's `s.name` with the value of `attr`, sorted by name.
@@ -732,7 +766,7 @@ fn paper_2025_example() -> Rel {
 #[test]
 fn materialising_immediately_crosses_the_domains() {
     let q = paper_2025_example();
-    let check = |when| check_decorrelate_with(&q, Order::BottomUp, when);
+    let check = |when| check_decorrelate_with(&q, Order::BottomUp, when, Substitute::Never);
     let afterwards = cost(&materialise(&check(Materialise::Afterwards)));
     let immediately = cost(&check(Materialise::Immediately));
     println!("materialised afterwards: {afterwards} rows, immediately: {immediately} rows");
@@ -749,7 +783,7 @@ fn top_down_avoids_the_cross_product_of_materialised_domains() {
     let q = paper_2025_example();
     assert!(!bag(&q).is_empty());
     let cost_of = |order, when| {
-        let copies = check_decorrelate_with(&q, order, when);
+        let copies = check_decorrelate_with(&q, order, when, Substitute::Never);
         let (copies_cost, materialised_cost) = (cost(&copies), cost(&materialise(&copies)));
         println!("{order:?}, {when:?}: {copies_cost} rows, {materialised_cost} rows materialised");
         (copies_cost, materialised_cost)

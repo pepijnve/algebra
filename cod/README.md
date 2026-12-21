@@ -36,13 +36,14 @@ pub trait Relation {
   ∪ / ∩ / ∖ in their bag and set forms, the domain D, and a materialised common table expression
 - `src/unnest.rs`: the rewrites. `decorrelate` runs the 2015 bottom-up algorithm:
   simple unnesting (`pull_up_predicates`) first, then D and the push-down rules (`push_down`).
-  `decorrelate_with` can also run the 2025 top-down order, and materialise each D as soon as it is built.
+  `decorrelate_with` can also run the 2025 top-down order, materialise each D as soon as it is built,
+  and substitute D's attributes where predicates declare them equal to others.
   `materialise` computes each D once
 - `tests/operators.rs`: what each operator does, and A(T) / F(T)
 - `tests/simple_unnesting.rs`: the simple unnesting identities, written out by hand
 - `tests/unnesting.rs`: every push-down rule, plus the paper's Q1 and Q2, the count bug and a two-level nesting,
-  each checked by evaluating the expression before and after unnesting, in both orders, with D materialised early and late;
-  and the 2025 paper's §2.3 query, where the four plans' work is compared
+  each checked by evaluating the expression before and after unnesting, in both orders, with D materialised early and late,
+  with and without substitution; and the work of the plans compared on the 2025 paper's §2.3 query and the two-level nesting
 - `tests/book.rs`: every code sample from the relational algebra book, so the book cannot drift from the code
 
 Run `cargo test`. `explain(&rel)` prints an expression with A and F on each node (`explain_short` shows only non-empty F):
@@ -62,5 +63,4 @@ and rebuilds with the same constructors you use to write expressions.
 
 ## Not yet
 
-Substitution through equivalence classes (2025, §3.2), which replaces a
-cross product with `D` by a map, and the DataFusion `LogicalPlan` mapping.
+The DataFusion `LogicalPlan` mapping.

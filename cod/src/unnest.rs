@@ -76,16 +76,33 @@
 //! Materialising each domain as soon as it is built is our hypothesis, which
 //! [`Materialise::Immediately`] models.
 //!
+//! # Substitution
+//!
+//! Where `D` reaches a subtree `T` that doesn't read it, the push-down rules
+//! build `D × T`. When predicates above `T` declare every attribute of `D`
+//! equal to an attribute of `T`, [`Substitute::Always`] computes `D`'s
+//! attributes from `T` instead, with maps (2015, §3.3; 2024, Lemma 4.2):
+//!
+//! ```text
+//! σ[e.sid = s.id](Π_set[s.id](students) × e)   →   σ[e.sid = s.id](χ[s.id: e.sid](e))
+//! ```
+//!
+//! The predicates stay, and the join on `D` further up removes the bindings
+//! that aren't in `D`.
+//!
 //! Simple unnesting is the same in both orders. Top-down meets an inner
 //! level while it is still a dependent join, which [`pull_up_predicates`]
-//! doesn't look through, so on some queries the top-down plan does more
-//! work. The 2025 paper avoids that with substitution through equivalence
-//! classes (§3.2), which `cod` doesn't implement.
+//! doesn't look through, so without substitution the top-down plan can do
+//! more work. With substitution, the top-down order has the equalities from
+//! every level at hand when it reaches the leaves, as the 2025 paper's
+//! equivalence classes do (§3.2). Bottom-up unnests an inner level before
+//! the outer one has bound its attributes, so it can only use the inner
+//! level's equalities.
 
 use crate::expr::Expr;
 use crate::ops::*;
 use crate::rel::{downcast, Rel};
-use crate::value::{Attrs, Value};
+use crate::value::{Attr, Attrs, Value};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -158,24 +175,49 @@ pub enum Materialise {
     Immediately,
 }
 
+/// Whether the push-down rules replace a cross product with `D` by maps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Substitute {
+    /// Where `T` doesn't read `D`, `D ⋈dep T` becomes `D × T`.
+    Never,
+    /// Where `T` doesn't read `D`, and predicates above `T` declare every
+    /// attribute `a` of `D` equal to an attribute `b` of `T`, compute `a` from
+    /// `b` instead of joining with `D`: `D ⋈dep T` becomes `χ_{a: b}(T)`
+    /// (2015, §3.3; 2024, Lemma 4.2). The maps produce a superset of the
+    /// bindings in `D`, which is allowed (2024, Theorem 4.1): the join on `D`
+    /// further up removes the extra ones. The predicates stay where they are,
+    /// and drop the rows in which `b` is NULL; without them, the join on `D`
+    /// would match those rows to a NULL in `D`, because it compares with IS
+    /// semantics.
+    ///
+    /// The equalities are the `col = col` conjuncts of selections, of inner
+    /// joins, and of the predicate of an inner dependent join, on the way down
+    /// to `T`. Chains such as `a = b` and `b = c` count, as in the 2025
+    /// paper's equivalence classes (§3.2). Equalities don't pass a rename, a
+    /// set operation, a domain or a materialised node, or the predicate of
+    /// another kind of join. Whether substituting is cheaper is a cost
+    /// decision, which `cod` doesn't make: it substitutes wherever it can.
+    Always,
+}
+
 /// Remove every dependent join from `rel`, innermost first, leaving the
-/// domains to be materialised afterwards. The same as
-/// `decorrelate_with(rel, Order::BottomUp, Materialise::Afterwards)`.
+/// domains to be materialised afterwards, without substitution. The same as
+/// `decorrelate_with(rel, Order::BottomUp, Materialise::Afterwards, Substitute::Never)`.
 pub fn decorrelate(rel: &Rel) -> Rel {
-    decorrelate_with(rel, Order::BottomUp, Materialise::Afterwards)
+    decorrelate_with(rel, Order::BottomUp, Materialise::Afterwards, Substitute::Never)
 }
 
 /// Remove every dependent join from `rel`, in the given order, materialising
-/// each domain `D` when `materialise` says. Every combination gives an
-/// expression with the same result as `rel`.
-pub fn decorrelate_with(rel: &Rel, order: Order, materialise: Materialise) -> Rel {
-    Unnester::new(order, materialise).decorrelate(rel)
+/// each domain `D` when `materialise` says, and substituting as `substitute`
+/// says. Every combination gives an expression with the same result as `rel`.
+pub fn decorrelate_with(rel: &Rel, order: Order, materialise: Materialise, substitute: Substitute) -> Rel {
+    Unnester::new(order, materialise, substitute).decorrelate(rel)
 }
 
 /// Rewrite one dependent join whose inputs contain no dependent joins, as
 /// [`decorrelate`] does.
 pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
-    Unnester::new(Order::BottomUp, Materialise::Afterwards).unnest(dj)
+    Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Never).unnest(dj, &Equalities::default())
 }
 
 /// Return an expression equivalent to `D ⋈dep T`, with no dependent join on
@@ -188,7 +230,7 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
 /// The result has no dependent joins at all: those that `T` contains are
 /// unnested too, as [`decorrelate`] does.
 pub fn push_down(d: &Rel, t: &Rel) -> Rel {
-    Unnester::new(Order::BottomUp, Materialise::Afterwards).push_down(d, t)
+    Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Never).push_down(d, t, &Equalities::default())
 }
 
 /// Replace every [`Domain`] by a [`Materialised`] node over it, one for every
@@ -264,6 +306,7 @@ fn is_read_by_several(r: &Rel) -> bool {
 struct Unnester {
     order: Order,
     materialise: Materialise,
+    substitute: Substitute,
     /// `decorrelate(S)` for each domain or materialised node `S`.
     decorrelated: HashMap<*const (), (Rel, Rel)>,
     /// `push_down(D, S)` for each domain or materialised node `S` and pushed
@@ -272,8 +315,8 @@ struct Unnester {
 }
 
 impl Unnester {
-    fn new(order: Order, materialise: Materialise) -> Unnester {
-        Unnester { order, materialise, decorrelated: HashMap::new(), pushed: HashMap::new() }
+    fn new(order: Order, materialise: Materialise, substitute: Substitute) -> Unnester {
+        Unnester { order, materialise, substitute, decorrelated: HashMap::new(), pushed: HashMap::new() }
     }
 
     fn decorrelate(&mut self, rel: &Rel) -> Rel {
@@ -289,14 +332,14 @@ impl Unnester {
             // into the right side, which unnests the dependent joins there.
             (Order::TopDown, Some(dj)) => {
                 let left = self.decorrelate(&dj.left);
-                self.unnest(&with_left(dj, left))
+                self.unnest(&with_left(dj, left), &Equalities::default())
             }
             // Innermost first: the inputs, then this node.
             _ => {
                 let inputs: Vec<Rel> = rel.inputs().iter().map(|i| self.decorrelate(i)).collect();
                 let rebuilt = with_inputs(rel, inputs);
                 match downcast::<DependentJoin>(&rebuilt) {
-                    Some(dj) => self.unnest(dj),
+                    Some(dj) => self.unnest(dj, &Equalities::default()),
                     None => rebuilt,
                 }
             }
@@ -307,7 +350,9 @@ impl Unnester {
         done
     }
 
-    fn unnest(&mut self, dj: &DependentJoin) -> Rel {
+    /// Unnest `dj`. `above` are the equalities that predicates above `dj`
+    /// declare; see [`Substitute::Always`].
+    fn unnest(&mut self, dj: &DependentJoin, above: &Equalities) -> Rel {
         let outer = dj.left.attrs();
 
         // 1. Simple unnesting: lift correlated filters into the join predicate.
@@ -332,7 +377,14 @@ impl Unnester {
         let d = self.domain_of(&dj.left, d_attrs.clone());
         let mut natural = dj.natural.clone();
         natural.extend(d_attrs);
-        join_with(dj.kind.clone(), dj.left.clone(), self.push_down(&d, &right), pred, natural)
+        // An inner join's predicate holds for every output row, so its
+        // equalities can be used below; another kind's can't.
+        let equalities = match dj.kind {
+            JoinKind::Inner => above.and(&pred),
+            _ => Equalities::default(),
+        };
+        let right = self.push_down(&d, &right, &equalities);
+        join_with(dj.kind.clone(), dj.left.clone(), right, pred, natural)
     }
 
     /// `D = Π_set_A(left)`, materialised now or later.
@@ -382,19 +434,28 @@ pub fn pull_up_predicates(rel: &Rel, outer: &Attrs) -> (Rel, Vec<Expr>) {
 // ---------------------------------------------------------------------------
 
 impl Unnester {
-    /// See [`push_down`].
-    fn push_down(&mut self, d: &Rel, t: &Rel) -> Rel {
+    /// See [`push_down`]. `eq` are the equalities that predicates above `t`
+    /// declare; see [`Substitute::Always`].
+    fn push_down(&mut self, d: &Rel, t: &Rel, eq: &Equalities) -> Rel {
         let da = d.attrs();
+        let none = Equalities::default();
 
         // D ⋈dep T  ≡  D × T                          if F(T) ∩ A(D) = ∅
+        //           ≡  χ_{a: b}(T)                    if also a = b above, for every a ∈ A(D)
         // Top-down, T may still contain dependent joins that don't read D.
         if !depends_on(t, &da) {
-            return join(d.clone(), self.decorrelate(t), Expr::always());
+            let t = self.decorrelate(t);
+            if self.substitute == Substitute::Always {
+                if let Some(mapped) = substituted(&da, &t, eq) {
+                    return mapped;
+                }
+            }
+            return join(d.clone(), t, Expr::always());
         }
 
         // D ⋈dep σ_p(T)  ≡  σ_p(D ⋈dep T)
         if let Some(s) = downcast::<Select>(t) {
-            return select(self.push_down(d, &s.input), s.pred.clone());
+            return select(self.push_down(d, &s.input, &eq.and(&s.pred)), s.pred.clone());
         }
 
         // D ⋈dep ρ_n(T)  ≡  ρ_{n; keep A(D)}(D ⋈dep T)
@@ -402,24 +463,24 @@ impl Unnester {
         if let Some(r) = downcast::<Rename>(t) {
             let mut keep = r.keep.clone();
             keep.extend(da.iter().cloned());
-            return rename_keeping(self.push_down(d, &r.input), &r.name, keep);
+            return rename_keeping(self.push_down(d, &r.input, &none), &r.name, keep);
         }
 
         // D ⋈dep χ_{a:e}(T)  ≡  χ_{a:e}(D ⋈dep T)
         if let Some(m) = downcast::<Map>(t) {
-            return map(self.push_down(d, &m.input), &m.name, m.expr.clone());
+            return map(self.push_down(d, &m.input, eq), &m.name, m.expr.clone());
         }
 
         // D ⋈dep Π_A(T)  ≡  Π_{A ∪ A(D)}(D ⋈dep T)       (bag or set alike)
         if let Some(p) = downcast::<Project>(t) {
             let mut a = p.attrs.clone();
             a.extend(da.iter().cloned());
-            let input = self.push_down(d, &p.input);
+            let input = self.push_down(d, &p.input, eq);
             return if p.distinct { set_project(input, a) } else { project(input, a) };
         }
 
         if let Some(g) = downcast::<GroupBy>(t) {
-            let input = self.push_down(d, &g.input);
+            let input = self.push_down(d, &g.input, eq);
             let mut group = g.group.clone();
             group.extend(da.iter().cloned());
             return if !g.group.is_empty() {
@@ -432,23 +493,30 @@ impl Unnester {
 
         if let Some(j) = downcast::<Join>(t) {
             let (ld, rd) = (depends_on(&j.left, &da), depends_on(&j.right, &da));
+            // An inner join's predicate holds for every output row; another
+            // kind keeps or pads rows for which it doesn't.
+            let eq = match j.kind {
+                JoinKind::Inner => eq.and(&j.pred),
+                _ => Equalities::default(),
+            };
+            let eq = &eq;
             let both = |this: &mut Self| {
                 // ... ≡ (D ⋈dep T1) ⋈_{p ∧ natural D} (D ⋈dep T2)
                 let mut natural = j.natural.clone();
                 natural.extend(da.iter().cloned());
-                join_with(j.kind.clone(), this.push_down(d, &j.left), this.push_down(d, &j.right), j.pred.clone(), natural)
+                join_with(j.kind.clone(), this.push_down(d, &j.left, eq), this.push_down(d, &j.right, eq), j.pred.clone(), natural)
             };
             return match (&j.kind, ld, rd) {
                 // D ⋈dep (T1 ⋈_p T2)  ≡  T1 ⋈_p (D ⋈dep T2)      if F(T1) ∩ A(D) = ∅
                 (JoinKind::Inner, false, true) => {
-                    join_with(j.kind.clone(), j.left.clone(), self.push_down(d, &j.right), j.pred.clone(), j.natural.clone())
+                    join_with(j.kind.clone(), j.left.clone(), self.push_down(d, &j.right, eq), j.pred.clone(), j.natural.clone())
                 }
                 (JoinKind::Inner, true, true) => both(self),
                 // D ⋈dep (T1 ⋈_p T2)  ≡  (D ⋈dep T1) ⋈_p T2      if F(T2) ∩ A(D) = ∅
                 // Same for ⋉, ▷ and ⟕. Their output is the left side, so D must
                 // go left even when only the predicate reads it.
                 (_, _, false) => {
-                    join_with(j.kind.clone(), self.push_down(d, &j.left), j.right.clone(), j.pred.clone(), j.natural.clone())
+                    join_with(j.kind.clone(), self.push_down(d, &j.left, eq), j.right.clone(), j.pred.clone(), j.natural.clone())
                 }
                 // For ⋉, ▷ and ⟕ a dependent right side needs D on both sides.
                 (_, _, true) => both(self),
@@ -459,7 +527,7 @@ impl Unnester {
         // D goes into both sides even if only one reads it, so that both have
         // A(D) and every output tuple is matched within its own binding.
         if let Some(s) = downcast::<SetOp>(t) {
-            return set_op(s.kind, self.push_down(d, &s.left), self.push_down(d, &s.right), s.distinct);
+            return set_op(s.kind, self.push_down(d, &s.left, &none), self.push_down(d, &s.right, &none), s.distinct);
         }
 
         // D ⋈dep (T1 ⋈dep_p T2)  ≡  (D ⋈dep T1) ⋈dep_p T2      (2024, Lemma 4.18)
@@ -467,15 +535,18 @@ impl Unnester {
         // unnested with its own domain, computed from D ⋈dep T1, which has
         // D's attributes as well as T1's.
         if let Some(dj) = downcast::<DependentJoin>(t) {
-            let left = self.push_down(d, &dj.left);
-            return self.unnest(&with_left(dj, left));
+            // Every kind of join outputs its left side's attributes, so a row of
+            // the left side in which an equality from above fails never
+            // reaches the top.
+            let left = self.push_down(d, &dj.left, eq);
+            return self.unnest(&with_left(dj, left), eq);
         }
 
         // D ⋈dep domain(Π_set_A(T))  ≡  domain(Π_set_{A ∪ A(D)}(D ⋈dep T))
         // The projection rule, once for every place that reads the domain.
         if let Some(dom) = downcast::<Domain>(t) {
             let input = dom.input.clone();
-            return self.push_down_once(d, t, |this| domain(this.push_down(d, &input)));
+            return self.push_down_once(d, t, |this| domain(this.push_down(d, &input, &Equalities::default())));
         }
 
         // D ⋈dep S  ≡  D × materialised(domain(Π_set_{A(S)}(D ⋈dep T)))
@@ -485,7 +556,7 @@ impl Unnester {
                 let projection = downcast::<Project>(&dom.input).expect("a domain is a Π_set");
                 let (input, attrs) = (projection.input.clone(), projection.attrs.clone());
                 return self.push_down_once(d, t, |this| {
-                    let pushed = domain(set_project(this.push_down(d, &input), attrs));
+                    let pushed = domain(set_project(this.push_down(d, &input, &Equalities::default()), attrs));
                     join(d.clone(), materialised(pushed), Expr::always())
                 });
             }
@@ -497,7 +568,8 @@ impl Unnester {
     }
 
     /// `rewrite`, which must compute `push_down(d, s)`, run once for each `s`
-    /// and `d`. Every place that reads `s` gets the same result.
+    /// and `d`. Every place that reads `s` gets the same result, which is why
+    /// equalities don't pass a domain or a materialised node.
     fn push_down_once(&mut self, d: &Rel, s: &Rel, rewrite: impl FnOnce(&mut Self) -> Rel) -> Rel {
         let key = (node(s), node(d));
         if let Some((_, _, done)) = self.pushed.get(&key) {
@@ -506,6 +578,64 @@ impl Unnester {
         let done = rewrite(self);
         self.pushed.insert(key, (s.clone(), d.clone(), done.clone()));
         done
+    }
+}
+
+/// `χ_{a: b}(t)` for every attribute `a` of `D`, with `b` an attribute of `t`
+/// that `eq` declares equal to `a`, or `None` if some `a` has no such `b`.
+fn substituted(da: &Attrs, t: &Rel, eq: &Equalities) -> Option<Rel> {
+    let ta = t.attrs();
+    let mut mapped = t.clone();
+    for a in da {
+        let b = eq.class(a).into_iter().find(|b| ta.contains(b) && !da.contains(b))?;
+        mapped = map(mapped, a, crate::expr::col(&b));
+    }
+    Some(mapped)
+}
+
+/// Pairs of attributes that predicates above the current point declare equal
+/// with SQL `=`. A row in which they differ, or one is NULL, never reaches
+/// the top.
+#[derive(Clone, Default)]
+struct Equalities(Vec<(Attr, Attr)>);
+
+impl Equalities {
+    /// These equalities, and those of the `col = col` conjuncts of `pred`.
+    fn and(&self, pred: &Expr) -> Equalities {
+        fn collect(e: &Expr, out: &mut Vec<(Attr, Attr)>) {
+            match e {
+                Expr::And(l, r) => {
+                    collect(l, out);
+                    collect(r, out);
+                }
+                Expr::Eq(l, r) => {
+                    if let (Expr::Col(a), Expr::Col(b)) = (&**l, &**r) {
+                        out.push((a.clone(), b.clone()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut pairs = self.0.clone();
+        collect(pred, &mut pairs);
+        Equalities(pairs)
+    }
+
+    /// `a` and every attribute equal to it, following chains.
+    fn class(&self, a: &str) -> Attrs {
+        let mut class: Attrs = [a.to_string()].into();
+        loop {
+            let before = class.len();
+            for (x, y) in &self.0 {
+                if class.contains(x) || class.contains(y) {
+                    class.insert(x.clone());
+                    class.insert(y.clone());
+                }
+            }
+            if class.len() == before {
+                return class;
+            }
+        }
     }
 }
 

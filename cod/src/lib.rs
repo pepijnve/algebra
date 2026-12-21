@@ -154,8 +154,9 @@
 //!
 //! [`decorrelate`] unnests the innermost dependent join first, as Neumann
 //! and Kemper (2015) do. [`decorrelate_with`] can also unnest the outermost
-//! one first, as Neumann (2025) does, and materialise each domain as soon as
-//! it is built:
+//! one first, as Neumann (2025) does, materialise each domain as soon as it
+//! is built, and compute a domain's attributes from the subquery's own where
+//! the query declares them equal ([`Substitute`]):
 //!
 //! ```
 //! # use cod::*;
@@ -163,7 +164,7 @@
 //! # let exams = scan("e", &["sid"], vec![row![1], row![1]]);
 //! # let count = group_by(select(exams, col("e.sid").eq(col("s.id"))), attrs(&[]), vec![("n", Agg::CountStar)]);
 //! # let q = dep_join(students, count, Expr::always());
-//! let top_down = decorrelate_with(&q, Order::TopDown, Materialise::Immediately);
+//! let top_down = decorrelate_with(&q, Order::TopDown, Materialise::Immediately, Substitute::Never);
 //! assert_eq!(bag(&top_down), bag(&q));
 //! assert_eq!(bag(&materialise(&decorrelate(&q))), bag(&q));
 //! ```
@@ -211,7 +212,7 @@ pub mod value;
 pub use expr::{col, lit, Expr};
 pub use ops::*;
 pub use rel::{bag, downcast, explain, explain_short, run, show, Rel, Relation};
-pub use unnest::{contains_dependent_join, decorrelate, decorrelate_with, materialise, push_down, Materialise, Order};
+pub use unnest::{contains_dependent_join, decorrelate, decorrelate_with, materialise, push_down, Materialise, Order, Substitute};
 pub use value::{attrs, Attr, Attrs, Tuple, Value};
 
 /// Build a row of values: `row![1, "Ann", Value::Null]`.
