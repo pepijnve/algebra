@@ -62,10 +62,13 @@ const MACROS: &str = include_str!("../../book/macros.txt");
 /// `glyphs` says.
 ///
 /// Domains and materialised nodes are numbered in the order they first
-/// appear, as in [`cod::explain`]. A domain is drawn with its subtree
-/// wherever it appears, because it is computed wherever it appears. A
-/// materialised node is drawn with its subtree where it first appears, and
-/// as a reference, `→ materialised₁`, wherever it appears again.
+/// appear, as in [`cod::explain`]. Both can be read by several places, which
+/// hold the same node. Such a node is drawn with its subtree where it first
+/// appears, and as a reference, `→ D₁` or `→ materialised₁`, wherever it
+/// appears again, so that the diagram shows which places share it. Unlike
+/// [`cod::explain`], which prints a domain's subtree each time, this holds
+/// for domains too. A domain is still evaluated at every place that reads
+/// it; only a node labelled `materialised` is computed once.
 ///
 /// Panics if RaTeX can't parse a label, which is a bug in
 /// [`cod::Relation::latex`].
@@ -103,6 +106,7 @@ pub fn svg_named(rel: &Rel, glyphs: Glyphs, name: impl Fn(&Domain) -> Option<Str
     let mut numbering = Numbering {
         name: &name,
         domains: Vec::new(),
+        named_domains: Vec::new(),
         materialised: Vec::new(),
         named_materialised: Vec::new(),
     };
@@ -337,6 +341,8 @@ struct Numbering<'a> {
     name: &'a dyn Fn(&Domain) -> Option<String>,
     /// The unnamed domains, in the order they first appear.
     domains: Vec<Rel>,
+    /// The named domains, to tell their first appearance from the others.
+    named_domains: Vec<Rel>,
     /// The materialised nodes over something other than a named domain.
     materialised: Vec<Rel>,
     /// The materialised nodes over a named domain, to tell their first
@@ -349,10 +355,19 @@ impl Numbering<'_> {
         let mut latex = rel.latex();
         let mut inputs = rel.inputs();
         if let Some(d) = downcast::<Domain>(rel) {
-            latex = match (self.name)(d) {
-                Some(name) => name,
-                None => format!("{latex}_{{{}}}", number(&mut self.domains, rel).0),
+            let (label, first) = match (self.name)(d) {
+                Some(name) => (name, number(&mut self.named_domains, rel).1),
+                None => {
+                    let (n, first) = number(&mut self.domains, rel);
+                    (format!("{latex}_{{{n}}}"), first)
+                }
             };
+            if first {
+                latex = label;
+            } else {
+                latex = format!("\\to {label}");
+                inputs.clear();
+            }
         } else if let Some(m) = downcast::<Materialised>(rel) {
             let name = downcast::<Domain>(&m.input).and_then(|d| (self.name)(d));
             // A number goes in the subscript, a name after the word.

@@ -65,3 +65,20 @@ fn a_materialised_node_writes_the_name_at_the_size_of_the_label() {
     assert_eq!(sizes.len(), 3);
     assert!(sizes.iter().all(|s| *s == sizes[0]), "sizes: {sizes:?}");
 }
+
+/// A domain that two places read, and that isn't materialised: the
+/// diagram draws it once, and a reference at the second place.
+#[test]
+fn a_shared_domain_is_drawn_once_and_referenced_elsewhere() {
+    let s = scan("s", &["id", "name"], vec![]);
+    let e = scan("e", &["sid", "course"], vec![]);
+    let count = group_by(
+        select(e, col("e.sid").eq(col("s.id"))),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
+    let plan = decorrelate(&dep_join(s, count, Expr::always()));
+    let named = svg_named(&plan, Glyphs::Text, |_| Some("\\Omega".to_string()));
+    assert_eq!(glyphs_of(&named, 'Ω'), 2);
+    assert_eq!(glyphs_of(&named, '→'), 1);
+}
