@@ -4,11 +4,15 @@ These notes collect what we learned on 20 December 2026 while planning to implem
 They are input for the implementation plan and for the "Nesting deeper" chapter.
 
 The 2025 paper's motivating problem (§2.3) is a cross product of two domains that the bottom-up algorithm builds when dependent joins are nested.
-It doesn't appear in `cod` as it stands, because `cod` copies the domain $D$ instead of sharing it.
-The problem appears once $D$ is shared and a later pass may not change a shared node's columns, which is the natural choice for an engine.
+It didn't appear in `cod` at first, because `cod` copied the domain $D$ instead of sharing it.
+The problem appears once $D$ is materialised and a later pass may not change a materialised domain's columns.
+Our hypothesis is that an engine gets there by materialising each domain as soon as it is built; see "Why an engine would keep a domain's columns".
 Each way the bottom-up order can avoid it has a cost: copying $D$ recomputes the left input many times, and widening a shared $D$ makes the rewriter revisit work it already finished.
 The top-down order avoids the cross product and the revisiting together, because it builds the merged domain before anything shares it.
 With substitution through equivalence classes, the top-down order is also cheaper on the book's query, because it sees the equalities from every level at once.
+
+On 21 December 2026 we added what we learned from DuckDB's source and from implementing the design in `cod`.
+The new sections are "Why bottom-up has to change a finished domain", "How DuckDB does it", "Why an engine would keep a domain's columns" and "What cod implements".
 
 ## Top-down unnesting in cod's terms
 
@@ -135,9 +139,9 @@ The factor grows with the data: with thousands of values in each domain, million
 The top-down order never meets a shared domain that it would have to widen.
 It builds `Π_set[t1.a, t2.b]` before anything shares it, so its plans are the same with and without fixed columns.
 
-Whether Umbra or DuckDB actually keep the columns of a shared $D$ fixed is inferred from the shape of the paper's figure, not checked.
-DuckDB shares $D$ through a "delim scan" before version 2.0 and a materialised CTE from 2.0 on, according to the user; both have a fixed schema, which fits the inference, but the source is still to be checked.
-The spike shows that fixed columns produce that shape, not that these engines have them.
+Whether Umbra keeps the columns of a shared $D$ fixed is inferred from the shape of the paper's figure, not checked.
+The spike shows that fixed columns produce that shape, not that Umbra has them.
+DuckDB never meets this case, because it unnests outermost first and materialises its domains only after unnesting; see "How DuckDB does it".
 
 ## The cost of avoiding it bottom-up
 
@@ -209,6 +213,129 @@ That domain already has the outer columns, so nothing shared ever needs widening
 
 The 2025 paper presents the top-down order as a fix for performance.
 That it also makes the rewriter simpler, because shared nodes are never revised, is our own observation; the paper doesn't say it.
+
+## Why bottom-up has to change a finished domain
+
+Bottom-up knows from the start that the inner subquery reads the outer query.
+What it can't do yet is get the values.
+In §2.3, the inner dependent join's left side is the middle level, `σ[t2.a = t1.a](t2)`.
+It produces `t2.b`, but it only reads `t1.a`: the values of `t1.a` come from `t1`, outside this join.
+The inner pass therefore builds its domain from `t2.b` alone, `Π_set[t2.b](σ[t2.a = t1.a](t2))`, and leaves `t1.a` free, to be bound later.
+It pushes that domain down to the leaves of the inner subquery with the free variable still in it.
+
+The outer pass then pushes its own domain through the whole rewritten tree, and reaches the inner domain, which still reads `t1.a`.
+Crossing with $D$ where the dependency ends, `D × T`, is normal in both orders; the problem is this one place.
+The three ways out are the three variants above:
+
+- copy the inner domain and rewrite every copy, which repeats work;
+- widen the one shared domain to the pairs that occur, which means revisiting everything that reads it;
+- keep its columns and cross it with the outer domain, which builds the cross product.
+
+Top-down resolves the binding once, where the outer domain reaches the inner dependent join.
+The outer domain goes into that join's left side only, where it meets `t2` like any leaf: `D × t2`, filtered by `t2.a = t1.a`.
+The inner domain is built from that result, so it already has `t1.a`, and holds the pairs that occur, not every combination.
+Free variables still occur in subtrees, but every domain is closed when it is built, so no later pass has to fill one in.
+
+## How DuckDB does it
+
+We read DuckDB's source on 21 December 2026, at commit `7a68f04` on `main`, and compared it with the tags v2.0.1 and v1.5.6.
+
+- DuckDB unnests outermost first.
+  It has done so since nested correlated subqueries were added in February 2019 (commit `9a1f79b`, "Support for nested subqueries"): "nested subqueries will only be planned AFTER the current subquery has been flattened entirely" (`plan_subquery.cpp` in v0.2.0).
+  Neither the commit nor the code says why.
+  PR #7528 (May 2023) extended the same order to nested LATERAL joins, "like in the case of subqueries".
+- When the pushed domain reaches a nested `LOGICAL_DEPENDENT_JOIN`, `flatten_dependent_join.cpp` pushes it into that join's left side and unnests the join with the combined columns, which is Lemma 4.18 in practice.
+  `AttachDomainToIndependentSubtree` is the `D × T` case: it decorrelates the subtree on its own and then crosses it with the domain.
+- During unnesting, the domain is a delim join, which computes the distinct values of the correlated columns once, and `DelimGet` leaves that read them by table index.
+  The domain has been shared like this since January 2019 (commit `3a63f29`).
+- After unnesting, `DelimJoinCTERewriter` turns every delim join into a materialised CTE and every `DelimGet` into a reference to it (`RewriteDelimScanReferences`).
+  The setting `delim_join_as_cte` controls this.
+  It defaults to true in v2.0.1 and on `main`, and doesn't exist in v1.5.6.
+  Because this happens after unnesting, a domain CTE never has free variables, and nothing is ever pushed into one.
+- v1.5.6 throws "Nested lateral joins or lateral joins in correlated subqueries are not (yet) supported" when push-down reaches a `LOGICAL_DELIM_JOIN`.
+  There is no rule to push a domain into one that is already built.
+- A CTE that the user writes is treated like a base table when its definition doesn't read the domain (`PushDownCTE`).
+  When its definition does read the domain, DuckDB widens it: it pushes the domain into the definition, adds the correlated columns (`cte.column_count += correlated_columns.size()`), and patches every reader (`PatchAccessingOperators`).
+  A DuckDB CTE node holds its readers in its body, so none of them lies outside the rewritten region.
+- $D$ is computed from the join's outer input once that input is materialised.
+  In a `LEFT_DELIM_JOIN`, the outer side is the probe side: DuckDB buffers it in a `ColumnDataCollection`, feeds it through a `DISTINCT` aggregate to get $D$, and probes by scanning the buffer.
+  In a `RIGHT_DELIM_JOIN`, the duplicate-eliminated side is the build side, and DuckDB sends it into the join's hash table and the `DISTINCT` at once, which is the case the 2015 paper describes.
+  We read the operators' setup code, not the full execution path.
+
+DuckDB doesn't document why it unnests outermost first.
+The code fits the revisiting problem: unnesting innermost first would need a rule to push a domain into a delim join that is already built, and the flattener has none.
+That is our inference.
+
+## Why an engine would keep a domain's columns
+
+The 2025 paper's figure for the second pass keeps the inner domain as `Π_T2.b(…)` and joins the outer domain in above it (§2.3).
+The 2015 projection rule would widen it to `Π_{T1.a, T2.b}`, which gives no cross product; that is what `cod`'s copied variant does, and why the problem didn't show at first.
+The paper doesn't say why its engine keeps the columns.
+
+Our hypothesis is that the engine materialises each domain as soon as its dependent join is unnested.
+Several reasonable choices lead there.
+Each is our inference, not checked in Umbra or HyPer:
+
+- The 2015 paper recommends computing $D$ once and, where possible, reading it from the join's hash table (§3.2, quoted above).
+  That turns $D$ from an expression into an object tied to a physical join and its materialised input.
+  The paper's case is conditional: it needs the join to build on the outer side, while a left outer join naturally probes with it, as DuckDB's two delim joins show.
+- Translating SQL recursively finishes the innermost subquery first, so bottom-up is the natural order for a translator.
+- Plan nodes that store resolved column references make adding a column to a finished, shared node an awkward rewrite, so crossing it with $D$ is the easy, correct option.
+- If plan nodes can't be shared, as in DuckDB (see "What cod implements"), the only way for several places to read one $D$ during a bottom-up rewrite is a reference to a materialised producer with a fixed schema.
+  That is early materialisation.
+  We don't know how Umbra represents its plans.
+
+Each choice is reasonable on its own, and together they give the cross product.
+DuckDB shares $D$ too, but materialises it only once unnesting is complete, and unnests outermost first.
+
+A possible takeaway for the book: the algebra proves that the rewrites give the right result, but it says nothing about whether the representation of $D$ and the order of the passes keep them cheap.
+The problem sits in the interaction between the 2015 rules and sensible implementation choices.
+It surfaced with a new workload: SQL generated from user-defined functions, nested six deep in `crash.sql`, which hand-written benchmark queries rarely reach.
+The fix came from the author of the original algorithm.
+The 2025 paper credits Sam Arch with reporting the problem ([Fr24]: Franz, Arch, Hirn, Grust, Mowry, Pavlo).
+He is probably the Sam Arch who co-wrote DuckDB's nested LATERAL PR (`SamArch27`), but we haven't confirmed that.
+
+## What cod implements
+
+We built this on 21 December 2026, on the branch `top-down-unnesting`.
+
+- `domain(Π_set)` marks a set projection as a domain.
+  The rules that need $D$ in two places give both places the same node, and the rewrites rewrite it once for all of them.
+  Each place still evaluates it.
+- `materialise(plan)` is an explicit pass that replaces each domain node by one `Materialised` node.
+  `Materialised` is a materialised common table expression: it computes its input once per binding of its free variables.
+  The pass models DuckDB's `DelimJoinCTERewriter`.
+- `decorrelate_with(rel, Order, Materialise)` chooses the order and when domains are materialised:
+  - `Order::BottomUp` or `Order::TopDown`; top-down relies on Lemma 4.18 in `push_down`.
+  - `Materialise::Afterwards`: domains stay `Domain` nodes until the caller runs `materialise`, and a later pass widens a domain like any set projection.
+  - `Materialise::Immediately`: each domain is materialised as soon as it is built, and a later pass keeps a materialised domain's columns and crosses it with the outer $D$.
+    This models the hypothesis above, and we keep it as an instrument to compare implementation choices.
+- `decorrelate(rel)` means bottom-up, materialised afterwards.
+- The test helper `cost` adds up the rows every node produces, counting a materialised node once and a domain node's own rows not at all.
+
+Rows, from `cod`'s tests and measurements outside the repository:
+
+| Query | Order | Copies | Materialised afterwards | Materialised immediately |
+|---|---|---|---|---|
+| §2.3 | bottom-up | 2,502 | 2,166 | 9,132 |
+| | top-down | 2,502 | 2,166 | 2,166 |
+| Nesting deeper | bottom-up | 166 | 127 | 255 |
+| | top-down | 196 | 149 | 149 |
+
+The copies and "materialised afterwards" match the spike's "copied" and "shared, widened" columns.
+Bottom-up materialised immediately is 18 rows below the spike's fixed-column figure on §2.3, and 4 below on Nesting deeper.
+`cod` projects $D \bowtie_{dep} T$ to the domain's columns directly, where the spike projected the widened domain once more.
+Top-down gives the same plan with either choice, once it is materialised.
+Bottom-up materialised afterwards is cheaper than top-down on Nesting deeper; top-down only wins there with substitution.
+
+A domain in `cod` has no id of its own: its identity is its node.
+DuckDB needs a name, a table index, because its plan is a tree in which every operator owns its children (`unique_ptr<LogicalOperator>`), so two parents can't hold one subtree.
+Copying the domain's expression instead would copy the work as well.
+So the delim join owns the definition, and every `DelimGet` is a leaf that refers to it by table index, like any other column binding.
+`cod`'s plans are `Rc` trees, which share subtrees with reference counting, so a second name would only repeat what the pointer already says.
+
+In `cod`, widening costs nothing extra, because every rewrite builds new nodes anyway.
+The revisiting cost of widening in an engine, described above, therefore doesn't show in `cod`'s numbers, and the book has to explain it.
 
 ## Substitution with equivalence classes
 
@@ -294,35 +421,40 @@ Bottom-up with fixed columns still produces part of the cross product with subst
 
 ## Consequences for cod and the book
 
-Decided:
+Decided, and implemented on 21 December 2026 (see "What cod implements"):
 
-- `cod` keeps copying $D$, as a measured contrast that shows what not sharing costs and why sharing is needed at scale.
-- `decorrelate` takes the representation of $D$ as an explicit parameter, for example an enum `Domains::Copied` or `Domains::Shared`, not a boolean.
-- The cost count counts a shared node once; otherwise copying and sharing look equally expensive.
-- The widened variant is a remark in the chapter, not a third mode.
+- A domain's identity is separate from its materialisation: `Domain` nodes, whose identity is the node, and an explicit `materialise` pass.
+- Copies stay as a measured contrast that shows what not materialising costs.
+- `decorrelate_with` takes the order and the time of materialisation as explicit parameters, `Order` and `Materialise`, not booleans.
+- `Materialise::Immediately` stays as an instrument that reproduces the 2025 paper's §2.3 shape.
+- The cost count counts a materialised node once; otherwise copying and materialising look equally expensive.
 
 Proposed, not yet decided:
 
-- A `Shared` node in `cod`, like the spike's: it caches its rows by the values of its free variables, `explain` prints it once with references elsewhere, and rewrites keep it shared.
-- Bottom-up `decorrelate` with shared domains keeps their columns fixed, so the 2015 algorithm shows the cost that the top-down order removes.
-- `decorrelate_top_down`, with Lemma 4.18 as a new case in `push_down`, run against every existing whole-query test.
-- The chapter shows three plans for one query: copied, shared bottom-up, shared top-down.
-  The copied plan needs a query where the copies add up, with deeper nesting or a more expensive left input than the spike's.
+- The chapter shows plans for one query: copies, bottom-up materialised immediately, and top-down.
+  The copies need a query where they add up, with deeper nesting or a more expensive left input than the spike's.
 - Substitution with equivalence classes in `push_down`, with an explicit policy parameter (always or never), since `cod` has no cost model.
   It is what makes top-down cheaper on the book's query.
-- "General unnesting" and "Nesting deeper" currently print copied plans.
-  With sharing as the default, they would print shared nodes, and the text should introduce sharing where $D$ first appears.
+- "General unnesting" and "Nesting deeper" print plans with plain `Π_set` domains, which no longer match `decorrelate`: it now prints `domain#1` copies.
+  The text should introduce domains and `materialise` where $D$ first appears.
 
 ## Open questions
 
-- How DuckDB represents $D$: according to the user (20 December 2026), DuckDB before 2.0 uses a special "delim scan", and 2.0 and later create a materialised CTE.
-  Both read a shared result with a fixed schema.
-  Still to check in DuckDB's source before the book describes it: the representation in each version, whether a later pass can change a shared domain's columns, and whether 2.0 also changed the order in which nested dependent joins are unnested.
+- Is materialising each domain as soon as it is built why Umbra keeps the inner domain's columns?
+  It is our hypothesis; only the paper's author or Umbra's code could confirm it.
+- Why did DuckDB choose to unnest outermost first in 2019?
+  The commit doesn't say; Mark Raasveldt wrote it.
 - Which equalities may substitution use?
   The spike keeps equalities from above a group by; my argument that this is valid is that the equal column is then a grouping column, but it isn't proven.
   Equalities from outer, semi, anti and mark join predicates need the join kind taken into account (2025, §3.3, `rewriteColumnsForJoin`).
 - Does substitution give correct results on `cod`'s other whole-query tests (Q1, Q2, mark and single joins, set operations)?
   The spike ran on three queries.
+
+Answered by DuckDB's source (21 December 2026; see "How DuckDB does it"):
+
+- How DuckDB represents $D$: as a delim join with `DelimGet` readers during unnesting, rewritten into a materialised CTE afterwards from version 2.0 on.
+- Whether a later pass can change a shared domain's columns: DuckDB never pushes a domain into a finished one, and widens a user's CTE that reads the domain.
+- Whether 2.0 changed the order: no, DuckDB has unnested outermost first since 2019.
 
 Answered by the substitution spike:
 
@@ -337,4 +469,9 @@ Answered by the substitution spike:
 - Neumann and Kemper, *Unnesting Arbitrary Queries*, BTW 2015 (`sources/neumann2015.pdf`): the projection rule and the passage on reading $D$ from the join's hash table, both in §3.2.
 - The spikes are in the session scratchpad, which may be cleared: `/private/tmp/claude-501/-Users-pepijn-RustroverProjects-algebra/91dc4d4f-32d7-4884-b645-af1ebc6e0a29/scratchpad/spike/src/main.rs` (with substitution), and `main_sharing.rs.bak` in the same directory (the sharing spike before substitution).
   The fixed-column rule there is valid only because every shared node is a domain.
-  All numbers in these notes come from that code; the inferences about Umbra, DuckDB and DataFusion are marked where they appear.
+  The numbers in these notes up to "Top-down unnesting with a shared D", and in the substitution sections, come from that code.
+  The numbers in "What cod implements" come from `cod` on the branch `top-down-unnesting`.
+  The inferences about Umbra, DuckDB and DataFusion are marked where they appear.
+- DuckDB's source on GitHub, read 21 December 2026: `main` at commit `7a68f04`, and the tags v2.0.1, v1.5.6 and v0.2.0.
+  The files: `src/planner/subquery/flatten_dependent_join.cpp`, `src/planner/subquery/delim_join_cte_rewriter.cpp`, `src/planner/binder/query_node/plan_subquery.cpp`, `src/include/duckdb/planner/subquery/recursive_dependent_join_planner.hpp`, `src/execution/operator/join/physical_left_delim_join.cpp`, `src/execution/operator/join/physical_right_delim_join.cpp`, `src/execution/physical_plan/plan_delim_join.cpp` and `src/common/settings.json`.
+  The history: commits `3a63f29` (January 2019, the delim join) and `9a1f79b` (February 2019, nested subqueries), and PR #7528 (May 2023, nested LATERAL joins).
