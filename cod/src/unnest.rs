@@ -244,8 +244,7 @@ pub fn push_down(d: &Rel, t: &Rel) -> Rel {
 
 /// Replace every [`Domain`] by a [`Materialised`] node over it, one for every
 /// place that holds the same domain node, so that each domain is computed
-/// once. A domain that
-/// is materialised already stays as it is.
+/// once. A domain that is materialised already stays as it is.
 ///
 /// Run it after unnesting: a materialised domain can no longer be widened,
 /// so a later pass that pushes another `D` into it crosses the two domains
