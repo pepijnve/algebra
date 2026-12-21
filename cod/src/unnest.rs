@@ -198,9 +198,12 @@ pub enum Substitute {
     /// the left side of every kind of join, regular or dependent, because
     /// every kind outputs the attributes of its left rows unchanged. Only an
     /// inner join passes them into its right side, or adds its own
-    /// predicate's. Equalities don't pass a rename, a set operation, a domain
-    /// or a materialised node. Whether substituting is cheaper is a cost
-    /// decision, which `cod` doesn't make: it substitutes wherever it can.
+    /// predicate's. A projection or a group by passes on only the equalities
+    /// that don't name an attribute of its input that it drops: below it, that
+    /// name means another attribute. Equalities don't pass a rename, a set
+    /// operation, a domain or a materialised node. Whether substituting is
+    /// cheaper is a cost decision, which `cod` doesn't make: it substitutes
+    /// wherever it can.
     Always,
 }
 
@@ -251,10 +254,8 @@ pub fn unnest_dependent_join(dj: &DependentJoin) -> Rel {
 /// The rewrites find an attribute by its name, and assume that the name means
 /// the same attribute wherever they look it up, as the papers do. In such a
 /// right side, the name means the left side's attribute above that node, and
-/// the node's own attribute below it. For example, an equality above a
-/// projection that drops the node's attribute names the left side's
-/// attribute, but substitution looks the name up below the projection, where
-/// it finds the node's attribute. The papers avoid
+/// the node's own attribute below it, and a rewrite that moves a reference
+/// across that node changes which attribute it reads. The papers avoid
 /// this by giving every relation in a query its own name. We check only the
 /// right sides of dependent joins, because only a dependent join binds the
 /// attributes that a node below it can hide: two inputs of a set operation
@@ -575,7 +576,8 @@ impl Unnester {
         if let Some(p) = downcast::<Project>(t) {
             let mut a = p.attrs.clone();
             a.extend(da.iter().cloned());
-            let input = self.push_down(d, &p.input, eq);
+            let hidden = p.input.attrs().difference(&p.attrs).cloned().collect();
+            let input = self.push_down(d, &p.input, &eq.without(&hidden));
             return if p.distinct {
                 set_project(input, a)
             } else {
@@ -583,8 +585,12 @@ impl Unnester {
             };
         }
 
+        // A group by outputs only its group attributes and its aggregates, so
+        // it hides every other attribute of T. An aggregate may even take the
+        // name of one of them.
         if let Some(g) = downcast::<GroupBy>(t) {
-            let input = self.push_down(d, &g.input, eq);
+            let hidden = g.input.attrs().difference(&g.group).cloned().collect();
+            let input = self.push_down(d, &g.input, &eq.without(&hidden));
             let mut group = g.group.clone();
             group.extend(da.iter().cloned());
             return if !g.group.is_empty() {
@@ -769,6 +775,22 @@ impl Equalities {
         Equalities(pairs)
     }
 
+    /// These equalities, without those that name an attribute in `hidden`.
+    ///
+    /// An operator that doesn't output an attribute of its input hides it.
+    /// Above the operator, that name means an attribute bound further out;
+    /// below it, the input's attribute. An equality from above is about the
+    /// first, so it mustn't reach the second.
+    fn without(&self, hidden: &Attrs) -> Equalities {
+        let pairs = self
+            .0
+            .iter()
+            .filter(|(a, b)| !hidden.contains(a) && !hidden.contains(b))
+            .cloned()
+            .collect();
+        Equalities(pairs)
+    }
+
     /// `a` and every attribute equal to it, following chains.
     fn class(&self, a: &str) -> Attrs {
         let mut class: Attrs = [a.to_string()].into();
@@ -885,5 +907,60 @@ pub fn with_inputs(rel: &Rel, inputs: Vec<Rel>) -> Rel {
         materialised(one())
     } else {
         panic!("with_inputs: unknown operator {}", rel.label())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::expr::{col, Expr};
+    use crate::rel::bag;
+    use crate::row;
+    use crate::value::attrs;
+
+    /// A subquery that scans a table under the name of an outer relation,
+    /// `o`, below an operator `hide` that drops `o.k`. Above that operator,
+    /// `o.k` is the outer `o.k`; below it, the inner one.
+    ///
+    /// [`decorrelate_with`] rejects this query (see [`check_no_shadowing`]),
+    /// so the tests call the rewrites directly.
+    fn query_hiding_o_k(hide: fn(Rel) -> Rel) -> Rel {
+        let t = scan("o", &["k", "z"], vec![row![1, 1], row![2, 1], row![9, 2]]);
+        let per_m = group_by(
+            select(
+                hide(select(t, col("o.z").eq(col("m.k")))),
+                col("m.k").eq(col("o.k")),
+            ),
+            attrs(&[]),
+            vec![("n", Agg::CountStar)],
+        );
+        let m = scan("m", &["k"], vec![row![1], row![2]]);
+        let o = scan("o", &["k"], vec![row![1], row![2]]);
+        dep_join(
+            o,
+            project(dep_join(m, per_m, Expr::always()), attrs(&["m.k", "n"])),
+            Expr::always(),
+        )
+    }
+
+    /// Unnest `q` bottom-up with substitution, and check that the result is
+    /// unchanged. Substitution must not compute `m.k` from the inner `o.k`.
+    fn check_substitution(q: &Rel) {
+        let out = Unnester::new(Order::BottomUp, Materialise::Afterwards, Substitute::Always)
+            .decorrelate(q);
+        assert!(!contains_dependent_join(&out));
+        assert_eq!(bag(&out), bag(q));
+    }
+
+    #[test]
+    fn substitution_ignores_equalities_on_an_attribute_a_projection_hides() {
+        check_substitution(&query_hiding_o_k(|t| project(t, attrs(&["o.z"]))));
+    }
+
+    #[test]
+    fn substitution_ignores_equalities_on_an_attribute_a_group_by_hides() {
+        check_substitution(&query_hiding_o_k(|t| {
+            group_by(t, attrs(&["o.z"]), vec![("c", Agg::CountStar)])
+        }));
     }
 }
