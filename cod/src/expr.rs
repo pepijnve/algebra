@@ -92,7 +92,7 @@ impl Expr {
     /// Every attribute the expression reads.
     ///
     /// An operator's free variables are the attributes its predicate reads
-    /// that its inputs don't produce.
+    /// that its inputs don't produce, plus the free variables of its inputs.
     pub fn cols(&self) -> Attrs {
         let mut out = Attrs::new();
         self.collect_cols(&mut out);
@@ -175,7 +175,8 @@ impl Expr {
         }
     }
 
-    /// SQL's comparison `self` of `a` and `b`: NULL if either is NULL.
+    /// Compare `a` and `b` with `f`, as SQL does: NULL if either is NULL.
+    /// Panics if their types differ, naming `self` in the message.
     fn sql_cmp(&self, a: Value, b: Value, f: impl Fn(&Value, &Value) -> bool) -> Value {
         if a == Value::Null || b == Value::Null {
             return Value::Null;

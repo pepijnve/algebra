@@ -1,7 +1,7 @@
 //! Values, attributes and tuples.
 //!
 //! A tuple is a map from attribute name to value. Attribute names are
-//! globally unique ("s.id", "e.sid", ...), just like Neumann assumes in the
+//! globally unique ("s.id", "e.sid", ...), as Neumann assumes in the
 //! papers: "all relations occurring in a query will have unique attribute
 //! names, even if they reference the same physical table". That makes
 //! concatenating two tuples (`l ∘ r` in the papers) a plain map union.
@@ -94,7 +94,7 @@ impl Tuple {
         Tuple(out)
     }
 
-    /// Keep only the given attributes. Used by projection.
+    /// Keep only the given attributes.
     pub fn project(&self, attrs: &Attrs) -> Tuple {
         Tuple(
             self.0

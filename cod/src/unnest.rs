@@ -1,4 +1,4 @@
-//! Unnesting: rewriting dependent joins away.
+//! Rewrites that remove dependent joins.
 //!
 //! [`decorrelate`] runs the bottom-up algorithm of Neumann and Kemper,
 //! *Unnesting Arbitrary Queries* (BTW 2015). For every dependent join,
@@ -47,7 +47,7 @@
 //! Two kinds of rule need `D` in two places: the count-bug fix for an
 //! aggregate without `GROUP BY`, and a join or set operation whose two
 //! sides both read `D`. Both places hold the same node, and the rewrites
-//! rewrite it once for all of them. Each place still computes it, and
+//! change it once for all of them. Each place still computes it, and
 //! nesting multiplies the computations, because an inner domain contains
 //! the outer one.
 //!
@@ -153,8 +153,9 @@ pub enum Order {
 pub enum Materialise {
     /// Leave every domain a [`Domain`] node. Copies of one domain are
     /// computed again wherever they appear, until [`materialise`] replaces
-    /// them by one [`Materialised`] node once unnesting is done. This is the
-    /// order DuckDB uses from version 2.0.
+    /// them by one [`Materialised`] node once unnesting is done. DuckDB
+    /// materialises its domains this way: the setting `delim_join_as_cte` is
+    /// on by default in v2.0.1 and missing from v1.5.6.
     ///
     /// When the push-down rules reach a domain node that reads the `D` being
     /// pushed, they widen it like any set projection:
@@ -300,7 +301,7 @@ fn node(r: &Rel) -> *const () {
 }
 
 /// Is `r` a node that several places may read: a domain or a materialised
-/// node? The rewrites rewrite such a node once and give every place the
+/// node? The rewrites change such a node once and give every place the
 /// result.
 fn is_read_by_several(r: &Rel) -> bool {
     downcast::<Domain>(r).is_some() || downcast::<Materialised>(r).is_some()

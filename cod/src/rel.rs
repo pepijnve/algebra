@@ -9,9 +9,10 @@
 //!   ([`Relation::eval`]).
 //!
 //! The `env` argument of `eval` carries the bindings for `F(T)`. A closed
-//! query has `F(T) = ∅` and is evaluated in the empty environment. A correlated subquery has free variables, and only a
-//! dependent join can supply them: it evaluates its right side once per
-//! left tuple, passing that tuple as the environment.
+//! query has `F(T) = ∅` and is evaluated in the empty environment. A
+//! correlated subquery has free variables, and only a dependent join can
+//! supply them: it evaluates its right side once per left tuple, passing
+//! that tuple as the environment.
 
 use crate::ops::{Domain, Materialised};
 use crate::value::{Attrs, Tuple};
@@ -35,8 +36,8 @@ pub trait Relation {
     /// output.
     fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>>;
 
-    /// One line describing this node, e.g. `σ[s.id = e.sid]`. Only used by
-    /// [`explain`].
+    /// One line describing this node, e.g. `σ[s.id = e.sid]`. Used by
+    /// [`explain`], [`explain_short`] and panic messages.
     fn label(&self) -> String;
 
     /// The direct inputs of this node.
@@ -88,7 +89,7 @@ pub fn explain(rel: &Rel) -> String {
 }
 
 /// Like [`explain`], but only shows `F(T)`, and only where it is not empty.
-/// Easier to read for big expressions.
+/// It is easier to read for large expressions.
 pub fn explain_short(rel: &Rel) -> String {
     print_tree(rel, &|rel| {
         let f = rel.free();

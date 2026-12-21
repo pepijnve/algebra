@@ -1,7 +1,8 @@
 //! The operators.
 //!
 //! Each operator evaluates its input one tuple at a time. Joins are nested
-//! loops, and duplicate elimination uses a `BTreeSet`.
+//! loops. Set projection and the set operations remove duplicates with a
+//! `BTreeSet` and a `BTreeMap`.
 //!
 //! Semantics follow Neumann's papers: everything is a bag (duplicates are
 //! kept), except [`set_project`], the duplicate-eliminating projection the
@@ -380,7 +381,7 @@ impl Agg {
         }
     }
 
-    /// Aggregate a group. SQL rules: NULLs are ignored, and `sum`, `min`
+    /// Aggregate a group. As in SQL, NULLs are ignored, and `sum`, `min`
     /// and `max` of nothing are NULL. Panics if `sum` meets a value that
     /// isn't an integer, or `min` or `max` meets values of two types.
     pub fn compute(&self, group: &[Tuple]) -> Value {
@@ -504,8 +505,8 @@ impl Relation for GroupBy {
 // ---------------------------------------------------------------------------
 
 /// The join variants. They differ in what they output for a left tuple,
-/// given its matching right tuples. The mark join also
-/// needs to know whether the predicate was unknown for some right tuple.
+/// given its matching right tuples. The mark join also needs to know
+/// whether the predicate was unknown for some right tuple.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JoinKind {
     /// `⋈`: one output per match, `l ∘ r`.
