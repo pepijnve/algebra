@@ -349,11 +349,14 @@ fn join_note(j: &Join, free: &Attrs) -> Option<String> {
     Some(text.to_string())
 }
 
-/// The work a plan does, as the page counts it: the rows every node
-/// produces, added up. A materialised node and everything below it count
-/// once; a domain node only marks its input, so its own rows don't count,
-/// but its input counts at every place that reads it. The same count as
-/// `cost` in cod's tests.
+/// The work a plan does, as the page counts it: the rows every node of
+/// `eliminate_cross_join(rel)` produces, added up. The pass turns each
+/// selection on a cross product into a join, as an engine's optimizer does,
+/// so that the count doesn't include rows that no engine computes. A
+/// materialised node and everything below it count once; a domain node only
+/// marks its input, so its own rows don't count, but its input counts at
+/// every place that reads it. Otherwise the same count as `cost` in cod's
+/// tests.
 ///
 /// Panics if `rel` contains a dependent join.
 pub fn cost(rel: &Rel) -> usize {
@@ -375,16 +378,19 @@ pub fn cost(rel: &Rel) -> usize {
         !contains_dependent_join(rel),
         "cost needs a plan without dependent joins"
     );
-    go(rel, &mut Vec::new())
+    go(&eliminate_cross_join(rel), &mut Vec::new())
 }
 
-/// The most rows any single node of `rel` produces, a domain node's own
-/// rows not counted.
+/// The most rows any single node of `eliminate_cross_join(rel)` produces, a
+/// domain node's own rows not counted. See [`cost`].
 pub fn largest(rel: &Rel) -> usize {
-    let own = if downcast::<Domain>(rel).is_some() {
-        0
-    } else {
-        run(rel).len()
-    };
-    rel.inputs().iter().map(largest).fold(own, usize::max)
+    fn go(rel: &Rel) -> usize {
+        let own = if downcast::<Domain>(rel).is_some() {
+            0
+        } else {
+            run(rel).len()
+        };
+        rel.inputs().iter().map(go).fold(own, usize::max)
+    }
+    go(&eliminate_cross_join(rel))
 }

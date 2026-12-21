@@ -55,14 +55,14 @@ fn the_first_stages_continue_to_cods_final_plans() {
 }
 
 /// The table in "The work each plan does": rows over all nodes, and the
-/// largest node.
+/// largest node, with each selection on a cross product run as a join.
 #[test]
 fn the_row_counts_are_the_ones_on_the_page() {
     let plans = Plans::new();
     let counts = |rel: &Rel| (cost(rel), largest(rel));
-    assert_eq!(counts(&plans.bottom_up_late_3), (1410, 756));
-    assert_eq!(counts(&plans.bottom_up_early_2), (4164, 3024));
-    assert_eq!(counts(&plans.top_down_2), (1638, 756));
+    assert_eq!(counts(&plans.bottom_up_late_3), (402, 60));
+    assert_eq!(counts(&plans.bottom_up_early_2), (888, 252));
+    assert_eq!(counts(&plans.top_down_2), (378, 42));
     assert_eq!(cost(&plans.bottom_up_late_substituted), 726);
     assert_eq!(cost(&plans.bottom_up_early_substituted), 1002);
     assert_eq!(cost(&plans.top_down_substituted), 714);
