@@ -196,7 +196,8 @@ pub enum Substitute {
     /// to `T`. Chains such as `a = b` and `b = c` count, as in the 2025
     /// paper's equivalence classes (§3.2). Equalities from above go on into
     /// the left side of every kind of join, regular or dependent, because
-    /// every kind outputs the attributes of its left rows unchanged. Only an
+    /// every kind outputs the attributes of its left rows unchanged, except a
+    /// single join: an extra row in its left side can make it fail. Only an
     /// inner join passes them into its right side, or adds its own
     /// predicate's. A projection or a group by passes on only the equalities
     /// that don't name an attribute of its input that it drops: below it, that
@@ -607,10 +608,11 @@ impl Unnester {
             // equalities and those from above hold on both sides. Another kind
             // keeps or pads rows for which its predicate doesn't hold, but it
             // outputs the attributes of its left rows unchanged, so the
-            // equalities from above still hold on the left side.
+            // equalities from above still hold on the left side. A single join
+            // is the exception: see [`left_equalities`].
             let (left_eq, right_eq) = match j.kind {
                 JoinKind::Inner => (eq.and(&j.pred), eq.and(&j.pred)),
-                _ => (eq.clone(), Equalities::default()),
+                _ => (left_equalities(&j.kind, eq), Equalities::default()),
             };
             let (left_eq, right_eq) = (&left_eq, &right_eq);
             let both = |this: &mut Self| {
@@ -675,8 +677,9 @@ impl Unnester {
         if let Some(dj) = downcast::<DependentJoin>(t) {
             // Every kind of join outputs its left side's attributes, so a row of
             // the left side in which an equality from above fails never
-            // reaches the top.
-            let left = self.push_down(d, &dj.left, eq);
+            // reaches the top. A single join is the exception: see
+            // [`left_equalities`].
+            let left = self.push_down(d, &dj.left, &left_equalities(&dj.kind, eq));
             return self.unnest(&with_left(dj, left), eq);
         }
 
@@ -729,6 +732,23 @@ impl Unnester {
         self.pushed
             .insert(key, (s.clone(), d.clone(), done.clone()));
         done
+    }
+}
+
+/// The equalities from above that hold in the left side of a join of `kind`
+/// other than an inner join: all of them, except for a single join, none.
+///
+/// Substitution produces extra rows, with values of `D`'s attributes that
+/// aren't in `D`, and relies on the join on `D` further up to remove them.
+/// A single join fails when a left row has two matches, so an extra row in
+/// its left side can make the whole query fail, although the join on `D`
+/// would have removed that row. The other kinds treat each left row on its
+/// own and can't fail, so an extra row only adds output rows that the join
+/// on `D` removes.
+fn left_equalities(kind: &JoinKind, eq: &Equalities) -> Equalities {
+    match kind {
+        JoinKind::Single => Equalities::default(),
+        _ => eq.clone(),
     }
 }
 

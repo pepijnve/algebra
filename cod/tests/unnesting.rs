@@ -1205,7 +1205,8 @@ fn substitution_through_a_group_by() {
 /// below the group by: each exam joined with the exams of other students
 /// with the same grade. The equality `e.sid = s.id` above the group by holds
 /// on the join's left rows whatever its kind, so substitution can use it
-/// there.
+/// there. A single join is left out: see
+/// [`substitution_skips_the_left_side_of_a_single_join`].
 fn substitution_beside_a_join_query(kind: JoinKind, s: Rel, e: Rel) -> Rel {
     let above_id = col("s.id").coalesce(lit(0)).lt(col("e.grade"));
     let same_grade = col("f.grade")
@@ -1235,7 +1236,7 @@ fn kinds_beside_d() -> [JoinKind; 5] {
 }
 
 /// Equalities from above a join reach its left side, for every kind of
-/// join, so substitution replaces `D × exams` there.
+/// join except a single join, so substitution replaces `D × exams` there.
 #[test]
 fn substitution_in_the_left_side_of_a_join() {
     for kind in kinds_beside_d() {
@@ -1253,6 +1254,52 @@ fn substitution_in_the_left_side_of_a_join() {
             cost_of(Substitute::Always) < cost_of(Substitute::Never),
             "{kind:?}"
         );
+    }
+}
+
+/// CS students with each of their exams and, for each exam, the row of `x`
+/// for its course and that student, if there is one. `single` builds the
+/// single join of the exams with `x`, given the predicate that reads `s.id`.
+/// `x` has two rows for Bob's AI exam, but Bob isn't a CS student, so the
+/// query never evaluates them.
+///
+/// ```sql
+/// select s.name, e.course,
+///        (select x.k from x where x.course = e.course and x.k = s.id)
+/// from students s, exams e
+/// where s.major = 'CS' and e.sid = s.id
+/// ```
+fn single_join_beside_d_query(single: fn(Rel, Rel, Expr) -> Rel) -> Rel {
+    let x = scan("x", &["k", "course"], vec![row![2, "AI"], row![2, "AI"]]);
+    let matches = col("x.course")
+        .eq(col("e.course"))
+        .and(col("x.k").eq(col("s.id")));
+    let sub = select(single(exams(), x, matches), corr("e"));
+    project(
+        dep_join(
+            select(students(), col("s.major").eq(lit("CS"))),
+            sub,
+            Expr::always(),
+        ),
+        attrs(&["s.name", "e.course", "x.k"]),
+    )
+}
+
+/// Substitution produces extra rows, here one for Bob's exams, which the join
+/// on D removes further up. In the left side of a single join, such a row
+/// can have two matches and make the whole query fail, so equalities from
+/// above don't reach the left side of a single join, regular or dependent.
+#[test]
+fn substitution_skips_the_left_side_of_a_single_join() {
+    let regular = single_join_beside_d_query(|e, x, matches| {
+        join_with(JoinKind::Single, e, x, matches, attrs(&[]))
+    });
+    let dependent = single_join_beside_d_query(|e, x, matches| {
+        dep_single_join(e, select(x, matches), Expr::always())
+    });
+    for q in [regular, dependent] {
+        assert!(!bag(&q).is_empty());
+        check_decorrelate(&q);
     }
 }
 
