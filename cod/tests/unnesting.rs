@@ -836,3 +836,122 @@ fn substitution_through_a_group_by() {
     };
     assert!(cost_of(Substitute::Always) < cost_of(Substitute::Never));
 }
+
+// ---------------------------------------------------------------------------
+// Exhaustive checks on every small table
+// ---------------------------------------------------------------------------
+
+/// The values the exhaustive checks draw from: two numbers and NULL.
+fn small_values() -> Vec<Value> {
+    vec![Value::from(1), Value::from(2), Value::Null]
+}
+
+/// Every bag of at most `max` rows drawn from `rows`, each bag once.
+fn bags_of(rows: &[Vec<Value>], max: usize) -> Vec<Vec<Vec<Value>>> {
+    // A bag is a sorted choice of row indexes; extend each bag only with
+    // rows at or after its last index, so that no bag appears twice.
+    let mut all = vec![vec![]];
+    let mut last: Vec<(usize, Vec<Vec<Value>>)> = vec![(0, vec![])];
+    for _ in 0..max {
+        let mut longer = vec![];
+        for (start, bag) in &last {
+            for (i, row) in rows.iter().enumerate().skip(*start) {
+                let mut bag = bag.clone();
+                bag.push(row.clone());
+                all.push(bag.clone());
+                longer.push((i, bag));
+            }
+        }
+        last = longer;
+    }
+    all
+}
+
+/// Every set of `values`, as one-column rows.
+fn sets_of(values: &[Value]) -> Vec<Vec<Vec<Value>>> {
+    (0..1usize << values.len())
+        .map(|mask| (0..values.len()).filter(|i| mask & (1 << i) != 0).map(|i| vec![values[i].clone()]).collect())
+        .collect()
+}
+
+/// The claim proved in the top-down notes under "Equalities above a group
+/// by", for every `R` of at most three rows over 1, 2 and NULL, and every
+/// domain `D` over the same values. Substituting `d` by `c` below a group by
+/// on `c`, with the filter `d = c` above it, gives the plain result plus
+/// tuples whose `d` isn't in `D`: joined with `D`, the two are equal. The
+/// same holds with the filter directly above the cross product (Neumann
+/// 2024, Lemma 4.2).
+///
+/// ```text
+/// σ[d = c](Γ[d, c; …](S(D × R)))   against   σ[d = c](Γ[d, c; …](S(χ[d: c](R))))
+/// ```
+///
+/// `S` is a selection that reads `d` and a map, so that the group by sees
+/// rows that the filter above removes.
+#[test]
+fn substitution_lemma_on_every_small_table() {
+    let values = small_values();
+    let rows: Vec<Vec<Value>> =
+        values.iter().flat_map(|c| values.iter().map(move |v| vec![c.clone(), v.clone()])).collect();
+    let d_equals_c = || col("d.x").eq(col("r.c"));
+    let s = |t: Rel| map(select(t, col("d.x").coalesce(lit(0)).lt(col("r.v"))), "w", col("r.v").plus(lit(1)));
+    let grouped = |t: Rel| {
+        group_by(s(t), attrs(&["d.x", "r.c"]), vec![("n", Agg::CountStar), ("total", Agg::Sum("w".into()))])
+    };
+    for r_rows in bags_of(&rows, 3) {
+        for d_rows in sets_of(&values) {
+            let r = || scan("r", &["c", "v"], r_rows.clone());
+            let d = || scan("d", &["x"], d_rows.clone());
+            let in_d = |t: Rel| join_with(JoinKind::Inner, d(), t, Expr::always(), attrs(&["d.x"]));
+            let substituted = || map(r(), "d.x", col("r.c"));
+
+            let plain = select(grouped(join(d(), r(), Expr::always())), d_equals_c());
+            let through_group_by = select(grouped(substituted()), d_equals_c());
+            assert_eq!(bag(&in_d(through_group_by)), bag(&plain), "group by, R = {r_rows:?}, D = {d_rows:?}");
+
+            let plain = select(join(d(), r(), Expr::always()), d_equals_c());
+            let directly_above = select(substituted(), d_equals_c());
+            assert_eq!(bag(&in_d(directly_above)), bag(&plain), "Lemma 4.2, R = {r_rows:?}, D = {d_rows:?}");
+        }
+    }
+}
+
+/// Every variant of `decorrelate_with` on two queries, for every `students`
+/// of at most three ids and every `exams` of at most three rows, over ids
+/// 1, 2 and NULL and grades 1 and 2: the count bug, where substitution uses
+/// an equality directly above `exams`, and the query of
+/// `substitution_through_a_group_by`, where it uses one from above a group
+/// by. Each result, before and after `materialise`, must equal the nested
+/// query's.
+#[test]
+fn decorrelation_on_every_small_table() {
+    let ids: Vec<Vec<Value>> = small_values().into_iter().map(|v| vec![v]).collect();
+    let exam_rows: Vec<Vec<Value>> =
+        small_values().into_iter().flat_map(|sid| [1, 2].map(|g| vec![sid.clone(), Value::from(g)])).collect();
+    let count_bug = |s: Rel, e: Rel| {
+        let n = group_by(select(e, corr("e")), attrs(&[]), vec![("n", Agg::CountStar)]);
+        dep_join(s, n, Expr::always())
+    };
+    let through_group_by = |s: Rel, e: Rel| {
+        let above_id = col("s.id").coalesce(lit(0)).lt(col("e.grade"));
+        let per_student = group_by(select(e, above_id), attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
+        let n = project(select(per_student, corr("e")), attrs(&["n"]));
+        dep_single_join(s, n, Expr::always())
+    };
+    for s_rows in bags_of(&ids, 3) {
+        for e_rows in bags_of(&exam_rows, 3) {
+            let s = || scan("s", &["id"], s_rows.clone());
+            let e = || scan("e", &["sid", "grade"], e_rows.clone());
+            for (name, q) in [("count bug", count_bug(s(), e())), ("group by", through_group_by(s(), e()))] {
+                let expected = bag(&q);
+                for (order, when, substitute) in VARIANTS {
+                    let out = decorrelate_with(&q, order, when, substitute);
+                    let case = format!("{name}, {order:?}, {when:?}, {substitute:?}, s = {s_rows:?}, e = {e_rows:?}");
+                    assert!(!contains_dependent_join(&out), "{case}");
+                    assert_eq!(bag(&out), expected, "{case}");
+                    assert_eq!(bag(&materialise(&out)), expected, "{case}, materialised");
+                }
+            }
+        }
+    }
+}
