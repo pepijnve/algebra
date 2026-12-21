@@ -40,6 +40,10 @@ pub trait Relation {
     /// [`explain`], [`explain_short`] and panic messages.
     fn label(&self) -> String;
 
+    /// This node as LaTeX in the book's notation, without its inputs, e.g.
+    /// `\sigma_{\mathrm{s.id} = \mathrm{e.sid}}`.
+    fn latex(&self) -> String;
+
     /// The direct inputs of this node.
     fn inputs(&self) -> Vec<Rel>;
 

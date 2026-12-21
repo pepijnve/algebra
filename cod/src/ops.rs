@@ -22,7 +22,7 @@
 //! two sides of a join may only share the attributes it joins on with
 //! `natural`.
 
-use crate::expr::Expr;
+use crate::expr::{latex_name, Expr};
 use crate::rel::{downcast, Rel, Relation};
 use crate::value::{Attr, Attrs, Tuple, Value};
 use std::any::Any;
@@ -32,6 +32,17 @@ use std::rc::Rc;
 
 fn set_str(s: &Attrs) -> String {
     s.iter().cloned().collect::<Vec<_>>().join(", ")
+}
+
+/// Attributes as a LaTeX list, `\emptyset` if there are none.
+fn set_latex(s: &Attrs) -> String {
+    if s.is_empty() {
+        return "\\emptyset".to_string();
+    }
+    s.iter()
+        .map(|a| latex_name(a))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 // ---------------------------------------------------------------------------
@@ -85,6 +96,9 @@ impl Relation for Scan {
     }
     fn label(&self) -> String {
         format!("scan {}", self.alias)
+    }
+    fn latex(&self) -> String {
+        latex_name(&self.alias)
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![]
@@ -196,6 +210,17 @@ impl Relation for Rename {
             format!("ρ[{}; keep {}]", self.name, set_str(&self.keep))
         }
     }
+    fn latex(&self) -> String {
+        if self.keep.is_empty() {
+            format!("\\rho_{{{}}}", latex_name(&self.name))
+        } else {
+            format!(
+                "\\rho_{{{}; \\mathrm{{keep}}\\ {}}}",
+                latex_name(&self.name),
+                set_latex(&self.keep)
+            )
+        }
+    }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
     }
@@ -243,6 +268,9 @@ impl Relation for Select {
     }
     fn label(&self) -> String {
         format!("σ[{}]", self.pred)
+    }
+    fn latex(&self) -> String {
+        format!("\\sigma_{{{}}}", self.pred.latex())
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
@@ -304,6 +332,13 @@ impl Relation for Map {
     }
     fn label(&self) -> String {
         format!("χ[{}: {}]", self.name, self.expr)
+    }
+    fn latex(&self) -> String {
+        format!(
+            "\\chi_{{{} : {}}}",
+            latex_name(&self.name),
+            self.expr.latex()
+        )
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
@@ -388,6 +423,14 @@ impl Relation for Project {
         } else {
             format!("Π[{}]", set_str(&self.attrs))
         }
+    }
+    fn latex(&self) -> String {
+        let set = if self.distinct {
+            "^{\\mathrm{set}}"
+        } else {
+            ""
+        };
+        format!("\\Pi{set}_{{{}}}", set_latex(&self.attrs))
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
@@ -478,6 +521,20 @@ impl std::fmt::Display for Agg {
     }
 }
 
+impl Agg {
+    /// The aggregate as LaTeX, such as `\mathrm{min}(\mathrm{e.grade})`.
+    pub fn latex(&self) -> String {
+        let (name, attr) = match self {
+            Agg::CountStar => return "\\mathrm{count}(*)".to_string(),
+            Agg::Count(a) => ("count", a),
+            Agg::Sum(a) => ("sum", a),
+            Agg::Min(a) => ("min", a),
+            Agg::Max(a) => ("max", a),
+        };
+        format!("\\mathrm{{{name}}}({})", latex_name(attr))
+    }
+}
+
 /// `Γ_{A; a:f}(T)`: group the tuples of `T` and aggregate each group. See
 /// [`group_by`].
 pub struct GroupBy {
@@ -554,6 +611,18 @@ impl Relation for GroupBy {
         let aggs: Vec<String> = self.aggs.iter().map(|(n, f)| format!("{n}: {f}")).collect();
         format!("Γ[{}; {}]", set_str(&self.group), aggs.join(", "))
     }
+    fn latex(&self) -> String {
+        let aggs: Vec<String> = self
+            .aggs
+            .iter()
+            .map(|(n, f)| format!("{} : {}", latex_name(n), f.latex()))
+            .collect();
+        format!(
+            "\\Gamma_{{{}; {}}}",
+            set_latex(&self.group),
+            aggs.join(", ")
+        )
+    }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
     }
@@ -603,6 +672,20 @@ impl JoinKind {
             JoinKind::LeftOuter => "⟕",
             JoinKind::Single => "⟕¹",
             JoinKind::Mark(_) => "⋈ᴹ",
+        }
+    }
+
+    /// The symbol as LaTeX, and the superscript that tells the single and
+    /// mark joins apart from the outer and inner joins. `\leftouterjoin`
+    /// and `\antijoin` are macros of the book.
+    fn latex_symbol(&self) -> (&'static str, Option<&'static str>) {
+        match self {
+            JoinKind::Inner => ("\\bowtie", None),
+            JoinKind::Semi => ("\\ltimes", None),
+            JoinKind::Anti => ("\\antijoin", None),
+            JoinKind::LeftOuter => ("\\leftouterjoin", None),
+            JoinKind::Single => ("\\leftouterjoin", Some("1")),
+            JoinKind::Mark(_) => ("\\bowtie", Some("M")),
         }
     }
 }
@@ -760,6 +843,42 @@ fn join_label(kind: &JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> Strin
     }
 }
 
+/// A join as LaTeX, in the book's notation: `\bowtie^{\mathrm{dep}}_{p}`
+/// for a dependent join. An unconditional inner join is `\times`; other
+/// unconditional joins have no subscript.
+fn join_latex(kind: &JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> String {
+    // An unconditional inner join is a cross product. We write it as `\times`
+    // so that the expensive operation stands out.
+    let unconditional = matches!(pred, Expr::Lit(Value::Bool(true)));
+    if *kind == JoinKind::Inner && !dep && unconditional && natural.is_empty() {
+        return "\\times".to_string();
+    }
+    let (symbol, kind_sup) = kind.latex_symbol();
+    let mut sup: Vec<&str> = kind_sup.into_iter().collect();
+    if dep {
+        sup.push("\\mathrm{dep}");
+    }
+    let mut sub: Vec<String> = Vec::new();
+    if !unconditional {
+        sub.push(pred.latex());
+    }
+    if !natural.is_empty() {
+        sub.push(format!("\\mathrm{{natural}}\\ {}", set_latex(natural)));
+    }
+    let mut sub = sub.join(" \\land ");
+    if let JoinKind::Mark(marker) = kind {
+        sub = format!("{} : {}", latex_name(marker), sub);
+    }
+    let mut out = symbol.to_string();
+    if !sup.is_empty() {
+        out.push_str(&format!("^{{{}}}", sup.join(", ")));
+    }
+    if !sub.is_empty() {
+        out.push_str(&format!("_{{{sub}}}"));
+    }
+    out
+}
+
 // --- Regular join  L ⋈_p R ---------------------------------------------------
 
 /// A regular join. The right side is evaluated once, in the same
@@ -862,6 +981,9 @@ impl Relation for Join {
     }
     fn label(&self) -> String {
         join_label(&self.kind, false, &self.pred, &self.natural)
+    }
+    fn latex(&self) -> String {
+        join_latex(&self.kind, false, &self.pred, &self.natural)
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
@@ -973,6 +1095,9 @@ impl Relation for DependentJoin {
     }
     fn label(&self) -> String {
         join_label(&self.kind, true, &self.pred, &self.natural)
+    }
+    fn latex(&self) -> String {
+        join_latex(&self.kind, true, &self.pred, &self.natural)
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
@@ -1109,6 +1234,18 @@ impl Relation for SetOp {
             symbol.to_string()
         }
     }
+    fn latex(&self) -> String {
+        let symbol = match self.kind {
+            SetOpKind::Union => "\\cup",
+            SetOpKind::Intersect => "\\cap",
+            SetOpKind::Except => "\\setminus",
+        };
+        if self.distinct {
+            format!("{symbol}^{{\\mathrm{{set}}}}")
+        } else {
+            symbol.to_string()
+        }
+    }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
     }
@@ -1156,6 +1293,9 @@ impl Relation for Domain {
     }
     fn label(&self) -> String {
         "domain".to_string()
+    }
+    fn latex(&self) -> String {
+        "D".to_string()
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]
@@ -1210,6 +1350,9 @@ impl Relation for Materialised {
     }
     fn label(&self) -> String {
         "materialised".to_string()
+    }
+    fn latex(&self) -> String {
+        "\\mathrm{materialised}".to_string()
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.input.clone()]

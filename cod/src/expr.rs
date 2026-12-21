@@ -202,6 +202,60 @@ impl Expr {
     }
 }
 
+impl Expr {
+    /// The expression as LaTeX, in the book's notation: attributes upright,
+    /// as in `\mathrm{s.id} = \mathrm{e.sid}`.
+    pub fn latex(&self) -> String {
+        match self {
+            Col(a) => latex_name(a),
+            Lit(v) => latex_value(v),
+            Eq(a, b) => format!("{} = {}", a.latex(), b.latex()),
+            Lt(a, b) => format!("{} < {}", a.latex(), b.latex()),
+            IsNotDistinct(a, b) => format!(
+                "{} \\mathrel{{\\text{{IS NOT DISTINCT FROM}}}} {}",
+                a.latex(),
+                b.latex()
+            ),
+            And(a, b) => format!("({} \\land {})", a.latex(), b.latex()),
+            Or(a, b) => format!("({} \\lor {})", a.latex(), b.latex()),
+            Not(a) => format!("\\lnot {}", a.latex()),
+            Add(a, b) => format!("{} + {}", a.latex(), b.latex()),
+            Coalesce(a, b) => format!("\\mathrm{{coalesce}}({}, {})", a.latex(), b.latex()),
+        }
+    }
+}
+
+/// A name, such as an attribute or a table alias, as upright LaTeX text.
+pub(crate) fn latex_name(name: &str) -> String {
+    format!("\\mathrm{{{}}}", latex_escape(name))
+}
+
+/// A constant as LaTeX. Strings use the book's `\str` macro, which prints
+/// straight quotes.
+fn latex_value(v: &Value) -> String {
+    match v {
+        Value::Null => "\\mathrm{NULL}".to_string(),
+        Value::Bool(b) => format!("\\mathrm{{{b}}}"),
+        Value::Int(i) => i.to_string(),
+        Value::Str(s) => format!("\\str{{{}}}", latex_escape(s)),
+    }
+}
+
+/// Escape the characters that LaTeX treats specially in text.
+fn latex_escape(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        match c {
+            '_' | '#' | '%' | '&' | '$' | '{' | '}' => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 impl fmt::Display for Expr {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
