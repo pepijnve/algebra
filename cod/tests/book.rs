@@ -1,4 +1,5 @@
-//! Every code sample in the book, so that the book can't drift from the crate.
+//! Every code sample in the book, so that a change to the crate that breaks
+//! a sample fails a test.
 //! Run with `cargo test --test book -- --nocapture` to see the printed output.
 
 mod common;

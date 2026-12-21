@@ -1,7 +1,7 @@
 //! The operators.
 //!
-//! Every operator is a few lines of tuple-at-a-time code. Efficiency is not
-//! the point: joins are nested loops, and dedup uses a `BTreeSet`.
+//! Each operator evaluates its input one tuple at a time. Joins are nested
+//! loops, and duplicate elimination uses a `BTreeSet`.
 //!
 //! Semantics follow Neumann's papers: everything is a bag (duplicates are
 //! kept), except [`set_project`], the duplicate-eliminating projection the
@@ -409,8 +409,8 @@ impl Agg {
         }
     }
 
-    /// `f(∅)`: the value over an empty input. This is NULL except for the
-    /// counts, which is exactly what causes the "count bug".
+    /// `f(∅)`: the value over an empty input. This is NULL, except for the
+    /// counts, which are 0. That difference causes the "count bug".
     pub fn empty_value(&self) -> Value {
         self.compute(&[])
     }
@@ -503,8 +503,8 @@ impl Relation for GroupBy {
 // Joins
 // ---------------------------------------------------------------------------
 
-/// The join variants. Each one is a different answer to "what do I output
-/// for a left tuple, given its matching right tuples?". The mark join also
+/// The join variants. They differ in what they output for a left tuple,
+/// given its matching right tuples. The mark join also
 /// needs to know whether the predicate was unknown for some right tuple.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JoinKind {
@@ -547,7 +547,7 @@ impl JoinKind {
 /// The output for one left tuple. Shared by the regular and the dependent
 /// join: they differ only in how `rights` was produced.
 ///
-/// A right tuple matches when the predicate holds **and** it agrees with
+/// A right tuple matches when the predicate holds and it agrees with
 /// `l` on the `natural` attributes. That is the papers' "natural join on
 /// D": the attributes have the same name on both sides, are compared with
 /// IS semantics (NULL matches NULL), and appear once in the output.
@@ -667,8 +667,8 @@ fn join_label(kind: &JoinKind, dep: bool, pred: &Expr, natural: &Attrs) -> Strin
 
 // --- Regular join  L ⋈_p R ---------------------------------------------------
 
-/// A regular join. The right side is evaluated **once**, in the same
-/// environment as the left side. It cannot see the left tuple.
+/// A regular join. The right side is evaluated once, in the same
+/// environment as the left side, so it cannot see the left tuple.
 pub struct Join {
     /// Which join this is: inner, semi, anti and so on.
     pub kind: JoinKind,
@@ -760,7 +760,7 @@ impl Relation for Join {
 
 // --- Dependent join  L ⋈dep_p R -----------------------------------------------
 
-/// A dependent join. The right side is evaluated **once per left tuple**,
+/// A dependent join. The right side is evaluated once for each left tuple,
 /// with that tuple added to the environment. This is what makes the left
 /// side's attributes visible to a correlated subquery on the right:
 ///

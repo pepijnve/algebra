@@ -3,12 +3,11 @@
 //! This crate models the algebra from Neumann and Kemper, *Unnesting
 //! Arbitrary Queries* (BTW 2015), Neumann et al., *The Complete Story of
 //! Joins (in HyPer)* (BTW 2017) and Neumann, *Improving Unnesting of Complex
-//! Queries* (BTW 2025). It is written to be read, not to be fast.
+//! Queries* (BTW 2025).
 //!
-//! The model in one sentence: a relational expression is a generator of
-//! tuples that may read some attributes (its free variables) from an
-//! environment, and a dependent join is the only operator that fills that
-//! environment.
+//! A relational expression is a generator of tuples that may read some
+//! attributes (its free variables) from an environment. A dependent join is
+//! the only operator that fills that environment.
 //!
 //! ```
 //! use cod::*;

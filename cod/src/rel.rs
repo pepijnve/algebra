@@ -1,4 +1,4 @@
-//! The core abstraction: a relational expression.
+//! Relational expressions, and running and printing them.
 //!
 //! A relational expression `T` is a generator of tuples. It knows
 //!
@@ -8,9 +8,8 @@
 //! * how to produce its tuples, given values for those free variables
 //!   ([`Relation::eval`]).
 //!
-//! The `env` argument of `eval` is the whole trick. It carries the bindings
-//! for `F(T)`. A closed query has `F(T) = ∅` and is evaluated in the empty
-//! environment. A correlated subquery has free variables, and only a
+//! The `env` argument of `eval` carries the bindings for `F(T)`. A closed
+//! query has `F(T) = ∅` and is evaluated in the empty environment. A correlated subquery has free variables, and only a
 //! dependent join can supply them: it evaluates its right side once per
 //! left tuple, passing that tuple as the environment.
 

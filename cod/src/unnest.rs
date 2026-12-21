@@ -20,12 +20,12 @@
 //!    reaches subtrees that don't read `D`. There it becomes a plain cross
 //!    product `D × T`.
 //!
-//! Naming: `D` keeps the names of the attributes it projects (`s.id`), so
+//! `D` keeps the names of the attributes it projects (`s.id`), so
 //! `D ⋈dep R` produces `s.id` too, and the final join matches it against
 //! `L`'s `s.id` by name, with IS semantics. That is the papers'
 //! "natural join on D". The `natural` field on [`Join`] implements it.
 //!
-//! # Two orders
+//! # Bottom-up and top-down order
 //!
 //! [`decorrelate_with`] can also unnest top-down, as Neumann, *Improving
 //! Unnesting of Complex Queries* (BTW 2025) does ([`Order::TopDown`]). The
@@ -672,7 +672,7 @@ fn regroup(input: Rel, group: Attrs, aggs: &[(String, Agg)]) -> Rel {
 ///
 /// `Γ_∅` returns one tuple even for an empty input, but grouping by `A(D)`
 /// returns nothing for a binding with no input tuples. So bindings can go
-/// missing: the classic "count bug". The fix is a left outer join from `D`,
+/// missing: the "count bug". The fix is a left outer join from `D`,
 /// then replacing the NULL padding with `f(∅)`, which is 0 for `count`:
 ///
 /// ```text

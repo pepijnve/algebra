@@ -118,9 +118,9 @@ fn pull_up_into_a_left_outer_join() {
     assert_ne!(bag(&lhs), bag(&wrong));
 }
 
-/// Why a dependent join is needed at all: replace it with a regular join
-/// without pulling the predicate up, and the expression has a free variable left
-/// over, so it can't be evaluated.
+/// Replacing the dependent join with a regular join, without pulling the
+/// predicate up, leaves a free variable, so the expression can't be
+/// evaluated.
 #[test]
 #[should_panic(expected = "free variables")]
 fn a_regular_join_cannot_evaluate_a_correlated_subquery() {
