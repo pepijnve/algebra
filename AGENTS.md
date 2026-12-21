@@ -26,3 +26,9 @@ Fix what you find before committing, not after.
 
 Every Rust snippet in the book is a test in `cod/tests/book.rs`.
 Change both together, and run `cargo test` in `cod` before committing.
+
+The code in `cod` must stay clean under `cargo fmt` and Clippy.
+Before committing, run these in `cod` and fix what they report:
+
+- `cargo fmt --check`
+- `cargo clippy --all-targets --all-features -- -D warnings`
