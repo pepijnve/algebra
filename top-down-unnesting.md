@@ -433,6 +433,65 @@ Whether to substitute is a cost decision, and the spike shows both sides of it.
 
 Bottom-up with fixed columns still produces part of the cross product with substitution: 1,626 rows against 870.
 
+### Equalities above a group by
+
+Lemma 4.2 of the 2024 report proves substitution only for a filter directly above the cross product.
+`cod`, the spike and the 2025 paper's pseudocode (`unnest(groupby, …)` recurses with the same `cclasses`) also use equalities from filters higher up, across group bys.
+Below is our own proof that this is correct.
+It isn't in either paper, and nobody else has checked it; the test `substitution_through_a_group_by` checks it on the example tables.
+
+**Setting.**
+$D$ is duplicate free with $A(D) = \{d\}$.
+$R$ has an attribute $c$, and $d \notin A(R)$.
+$S$ is a chain of row-wise operators that keep $d$ and $c$ and don't define them: selections, maps, bag projections, and inner joins with expressions that don't read $d$.
+$\Gamma = \Gamma_{G; f}$ groups by $G \ni d, c$, which the push-down rules guarantee for $d$; for $c$, see the condition below.
+$p$ is the conjunction of the predicates above $\Gamma$, and it implies $d = c$: every tuple for which $p$ is true has $d = c$, with neither NULL.
+Compare
+$$T_1 = \sigma_p(\Gamma(S(D \times R))) \qquad T_2 = \sigma_p(\Gamma(S(\chi_{d:c}(R))))$$
+
+**Claim.** $T_2 = T_1 \uplus E$, where every tuple of $E$ has a value of $d$ that isn't in $D$.
+The join on $D$ further up removes $E$ (2024, Theorem 4.1).
+
+**Condition.** $c \in G$.
+It holds whenever $p$ mentions $c$, because a predicate above $\Gamma$ can only read $\Gamma$'s output, which is $G$ and the aggregates.
+If $p$ reaches $c$ only through a chain, such as $d = m \land m = c$, then $c$ is still read above $\Gamma$, so the same holds.
+An aggregate output can be a link in such a chain, but never the $c$ that substitution uses, because it isn't an attribute of $R$.
+
+**Step 1: the filter $d = c$ can move below $\Gamma$.**
+Because $p$ implies $d = c$, $\sigma_p = \sigma_p \circ \sigma_{d = c}$.
+$\Gamma$ outputs one tuple $k \circ f(U_k)$ for each key $k \in \Pi_G(U)$, where $U_k$ is the bag of input tuples $u$ with $u|_G = k$.
+The predicate $d = c$ reads only attributes of $G$, so it has the same value, true, false or unknown, for $k$ and for every tuple of $U_k$.
+Filtering the input first removes exactly the groups whose key fails it, and leaves $U_k$ unchanged for the others.
+$G$ isn't empty, so neither side produces a row for an empty input.
+Therefore $\sigma_{d=c}(\Gamma(U)) = \Gamma(\sigma_{d=c}(U))$.
+
+**Step 2: it can move below $S$.**
+Each operator of $S$ maps each input tuple to output tuples on its own, keeps $d$ and $c$, and doesn't change them.
+A tuple passes $d = c$ before the operator exactly when the tuples it produces pass it after.
+Therefore $\sigma_{d=c}(S(U)) = S(\sigma_{d=c}(U))$, and
+$$T_i = \sigma_p(\Gamma(S(\sigma_{d=c}(V_i)))) \qquad V_1 = D \times R, \quad V_2 = \chi_{d:c}(R)$$
+
+**Step 3: Lemma 4.2, with the extra tuples named.**
+For every tuple $x$, with $\mathbb{1}$ being 0 when $x.d$ or $x.c$ is NULL, as SQL's $=$ is:
+$$m_{\sigma_{d=c}(D \times R)}(x) = m_D(x.d) \cdot m_R(x|_{A(R)}) \cdot \mathbb{1}_{x.d = x.c} \qquad m_{\sigma_{d=c}(\chi_{d:c}(R))}(x) = m_R(x|_{A(R)}) \cdot \mathbb{1}_{x.d = x.c}$$
+The second is the computation in the proof of Lemma 4.2.
+When $x.d \in D$, $m_D(x.d) = 1$ and the two are equal.
+When $x.d \notin D$, the first is 0.
+Therefore $\sigma_{d=c}(V_2) = \sigma_{d=c}(V_1) \uplus E_0$, where every tuple of $E_0$ has $d \notin D$, and every tuple of $\sigma_{d=c}(V_1)$ has $d \in D$.
+
+**Step 4: the split survives $S$, $\Gamma$ and $\sigma_p$.**
+$S$ works tuple by tuple, so $S(A \uplus E_0) = S(A) \uplus S(E_0)$, and $S$ keeps $d$.
+$d \in G$, so every group of $\Gamma(S(A \uplus E_0))$ has its rows either all from $S(A)$, with $d \in D$, or all from $S(E_0)$, with $d \notin D$.
+No group mixes the two, so $\Gamma(S(A \uplus E_0)) = \Gamma(S(A)) \uplus \Gamma(S(E_0))$.
+$\sigma_p$ also works tuple by tuple.
+With step 2, $T_2 = T_1 \uplus E$, where $E = \sigma_p(\Gamma(S(E_0)))$ has only tuples with $d \notin D$. $\square$
+
+**What it doesn't cover.**
+Several attributes of $D$: the steps work attribute by attribute, with $p$ implying each $d_i = c_i$, but we haven't written that out.
+Operators between $\Gamma$ and the join on $D$ further up: the push-down rules keep $d$ in every one of them, so the same argument as step 4 applies, which is what Theorem 4.1 relies on as well.
+Other join kinds between the filter and $R$: `cod` doesn't pass equalities into them, and a single join would be a real exception, because a tuple that $\sigma_{d=c}$ removes early can be the second match that makes the plain version fail.
+A static $\Gamma_\emptyset$: after the push-down rules it groups by $A(D)$ only, so no predicate above it can read an attribute of $R$.
+
 ## Consequences for cod and the book
 
 Decided, and implemented on 21 December 2026 (see "What cod implements"):
@@ -457,9 +516,8 @@ Proposed, not yet decided:
   It is our hypothesis; only the paper's author or Umbra's code could confirm it.
 - Why did DuckDB choose to unnest outermost first in 2019?
   The commit doesn't say; Mark Raasveldt wrote it.
-- Which equalities may substitution use?
-  `cod`, like the spike, keeps equalities from above a group by; the argument that this is valid is that the equal column is then a grouping column, but it isn't proven.
-  `cod` drops the equalities of outer, semi, anti and mark join predicates; using them needs the join kind taken into account (2025, §3.3, `rewriteColumnsForJoin`).
+- Which equalities from join predicates may substitution use?
+  `cod` drops the equalities of outer, semi, anti, single and mark join predicates; using them needs the join kind taken into account (2025, §3.3, `rewriteColumnsForJoin`).
 
 Answered by DuckDB's source (21 December 2026; see "How DuckDB does it"):
 
@@ -469,6 +527,7 @@ Answered by DuckDB's source (21 December 2026; see "How DuckDB does it"):
 
 Answered by `cod`'s tests (21 December 2026):
 
+- Substitution may use equalities from above a group by: see "Equalities above a group by" for the proof, and `substitution_through_a_group_by` for the test.
 - Substitution gives correct results on every whole-query test (Q1, Q2, the count bug, two levels of nesting, single and mark joins, set operations, renames), in both orders, with domains materialised immediately and afterwards.
 
 Answered by the substitution spike:
