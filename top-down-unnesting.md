@@ -305,12 +305,15 @@ We built this on 21 December 2026, on the branch `top-down-unnesting`.
 - `materialise(plan)` is an explicit pass that replaces each domain node by one `Materialised` node.
   `Materialised` is a materialised common table expression: it computes its input once per binding of its free variables.
   The pass models DuckDB's `DelimJoinCTERewriter`.
-- `decorrelate_with(rel, Order, Materialise)` chooses the order and when domains are materialised:
+- `decorrelate_with(rel, Order, Materialise, Substitute)` chooses the order, when domains are materialised, and whether to substitute:
   - `Order::BottomUp` or `Order::TopDown`; top-down relies on Lemma 4.18 in `push_down`.
   - `Materialise::Afterwards`: domains stay `Domain` nodes until the caller runs `materialise`, and a later pass widens a domain like any set projection.
   - `Materialise::Immediately`: each domain is materialised as soon as it is built, and a later pass keeps a materialised domain's columns and crosses it with the outer $D$.
     This models the hypothesis above, and we keep it as an instrument to compare implementation choices.
-- `decorrelate(rel)` means bottom-up, materialised afterwards.
+  - `Substitute::Always`: where $D$ reaches a subtree $T$ that doesn't read it, and the equalities collected on the way down give every column of $D$ an equal column of $T$, build maps instead of $D \times T$.
+    The equalities come from the `col = col` conjuncts of selections, inner joins and inner dependent joins, with chains followed; they pass group bys, maps and projections, and stop at renames, set operations, domains, materialised nodes and the predicates of other join kinds.
+    `cod` substitutes wherever it can, with no cost decision.
+- `decorrelate(rel)` means bottom-up, materialised afterwards, without substitution.
 - The test helper `cost` adds up the rows every node produces, counting a materialised node once and a domain node's own rows not at all.
 
 Rows, from `cod`'s tests and measurements outside the repository:
@@ -321,18 +324,29 @@ Rows, from `cod`'s tests and measurements outside the repository:
 | | top-down | 2,502 | 2,166 | 2,166 |
 | Nesting deeper | bottom-up | 166 | 127 | 255 |
 | | top-down | 196 | 149 | 149 |
+| §2.3, substitution | bottom-up | 828 | 870 | 1,590 |
+| | top-down | 828 | 870 | 870 |
+| Nesting deeper, substitution | bottom-up | | 127 | |
+| | top-down | | 101 | |
 
 The copies and "materialised afterwards" match the spike's "copied" and "shared, widened" columns.
 Bottom-up materialised immediately is 18 rows below the spike's fixed-column figure on §2.3, and 4 below on Nesting deeper.
 `cod` projects $D \bowtie_{dep} T$ to the domain's columns directly, where the spike projected the widened domain once more.
 Top-down gives the same plan with either choice, once it is materialised.
-Bottom-up materialised afterwards is cheaper than top-down on Nesting deeper; top-down only wins there with substitution.
+Bottom-up materialised afterwards is cheaper than top-down on Nesting deeper without substitution, 127 rows against 149.
+With substitution, top-down needs 101, the same as the spike, and produces the paper's final plan on §2.3: `χ[t1.a: t3.a]` and `χ[t2.b: t3.b]` over `scan t3`.
+The empty cells weren't measured.
 
 A domain in `cod` has no id of its own: its identity is its node.
 DuckDB needs a name, a table index, because its plan is a tree in which every operator owns its children (`unique_ptr<LogicalOperator>`), so two parents can't hold one subtree.
 Copying the domain's expression instead would copy the work as well.
 So the delim join owns the definition, and every `DelimGet` is a leaf that refers to it by table index, like any other column binding.
 `cod`'s plans are `Rc` trees, which share subtrees with reference counting, so a second name would only repeat what the pointer already says.
+
+Every plan computes the left input of a dependent join twice: once as the join's left side, and once to compute $D$, even when $D$ is materialised.
+That is intrinsic to the algorithm, and `cod` shows it as it is.
+Avoiding the second pass is an implementation technique: DuckDB's delim join buffers the outer input once and derives both $D$ and the join's input from it, and the 2015 paper suggests reading $D$ from the join's hash table.
+`cod` doesn't model these techniques.
 
 In `cod`, widening costs nothing extra, because every rewrite builds new nodes anyway.
 The revisiting cost of widening in an engine, described above, therefore doesn't show in `cod`'s numbers, and the book has to explain it.
@@ -427,14 +441,13 @@ Decided, and implemented on 21 December 2026 (see "What cod implements"):
 - Copies stay as a measured contrast that shows what not materialising costs.
 - `decorrelate_with` takes the order and the time of materialisation as explicit parameters, `Order` and `Materialise`, not booleans.
 - `Materialise::Immediately` stays as an instrument that reproduces the 2025 paper's §2.3 shape.
+- Substitution through equivalence classes, with an explicit policy, `Substitute::Never` or `Substitute::Always`, since `cod` has no cost model.
 - The cost count counts a materialised node once; otherwise copying and materialising look equally expensive.
 
 Proposed, not yet decided:
 
 - The chapter shows plans for one query: copies, bottom-up materialised immediately, and top-down.
   The copies need a query where they add up, with deeper nesting or a more expensive left input than the spike's.
-- Substitution with equivalence classes in `push_down`, with an explicit policy parameter (always or never), since `cod` has no cost model.
-  It is what makes top-down cheaper on the book's query.
 - "General unnesting" and "Nesting deeper" print plans with plain `Π_set` domains, which no longer match `decorrelate`: it now prints `domain#1` copies.
   The text should introduce domains and `materialise` where $D$ first appears.
 
@@ -445,16 +458,18 @@ Proposed, not yet decided:
 - Why did DuckDB choose to unnest outermost first in 2019?
   The commit doesn't say; Mark Raasveldt wrote it.
 - Which equalities may substitution use?
-  The spike keeps equalities from above a group by; my argument that this is valid is that the equal column is then a grouping column, but it isn't proven.
-  Equalities from outer, semi, anti and mark join predicates need the join kind taken into account (2025, §3.3, `rewriteColumnsForJoin`).
-- Does substitution give correct results on `cod`'s other whole-query tests (Q1, Q2, mark and single joins, set operations)?
-  The spike ran on three queries.
+  `cod`, like the spike, keeps equalities from above a group by; the argument that this is valid is that the equal column is then a grouping column, but it isn't proven.
+  `cod` drops the equalities of outer, semi, anti and mark join predicates; using them needs the join kind taken into account (2025, §3.3, `rewriteColumnsForJoin`).
 
 Answered by DuckDB's source (21 December 2026; see "How DuckDB does it"):
 
 - How DuckDB represents $D$: as a delim join with `DelimGet` readers during unnesting, rewritten into a materialised CTE afterwards from version 2.0 on.
 - Whether a later pass can change a shared domain's columns: DuckDB never pushes a domain into a finished one, and widens a user's CTE that reads the domain.
 - Whether 2.0 changed the order: no, DuckDB has unnested outermost first since 2019.
+
+Answered by `cod`'s tests (21 December 2026):
+
+- Substitution gives correct results on every whole-query test (Q1, Q2, the count bug, two levels of nesting, single and mark joins, set operations, renames), in both orders, with domains materialised immediately and afterwards.
 
 Answered by the substitution spike:
 
