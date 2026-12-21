@@ -127,13 +127,15 @@ Here's the count query from the end of chapter 13, before and after `decorrelate
       Π[n, s.id]
         χ[n: COALESCE(n', 0)]
           ⟕[true; natural s.id]
-            Π_set[s.id]
-              scan s
+            domain#1
+              Π_set[s.id]
+                scan s
             Γ[s.id; n': count(*)]
               σ[e.sid = s.id]
                 ⋈[true]
-                  Π_set[s.id]
-                    scan s
+                  domain#1
+                    Π_set[s.id]
+                      scan s
                   scan e
 ```
 
@@ -147,9 +149,17 @@ Dee's id is NULL, so `e.sid = s.id` never holds for her and her count is 0 as we
 Each piece of the "after" plan comes from one law: $D = \Pi^{\mathrm{set}}_{\mathrm{s.id}}(\mathrm{students})$ from step 1, pushed through $\sigma$, then the $\Gamma_{\emptyset}$ law, and finally $D \times \mathrm{exams}$ where the dependency ends.
 The library's tests also check that the $\Gamma_{\emptyset}$ law is needed: if it's replaced by the ordinary $\Gamma$ law, the count-bug tests fail.
 
+`explain_short` prints $D$ as `domain#1`, with the plan that computes it below.
+$D$ appears twice in the "after" plan: in the left outer join and in the cross product with `exams`.
+The number shows that both places read the same domain.
+Each place still computes it from `scan s`.
+Computing it once and letting both places read the result is a choice an implementation can make.
+The library's `materialise` rewrites a plan that way: it replaces both places with one node that computes $D$ once.
+
 > A final optional step, from the 2015 paper [[Neumann and Kemper 2015, §3.3](bibliography.md#ref-neumann2015)]: when every attribute of $D$ is bound by an equality like `e.sid = s.id`, the join with $D$ can be replaced by computing `s.id` from `e.sid`.
 > Whether that's faster depends on how selective $D$ is, so it's an optimizer choice.
-> The library doesn't do it.
+> `decorrelate` doesn't do it.
+> The library's `decorrelate_with` does, when it's given the option `Substitute::Always`.
 >
 > In the count query, the substitution replaces $D \times \mathrm{exams}$ at the bottom of the "after" plan with $\chi_{\mathrm{s.id}:\mathrm{e.sid}}(\mathrm{exams})$.
 > The filter `e.sid = s.id` above it now compares `e.sid` with a copy of itself, so it looks safe to drop.

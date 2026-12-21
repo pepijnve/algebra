@@ -30,21 +30,25 @@ Here's what the library's `decorrelate` produces:
         Π[e.course, m, s.id]
           χ[m: m']
             ⟕[true; natural e.course, s.id]
-              Π_set[e.course, s.id]
-                σ[e.sid = s.id]
-                  ⋈[true]
-                    Π_set[s.id]
-                      scan s
-                    scan e
+              domain#1
+                Π_set[e.course, s.id]
+                  σ[e.sid = s.id]
+                    ⋈[true]
+                      domain#2
+                        Π_set[s.id]
+                          scan s
+                      scan e
               Γ[e.course, s.id; m': min(e2.grade)]
                 σ[(e2.course = e.course AND NOT e2.sid = s.id)]
                   ⋈[true]
-                    Π_set[e.course, s.id]
-                      σ[e.sid = s.id]
-                        ⋈[true]
-                          Π_set[s.id]
-                            scan s
-                          scan e
+                    domain#1
+                      Π_set[e.course, s.id]
+                        σ[e.sid = s.id]
+                          ⋈[true]
+                            domain#2
+                              Π_set[s.id]
+                                scan s
+                            scan e
                     scan e2
 ```
 
@@ -52,6 +56,8 @@ Here's what the library's `decorrelate` produces:
 
 The decorrelated plan is correct, and there are no dependent joins left.
 But `Π_set[s.id](scan s)` appears twice, on top of the scan of `students` at the top of the plan.
+The plan numbers it `domain#2`: it is the outer pass's $D$.
+`domain#1` is the inner pass's domain, which appears twice as well.
 Each pass builds its domain from the plan as it is at that moment.
 The inner pass ran first, while `s.id` was still a free variable, so its domain `Π_set[e.course, s.id]` could only be computed by joining in the outer students.
 The outer pass then pushed its own $D$ through the result, which copied the domain computation into every branch that reads `s.id`.
@@ -68,5 +74,6 @@ The result is still correct, because a later join removes the combinations that 
 If each domain has a few thousand values, the cross product has millions of combinations, while the join of the two tables may have only thousands.
 The paper proposes a top-down variant that avoids this.
 
-> The library implements only the 2015 bottom-up algorithm so far.
+> The library's `decorrelate` implements the 2015 bottom-up algorithm.
+> Its `decorrelate_with` implements the top-down variant as well.
 > The top-down variant would be a natural next chapter, and the query above would make a good before-and-after example for it.
