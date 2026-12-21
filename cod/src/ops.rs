@@ -381,11 +381,18 @@ impl Agg {
     }
 
     /// Aggregate a group. SQL rules: NULLs are ignored, and `sum`, `min`
-    /// and `max` of nothing are NULL.
+    /// and `max` of nothing are NULL. Panics if `sum` meets a value that
+    /// isn't an integer, or `min` or `max` meets values of two types.
     pub fn compute(&self, group: &[Tuple]) -> Value {
         let values = || {
             let a = self.input_attr().unwrap();
             group.iter().map(move |t| t.get(a).unwrap().clone()).filter(|v| *v != Value::Null)
+        };
+        let comparable = |values: Vec<Value>| {
+            if let Some([x, y]) = values.windows(2).find(|w| std::mem::discriminant(&w[0]) != std::mem::discriminant(&w[1])) {
+                panic!("{self}: can't compare {x} with {y}");
+            }
+            values.into_iter()
         };
         match self {
             Agg::CountStar => Value::Int(group.len() as i64),
@@ -393,12 +400,12 @@ impl Agg {
             Agg::Sum(_) => values()
                 .map(|v| match v {
                     Value::Int(i) => i,
-                    other => panic!("sum of {other}"),
+                    other => panic!("{self}: can't add {other}"),
                 })
                 .reduce(|x, y| x + y)
                 .map_or(Value::Null, Value::Int),
-            Agg::Min(_) => values().min().unwrap_or(Value::Null),
-            Agg::Max(_) => values().max().unwrap_or(Value::Null),
+            Agg::Min(_) => comparable(values().collect()).min().unwrap_or(Value::Null),
+            Agg::Max(_) => comparable(values().collect()).max().unwrap_or(Value::Null),
         }
     }
 

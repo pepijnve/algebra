@@ -119,6 +119,9 @@ impl Expr {
     /// Panics on an unbound column. That is the runtime version of the papers'
     /// remark that a free variable in `σ_{L.x<R.y}(R)` is a type error unless
     /// a dependent join binds it.
+    ///
+    /// Also panics on operands of the wrong type, such as `1 + 'a'`, `1 < 'a'`
+    /// or `NOT 1`. NULL fits every type.
     pub fn eval(&self, t: &Tuple) -> Value {
         match self {
             Col(a) => t
@@ -126,26 +129,28 @@ impl Expr {
                 .cloned()
                 .unwrap_or_else(|| panic!("unbound attribute {a} in {t}")),
             Lit(v) => v.clone(),
-            Eq(a, b) => sql_cmp(a.eval(t), b.eval(t), |x, y| x == y),
-            Lt(a, b) => sql_cmp(a.eval(t), b.eval(t), |x, y| x < y),
-            IsNotDistinct(a, b) => Value::Bool(a.eval(t) == b.eval(t)),
-            And(a, b) => match (a.eval(t), b.eval(t)) {
-                (Value::Bool(false), _) | (_, Value::Bool(false)) => Value::Bool(false),
-                (Value::Bool(true), Value::Bool(true)) => Value::Bool(true),
+            Eq(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x == y),
+            Lt(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x < y),
+            IsNotDistinct(a, b) => {
+                let (x, y) = (a.eval(t), b.eval(t));
+                self.check_comparable(&x, &y);
+                Value::Bool(x == y)
+            }
+            And(a, b) => match (a.truth(t), b.truth(t)) {
+                (Some(false), _) | (_, Some(false)) => Value::Bool(false),
+                (Some(true), Some(true)) => Value::Bool(true),
                 _ => Value::Null,
             },
-            Or(a, b) => match (a.eval(t), b.eval(t)) {
-                (Value::Bool(true), _) | (_, Value::Bool(true)) => Value::Bool(true),
-                (Value::Bool(false), Value::Bool(false)) => Value::Bool(false),
+            Or(a, b) => match (a.truth(t), b.truth(t)) {
+                (Some(true), _) | (_, Some(true)) => Value::Bool(true),
+                (Some(false), Some(false)) => Value::Bool(false),
                 _ => Value::Null,
             },
-            Not(a) => match a.eval(t) {
-                Value::Bool(b) => Value::Bool(!b),
-                _ => Value::Null,
-            },
+            Not(a) => a.truth(t).map_or(Value::Null, |b| Value::Bool(!b)),
             Add(a, b) => match (a.eval(t), b.eval(t)) {
                 (Value::Int(x), Value::Int(y)) => Value::Int(x + y),
-                _ => Value::Null,
+                (Value::Null, Value::Int(_) | Value::Null) | (Value::Int(_), Value::Null) => Value::Null,
+                (x, y) => panic!("{self}: can't add {x} and {y}"),
             },
             Coalesce(a, b) => match a.eval(t) {
                 Value::Null => b.eval(t),
@@ -155,17 +160,35 @@ impl Expr {
     }
 
     /// Does the predicate hold? NULL (unknown) counts as false, like a
-    /// SQL `WHERE`.
+    /// SQL `WHERE`. Panics if the predicate isn't a boolean.
     pub fn holds(&self, t: &Tuple) -> bool {
-        self.eval(t) == Value::Bool(true)
+        self.truth(t) == Some(true)
     }
-}
 
-fn sql_cmp(a: Value, b: Value, f: impl Fn(&Value, &Value) -> bool) -> Value {
-    if a == Value::Null || b == Value::Null {
-        Value::Null
-    } else {
+    /// The truth value of a boolean expression: `None` for NULL. Panics on a
+    /// value of another type.
+    fn truth(&self, t: &Tuple) -> Option<bool> {
+        match self.eval(t) {
+            Value::Bool(b) => Some(b),
+            Value::Null => None,
+            v => panic!("{self} is {v}, not a boolean"),
+        }
+    }
+
+    /// SQL's comparison `self` of `a` and `b`: NULL if either is NULL.
+    fn sql_cmp(&self, a: Value, b: Value, f: impl Fn(&Value, &Value) -> bool) -> Value {
+        if a == Value::Null || b == Value::Null {
+            return Value::Null;
+        }
+        self.check_comparable(&a, &b);
         Value::Bool(f(&a, &b))
+    }
+
+    /// Panic unless `a` and `b` have the same type or one is NULL. `Value`
+    /// orders values of different types too, but SQL can't compare them.
+    fn check_comparable(&self, a: &Value, b: &Value) {
+        let comparable = *a == Value::Null || *b == Value::Null || std::mem::discriminant(a) == std::mem::discriminant(b);
+        assert!(comparable, "{self}: can't compare {a} with {b}");
     }
 }
 

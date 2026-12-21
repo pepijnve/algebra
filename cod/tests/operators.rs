@@ -347,3 +347,38 @@ fn explain_prints_a_materialised_node_once() {
 "
     );
 }
+
+// Values of different types don't compare or add, as in SQL. NULL fits
+// every type.
+
+#[test]
+#[should_panic(expected = "e.sid < 'DB': can't compare 1 with 'DB'")]
+fn comparing_values_of_two_types_panics() {
+    run(&select(exams(), col("e.sid").lt(lit("DB"))));
+}
+
+#[test]
+#[should_panic(expected = "can't add 1 and 'DB'")]
+fn adding_a_string_panics() {
+    run(&map(exams(), "x", col("e.sid").plus(col("e.course"))));
+}
+
+#[test]
+#[should_panic(expected = "e.grade is 2, not a boolean")]
+fn a_predicate_that_is_not_a_boolean_panics() {
+    run(&select(exams(), col("e.grade")));
+}
+
+#[test]
+#[should_panic(expected = "min(t.x): can't compare 1 with 'a'")]
+fn min_of_values_of_two_types_panics() {
+    let t = scan("t", &["x"], vec![row![1], row!["a"]]);
+    run(&group_by(t, attrs(&[]), vec![("m", Agg::Min("t.x".into()))]));
+}
+
+#[test]
+fn null_fits_every_type() {
+    let t = scan("t", &["x"], vec![row![Value::Null]]);
+    let q = map(select(t, col("t.x").lt(lit("a")).negate()), "y", col("t.x").plus(lit(1)));
+    assert!(run(&q).is_empty());
+}
