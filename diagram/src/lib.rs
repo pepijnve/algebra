@@ -70,9 +70,40 @@ const MACROS: &str = include_str!("../../book/macros.txt");
 /// Panics if RaTeX can't parse a label, which is a bug in
 /// [`cod::Relation::latex`].
 pub fn svg(rel: &Rel, glyphs: Glyphs) -> String {
+    svg_named(rel, glyphs, |_| None)
+}
+
+/// Like [`svg`], but `name` may give a domain a name of its own, in LaTeX,
+/// such as `D'`. A named domain is labelled with its name instead of `D` and
+/// a number, and a materialised node over it with `materialised` and the
+/// name as subscript. Domains for which `name` returns `None`, and
+/// materialised nodes over them, are numbered as in [`svg`].
+///
+/// The rewrites in cod build the domains, so a caller usually tells them
+/// apart by their attributes:
+///
+/// ```
+/// use cod::*;
+/// use diagram::{svg_named, Glyphs};
+///
+/// let s = scan("s", &["id"], vec![]);
+/// let e = scan("e", &["sid"], vec![]);
+/// let q = dep_join(s, select(e, col("e.sid").eq(col("s.id"))), Expr::always());
+/// let plan = decorrelate(&q);
+/// let named = svg_named(&plan, Glyphs::Outlines, |d| {
+///     d.attrs().contains("s.id").then(|| "D_s".to_string())
+/// });
+/// assert!(named.starts_with("<svg"));
+/// ```
+pub fn svg_named(rel: &Rel, glyphs: Glyphs, name: impl Fn(&Domain) -> Option<String>) -> String {
     // Build the tree of labels.
     let preamble = newcommands(MACROS);
-    let mut numbering = Numbering::default();
+    let mut numbering = Numbering {
+        name: &name,
+        domains: Vec::new(),
+        materialised: Vec::new(),
+        named_materialised: Vec::new(),
+    };
     let mut outlines = Outlines::default();
     let mut root = numbering.node(rel, 0, &mut |latex| {
         Label::new(&preamble, latex, glyphs, &mut outlines)
@@ -296,27 +327,43 @@ fn num(x: f64) -> String {
     }
 }
 
-/// Numbers domains and materialised nodes while it builds the tree of
-/// labels, as [`cod::explain`] does.
-#[derive(Default)]
-struct Numbering {
+/// Names or numbers domains and materialised nodes while it builds the
+/// tree of labels. Unnamed ones are numbered as [`cod::explain`] does, in
+/// the order they first appear.
+struct Numbering<'a> {
+    /// The caller's name for a domain, if it has one.
+    name: &'a dyn Fn(&Domain) -> Option<String>,
+    /// The unnamed domains, in the order they first appear.
     domains: Vec<Rel>,
+    /// The materialised nodes over something other than a named domain.
     materialised: Vec<Rel>,
+    /// The materialised nodes over a named domain, to tell their first
+    /// appearance from the others.
+    named_materialised: Vec<Rel>,
 }
 
-impl Numbering {
+impl Numbering<'_> {
     fn node(&mut self, rel: &Rel, row: usize, label: &mut dyn FnMut(&str) -> Label) -> Node {
         let mut latex = rel.latex();
         let mut inputs = rel.inputs();
-        if downcast::<Domain>(rel).is_some() {
-            let n = number(&mut self.domains, rel).0;
-            latex = format!("{latex}_{{{n}}}");
-        } else if downcast::<Materialised>(rel).is_some() {
-            let (n, first) = number(&mut self.materialised, rel);
+        if let Some(d) = downcast::<Domain>(rel) {
+            latex = match (self.name)(d) {
+                Some(name) => name,
+                None => format!("{latex}_{{{}}}", number(&mut self.domains, rel).0),
+            };
+        } else if let Some(m) = downcast::<Materialised>(rel) {
+            let name = downcast::<Domain>(&m.input).and_then(|d| (self.name)(d));
+            let (subscript, first) = match name {
+                Some(name) => (name, number(&mut self.named_materialised, rel).1),
+                None => {
+                    let (n, first) = number(&mut self.materialised, rel);
+                    (n.to_string(), first)
+                }
+            };
             if first {
-                latex = format!("{latex}_{{{n}}}");
+                latex = format!("{latex}_{{{subscript}}}");
             } else {
-                latex = format!("\\to {latex}_{{{n}}}");
+                latex = format!("\\to {latex}_{{{subscript}}}");
                 inputs.clear();
             }
         }
