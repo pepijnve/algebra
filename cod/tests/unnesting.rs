@@ -795,3 +795,44 @@ fn top_down_avoids_the_cross_product_of_materialised_domains() {
     assert!(top_down < bottom_up_copies);
     assert!(top_down < top_down_copies);
 }
+
+/// Substitution through a group by. The equality `e.sid = s.id` sits above
+/// the group by, and a second correlation below it, which isn't an equality,
+/// makes D pass the group by. Where D reaches `exams`, the equality from
+/// above lets substitution compute `s.id` from `e.sid` (Substitute::Always).
+/// That is correct because `e.sid` is a grouping attribute: a group either
+/// has `e.sid = s.id` in every row or in none, and the filter keeps or drops
+/// it whole.
+///
+/// `coalesce(s.id, 0)` lets the exam with a NULL student id reach the group
+/// by. It forms a group with a NULL `s.id`, which only the filter above the
+/// group by keeps away from Dee: without it, the IS semantics of the join on
+/// D would give Dee a count of 1.
+///
+/// ```sql
+/// select s.name, (select g.n
+///                 from (select e.sid, count(*) as n from exams e
+///                       where coalesce(s.id, 0) < e.grade group by e.sid) g
+///                 where g.sid = s.id) as n
+/// from students s
+/// ```
+#[test]
+fn substitution_through_a_group_by() {
+    let above_id = col("s.id").coalesce(lit(0)).lt(col("e.grade"));
+    let per_student = group_by(select(exams(), above_id), attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
+    let sub = project(select(per_student, corr("e")), attrs(&["n"]));
+    let q = project(dep_single_join(students(), sub, Expr::always()), attrs(&["s.name", "n"]));
+    let out = check_decorrelate(&q);
+    // Ann's grades 2, 2 and 4 are above her id 1; of Bob's 1 and 5, only 5
+    // is above 2. Cid has no exams, and no exam has Dee's NULL id.
+    let null = Value::Null;
+    assert_eq!(
+        name_and(&out, "n"),
+        vec![("Ann".into(), 3.into()), ("Bob".into(), 1.into()), ("Cid".into(), null.clone()), ("Dee".into(), null)]
+    );
+    // Substitution happens: it replaces D × exams, so the plan does less work.
+    let cost_of = |substitute| {
+        cost(&materialise(&check_decorrelate_with(&q, Order::BottomUp, Materialise::Afterwards, substitute)))
+    };
+    assert!(cost_of(Substitute::Always) < cost_of(Substitute::Never));
+}
