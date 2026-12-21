@@ -13,20 +13,21 @@
 </ul>
 
 <h2>The query</h2>
-<p>CS students who took the exam for some course more than once, on the usual tables <code>students(id, name, major)</code> and <code>exams(sid, course, grade)</code>, with one row in <code>exams</code> per attempt:</p>
+<p>CS students with a course they sat only once, on the usual tables <code>students(id, name, major)</code> and <code>exams(sid, course, grade)</code>, with one row in <code>exams</code> per attempt:</p>
 <pre><code>select s.name from students s
 where s.major = 'CS' and exists (
   select * from exams e
-  where e.sid = s.id and 1 &lt; (
+  where e.sid = s.id and (
     select count(*) from exams e2
-    where e2.course = e.course and e2.sid = s.id))</code></pre>
+    where e2.course = e.course and e2.sid = s.id) &lt; 2)</code></pre>
 <p>The innermost subquery counts a student's attempts at one course. It uses <code>e.course</code>, a column of the middle level's <code>exams</code>, and <code>s.id</code>, a column of the outermost level's <code>students</code>. The middle level's filter uses <code>s.id</code> as well, but the middle level has no <code>students</code> of its own, so it can't supply values of <code>s.id</code> to the subquery inside it. That is the shape that causes the problem. The query has the structure of the example in §2.3 of the 2025 paper, with an <code>EXISTS</code> in the middle.</p>
 <p>The example data is generated to have many courses, each taken by a few students:</p>
 <ul>
   <li><code>students</code>: 12 students, 6 of them in CS.</li>
-  <li><code>exams</code>: each student sits 3 of 12 courses, and half of the students retake one of their exams: 42 rows.</li>
+  <li><code>exams</code>: there are 24 courses, and each student sits 3 consecutive ones, so each student shares one course with the next. Ann retakes all three of hers, and Cid, Gus and Kim retake their first: 42 rows.</li>
 </ul>
-<p>The query returns Ann, Eva and Ida, the CS students with a retake. Every plan below returns the same 3 rows.</p>
+<p>The query returns Cid, Eva, Gus, Ida and Kim: every CS student except Ann, who retook all her courses. Every plan below returns the same 5 rows.</p>
+<p>The filter <code>count(*) &lt; 2</code> also holds for a count of 0. That matters for the plans below: the count-bug fix of unnesting gives a count of 0 to every pair of a student and a course without attempts, and this filter keeps those rows, so an optimizer can't drop them early. A filter such as <code>1 &lt; count(*)</code> would let it.</p>
 
 <h3>Notation in the diagrams</h3>
 <dl class="legend">
@@ -88,10 +89,10 @@ where s.major = 'CS' and exists (
   <figcaption><b>Bottom-up after stage 1, early materialisation.</b> The same plan as with late materialisation, except that <code>D<sub>e.course</sub></code> is materialised.</figcaption>
 </figure>
 <h4>Stage 2: the outer dependent join</h4>
-<p>The outer pass starts as with late materialisation: it moves the filter <code>e.sid = s.id</code> into the outer join's predicate, builds <code>D<sub>s.id</sub></code>, and pushes it down until it reaches <code>D<sub>e.course</sub></code>. This time the domain's definition is frozen: its readers were built against the schema <code>{e.course}</code>, so its columns can't change. The rewriter binds <code>s.id</code> inside it and projects back to <code>e.course</code>: the 12 courses that any CS student sat. Where late materialisation widened the domain, early materialisation joins <code>D<sub>s.id</sub></code> in again next to every reader.</p>
+<p>The outer pass starts as with late materialisation: it moves the filter <code>e.sid = s.id</code> into the outer join's predicate, builds <code>D<sub>s.id</sub></code>, and pushes it down until it reaches <code>D<sub>e.course</sub></code>. This time the domain's definition is frozen: its readers were built against the schema <code>{e.course}</code>, so its columns can't change. The rewriter binds <code>s.id</code> inside it and projects back to <code>e.course</code>: the 18 courses that any CS student sat. Where late materialisation widened the domain, early materialisation joins <code>D<sub>s.id</sub></code> in again next to every reader.</p>
 <figure>
   <div class="diagram">{{#include diagrams/bu2-early.svg}}</div>
-  <figcaption><b>Bottom-up after stage 2, early materialisation.</b> Where the late plan reads <code>D<sub>e.course, s.id</sub></code>, 18 pairs, this plan reads <code>D<sub>s.id</sub> × D<sub>e.course</sub></code>, which pairs each of the 6 CS students with each of the 12 courses: 72 pairs. Every operator above it carries the 72 pairs, and the join back to the 42 exam rows of <code>e</code> on <code>e.course</code> produces 252 rows, where the late plan's produces 60.</figcaption>
+  <figcaption><b>Bottom-up after stage 2, early materialisation.</b> Where the late plan reads <code>D<sub>e.course, s.id</sub></code>, 18 pairs, this plan reads <code>D<sub>s.id</sub> × D<sub>e.course</sub></code>, which pairs each of the 6 CS students with each of the 18 courses: 108 pairs. Every operator above it carries the 108 pairs, and the join back to the 42 exam rows of <code>e</code> on <code>e.course</code> produces 216 rows, where the late plan's produces 36.</figcaption>
 </figure>
 <p>Keeping the domain's columns is correct, because a domain may be any duplicate-free superset of the bindings it supplies (Neumann 2024, Theorem 4.1). It pairs every CS student with every course that any CS student sat. The count-bug fix keeps every pair, with a count of 0 for a pair that doesn't occur, and only the operators above the count remove those pairs. The factor grows with the data: at a real university, with thousands of CS students and hundreds of courses, that is hundreds of thousands of pairs, where each student needs only the handful of courses they took.</p>
 
@@ -118,32 +119,44 @@ where s.major = 'CS' and exists (
 <p>The map produces more than the domain: <code>χ<sub>s.id: e.sid</sub>(e)</code> gives an <code>s.id</code> for every exam, not only for the exams of CS students. That is allowed, because a domain may be any duplicate-free superset of the bindings it supplies (Neumann 2024, Theorem 4.1), and a join further up removes the extra rows. It also means that the plan below the map works on more rows: in the plans below, the inner domain holds the 36 pairs of every student and the courses they sat, where without substitution it held the 18 pairs of CS students. Whether to substitute is a cost decision.</p>
 <figure>
   <div class="diagram">{{#include diagrams/td-subst.svg}}</div>
-  <figcaption><b>Top-down with substitution.</b> No cross product is left. <code>σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e)</code> became a map over <code>e</code>, and the cross product of the inner domain with <code>e2</code> became two maps over <code>e2</code>. <code>D<sub>s.id</sub></code> doesn't appear at all: the semi join with the CS students at the top removes the other students' rows. 714 rows, the least of the three.</figcaption>
+  <figcaption><b>Top-down with substitution.</b> No cross product is left. <code>σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e)</code> became a map over <code>e</code>, and the cross product of the inner domain with <code>e2</code> became two maps over <code>e2</code>. <code>D<sub>s.id</sub></code> doesn't appear at all: the semi join with the CS students at the top removes the other students' rows. 736 rows.</figcaption>
 </figure>
 <figure>
   <div class="diagram">{{#include diagrams/bu-late-subst.svg}}</div>
-  <figcaption><b>Bottom-up with late materialisation and substitution.</b> The same inner part as top-down. The difference is above it: the filter <code>e.sid = s.id</code> sits in the outermost join's predicate, so the middle join matches on <code>e.course</code> alone and produces 126 rows. 726 rows.</figcaption>
+  <figcaption><b>Bottom-up with late materialisation and substitution.</b> The same inner part as top-down. The difference is above it: the filter <code>e.sid = s.id</code> sits in the outermost join's predicate, so the middle join matches on <code>e.course</code> alone and produces 71 rows. 705 rows.</figcaption>
 </figure>
 <figure>
   <div class="diagram">{{#include diagrams/bu-early-subst.svg}}</div>
-  <figcaption><b>Bottom-up with early materialisation and substitution.</b> The cross product with <code>e2</code> under the group by became two maps, but <code>D<sub>s.id</sub> × D<sub>e.course</sub></code> stays, with its 72 pairs. Substitution only replaces a cross product of a domain with a subtree that doesn't read it. This one comes from the rule for a frozen domain, which joins <code>D<sub>s.id</sub></code> in next to it. 1,002 rows.</figcaption>
+  <figcaption><b>Bottom-up with early materialisation and substitution.</b> The cross product with <code>e2</code> under the group by became two maps, but <code>D<sub>s.id</sub> × D<sub>e.course</sub></code> stays. Substitution only replaces a cross product of a domain with a subtree that doesn't read it. This one comes from the rule for a frozen domain, which joins <code>D<sub>s.id</sub></code> in next to it. It is larger than without substitution, 144 pairs, because the frozen domain is now computed from every student's exams and holds all 24 courses. 1,541 rows.</figcaption>
 </figure>
 
 <h2>The work each plan does</h2>
 <p><span class="tag measured">Measured in cod</span>cod runs each plan on the example data and adds up the rows that every operator produces. That number is a rough approximation of the work a plan does, meant to show how the plans differ from each other, not what any of them would cost in an engine. The rows are counted exactly, but rows are not the only cost: a hash join also builds a hash table, a group by hashes its input, and an engine's costs depend on its operators, its memory and how the data is distributed, none of which the count sees. The data is also small: 12 students and 42 exams. A materialised node and everything below it count once, because they are computed once. A domain that isn't materialised counts at every place that reads it, because each of them evaluates it. Small differences in the count say little; a difference of several times, or one that grows with the data, is what the count can show.</p>
-<p>The diagrams show the plans as the unnesting rules produce them. Where a domain meets a subtree that doesn't read it, the rules write a cross product, and leave the query's filter above it, as in <code>σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e)</code>. An engine doesn't compute that cross product: a later optimizer pass moves the filter into the join, which then produces only the 21 matching rows instead of 252. Before counting, cod runs such a pass, <code>eliminate_cross_join</code>, named after the DataFusion rule that does the same. It turns every filter directly on a cross product into a join. A cross product with no filter on it, such as <code>D<sub>s.id</sub> × D<sub>e.course</sub></code> in the early-materialisation plan, stays.</p>
+<p>The diagrams show the plans as the unnesting rules produce them. Where a domain meets a subtree that doesn't read it, the rules write a cross product, and leave the query's filter above it, as in <code>σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e)</code>. An engine doesn't compute that cross product: a later optimizer pass moves the filter into the join, which then produces only the 24 matching rows instead of 252. Before counting, cod runs such a pass, <code>eliminate_cross_join</code>, named after the DataFusion rule that does the same. It turns every filter directly on a cross product into a join. A cross product with no filter on it, such as <code>D<sub>s.id</sub> × D<sub>e.course</sub></code> in the early-materialisation plan, stays.</p>
 <div class="table-wrap">
 <table>
   <thead><tr><th>Plan</th><th class="num">Rows, all nodes</th><th class="num">Largest node</th><th class="num">With substitution</th></tr></thead>
   <tbody>
-    <tr><td>Bottom-up, late materialisation</td><td class="num">402</td><td class="num">60</td><td class="num">726</td></tr>
-    <tr class="bad"><td>Bottom-up, early materialisation</td><td class="num">888</td><td class="num">252</td><td class="num">1,002</td></tr>
-    <tr><td>Top-down</td><td class="num">378</td><td class="num">42</td><td class="num">714</td></tr>
+    <tr><td>Bottom-up, late materialisation</td><td class="num">395</td><td class="num">42</td><td class="num">705</td></tr>
+    <tr class="bad"><td>Bottom-up, early materialisation</td><td class="num">1,241</td><td class="num">216</td><td class="num">1,541</td></tr>
+    <tr><td>Top-down</td><td class="num">400</td><td class="num">42</td><td class="num">736</td></tr>
   </tbody>
 </table>
 </div>
-<p>Without substitution, top-down and bottom-up with late materialisation produce about the same number of rows, 378 and 402. Both carry only the 18 pairs of a CS student and a course that student sat. They differ in how they join the levels back together. Top-down joins the inner result to the exams of CS students on both <code>e.course</code> and <code>s.id</code>, which produces 21 rows. Bottom-up moved the filter <code>e.sid = s.id</code> into the outermost join's predicate, so its middle join matches on <code>e.course</code> alone and produces 60. Early materialisation produces more than twice as many rows, 888. It carries the 72 pairs of <code>D<sub>s.id</sub> × D<sub>e.course</sub></code> through the count and into the join back to <code>exams e</code>, which produces 252 rows: the cross product multiplies the two domains with each other and with everything above them, and that factor grows with the data.</p>
-<p>With substitution, the plans keep their order, but each of them produces more rows than without it: 714, 726 and 1,002. Substitution computes <code>s.id</code> from <code>e.sid</code> for every exam, so the plan below the maps works on the exams of all 12 students, where the join with <code>D<sub>s.id</sub></code> kept only those of the 6 CS students. As the section on substitution says, the inner domain then holds 36 pairs instead of 18. On this data, with half the students in CS, joining with the domain looks cheaper than substituting; with fewer students in the domain it would look cheaper still, and with nearly all of them substitution could win. Whether to substitute is a cost decision, which cod doesn't make.</p>
+<p>Without substitution, bottom-up with late materialisation and top-down produce about the same number of rows, 395 and 400. Both carry only the 18 pairs of a CS student and a course that student sat. They differ in how they join the levels back together. Top-down joins the inner result to the exams of CS students on both <code>e.course</code> and <code>s.id</code>, which produces 24 rows. Bottom-up moved the filter <code>e.sid = s.id</code> into the outermost join's predicate, so its middle join matches on <code>e.course</code> alone and produces 36. Early materialisation produces about three times as many rows, 1,241. It carries the 108 pairs of <code>D<sub>s.id</sub> × D<sub>e.course</sub></code> through the count and into the join back to <code>exams e</code>, which produces 216 rows.</p>
+<p>With substitution, each plan produces more rows than without it: 705, 736 and 1,541. Substitution computes <code>s.id</code> from <code>e.sid</code> for every exam, so the plan below the maps works on the exams of all 12 students, where the join with <code>D<sub>s.id</sub></code> kept only those of the 6 CS students. As the section on substitution says, the inner domain then holds 36 pairs instead of 18. On this data, with half the students in CS, joining with the domain looks cheaper than substituting; with fewer students in the domain it would look cheaper still, and with nearly all of them substitution could win. Whether to substitute is a cost decision, which cod doesn't make.</p>
+<p>The difference that matters is how the work grows. The table below runs the three plans without substitution on the same kind of data at three sizes: twice as many courses as students, each student sitting 3 consecutive courses, and half the students in CS.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">Students</th><th class="num">Courses</th><th class="num">Bottom-up, late</th><th class="num">Bottom-up, early</th><th class="num">Top-down</th><th class="num">Early ÷ top-down</th></tr></thead>
+  <tbody>
+    <tr><td class="num">12</td><td class="num">24</td><td class="num">395</td><td class="num">1,241</td><td class="num">400</td><td class="num">3.1</td></tr>
+    <tr><td class="num">24</td><td class="num">48</td><td class="num">779</td><td class="num">4,349</td><td class="num">784</td><td class="num">5.5</td></tr>
+    <tr><td class="num">48</td><td class="num">96</td><td class="num">1,547</td><td class="num">16,181</td><td class="num">1,552</td><td class="num">10.4</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Late materialisation and top-down double when the data doubles: they carry the pairs of a CS student and a course that student sat, 3 for each CS student. Early materialisation grows about 3.5 times: its cross product pairs every CS student with every course any CS student sat, so it grows with the number of CS students times the number of courses. At 48 students that is 24 × 72 = 1,728 pairs, where 72 occur. The ratio between the plans depends on the data more than on the query, and it keeps growing with the data. That is the problem the 2025 paper describes.</p>
 
 <h2>Why bottom-up with late materialisation is impractical</h2>
 <p><span class="tag hypothesis">Our reasoning</span>cod shows that the late-materialisation plan is correct and cheap. It doesn't show what producing it costs a real optimizer, because cod builds new nodes in every rewrite anyway and computes each node's attributes on demand. In an engine, widening <code>D<sub>e.course</sub></code> in stage 2 means changing the schema of a node that several places already read:</p>

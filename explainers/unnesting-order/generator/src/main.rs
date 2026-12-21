@@ -2,7 +2,7 @@
 //! counts the page quotes.
 
 use std::fs;
-use unnesting_order::{cost, dir, largest, render, Plans};
+use unnesting_order::{cost, dir, final_plans_of, largest, render, Plans, SCALES};
 
 fn main() {
     let plans = Plans::new();
@@ -30,5 +30,12 @@ fn main() {
         ("top-down, substituted", &plans.top_down_substituted),
     ] {
         println!("{name}: {} rows, largest node {}", cost(rel), largest(rel));
+    }
+    for n in SCALES {
+        let work = final_plans_of(n).map(|rel| cost(&rel));
+        println!(
+            "{n} students: late {}, early {}, top-down {}",
+            work[0], work[1], work[2]
+        );
     }
 }

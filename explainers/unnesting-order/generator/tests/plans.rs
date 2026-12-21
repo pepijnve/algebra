@@ -4,17 +4,21 @@
 //! text has to be updated with it.
 
 use cod::*;
-use unnesting_order::{cost, exams, largest, Plans};
+use unnesting_order::{cost, exams, final_plans_of, largest, Plans, SCALES};
 
 fn names(ns: &[&str]) -> Vec<Tuple> {
     bag(&scan("s", &["name"], ns.iter().map(|n| row![*n]).collect()))
 }
 
 #[test]
-fn every_plan_returns_ann_eva_and_ida() {
+fn every_plan_returns_every_cs_student_but_ann() {
     let plans = Plans::new();
     for (name, rel) in plans.diagrams() {
-        assert_eq!(bag(rel), names(&["Ann", "Eva", "Ida"]), "{name}");
+        assert_eq!(
+            bag(rel),
+            names(&["Cid", "Eva", "Gus", "Ida", "Kim"]),
+            "{name}"
+        );
     }
 }
 
@@ -60,10 +64,31 @@ fn the_first_stages_continue_to_cods_final_plans() {
 fn the_row_counts_are_the_ones_on_the_page() {
     let plans = Plans::new();
     let counts = |rel: &Rel| (cost(rel), largest(rel));
-    assert_eq!(counts(&plans.bottom_up_late_3), (402, 60));
-    assert_eq!(counts(&plans.bottom_up_early_2), (888, 252));
-    assert_eq!(counts(&plans.top_down_2), (378, 42));
-    assert_eq!(cost(&plans.bottom_up_late_substituted), 726);
-    assert_eq!(cost(&plans.bottom_up_early_substituted), 1002);
-    assert_eq!(cost(&plans.top_down_substituted), 714);
+    assert_eq!(counts(&plans.bottom_up_late_3), (395, 42));
+    assert_eq!(counts(&plans.bottom_up_early_2), (1241, 216));
+    assert_eq!(counts(&plans.top_down_2), (400, 42));
+    assert_eq!(cost(&plans.bottom_up_late_substituted), 705);
+    assert_eq!(cost(&plans.bottom_up_early_substituted), 1541);
+    assert_eq!(cost(&plans.top_down_substituted), 736);
+}
+
+/// The table of how the work grows: rows over all nodes of the three plans
+/// without substitution, for each number of students, and the plans give
+/// the query's rows at every size.
+#[test]
+fn the_growth_table_is_the_one_on_the_page() {
+    let work: Vec<[usize; 3]> = SCALES
+        .iter()
+        .map(|&n| {
+            let plans = final_plans_of(n);
+            for rel in &plans {
+                assert_eq!(bag(rel), bag(&plans[2]), "{n} students");
+            }
+            plans.map(|rel| cost(&rel))
+        })
+        .collect();
+    assert_eq!(
+        work,
+        vec![[395, 1241, 400], [779, 4349, 784], [1547, 16181, 1552]]
+    );
 }

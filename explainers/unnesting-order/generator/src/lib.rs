@@ -11,87 +11,106 @@ use diagram::{svg_with, Glyphs, Options};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-const COURSES: [&str; 12] = [
-    "Algebra",
-    "Algorithms",
-    "Compilers",
-    "Databases",
-    "Graphics",
-    "Logic",
-    "Networks",
-    "Optimisation",
-    "OS",
-    "Probability",
-    "Security",
-    "Statistics",
-];
 const NAMES: [&str; 12] = [
     "Ann", "Bob", "Cid", "Dee", "Eva", "Fay", "Gus", "Hal", "Ida", "Jan", "Kim", "Lea",
 ];
 
-/// students(id, name, major): 12 students, every other one in CS.
-pub fn students() -> Rel {
-    let rows = (0..12i64)
+/// The number of students in the data the page walks through.
+pub const STUDENTS: i64 = 12;
+
+/// The numbers of students in the page's table of how the work grows.
+pub const SCALES: [i64; 3] = [12, 24, 48];
+
+/// students(id, name, major): `n` students, every other one in CS, starting
+/// with the first. The first 12 have names; the others are numbered.
+pub fn students_of(n: i64) -> Rel {
+    let rows = (0..n)
         .map(|i| {
+            let name = match NAMES.get(i as usize) {
+                Some(name) => name.to_string(),
+                None => format!("Student {}", i + 1),
+            };
             let major = if i % 2 == 0 { "CS" } else { "Math" };
-            row![i + 1, NAMES[i as usize], major]
+            row![i + 1, name.as_str(), major]
         })
         .collect();
     scan("s", &["id", "name", "major"], rows)
 }
 
-/// exams(sid, course, grade) under `alias`, one row per attempt: each student
-/// sits 3 consecutive courses of 12. Students 1, 5 and 9 retake their second
-/// course, and students 2, 6 and 10 their third: 42 rows.
-pub fn exams(alias: &str) -> Rel {
+/// exams(sid, course, grade) under `alias`, one row per attempt, for the
+/// `n` students of [`students_of`]: there are `2n` courses, and student `i`
+/// (counting from 0) sits the 3 consecutive courses from `2i` on, so each
+/// student shares one course with the next. The first student retakes all
+/// three, and every fourth student from the third on retakes their first.
+pub fn exams_of(alias: &str, n: i64) -> Rel {
+    let courses = 2 * n;
     let mut rows = Vec::new();
-    for i in 0..12i64 {
+    for i in 0..n {
         for k in 0..3i64 {
-            let course = COURSES[((i + k) % 12) as usize];
-            rows.push(row![i + 1, course, 5 + (i + k) % 5]);
-            if (i % 4 == 0 && k == 1) || (i % 4 == 1 && k == 2) {
-                rows.push(row![i + 1, course, 6 + (i + k) % 4]);
+            let course = format!("Course {}", (2 * i + k) % courses + 1);
+            rows.push(row![i + 1, course.as_str(), 5 + (i + k) % 5]);
+            if i == 0 || (i % 4 == 2 && k == 0) {
+                rows.push(row![i + 1, course.as_str(), 6 + (i + k) % 4]);
             }
         }
     }
     scan(alias, &["sid", "course", "grade"], rows)
 }
 
-/// CS students who took the exam for some course more than once:
+/// The students of the page's data: [`students_of`] with [`STUDENTS`].
+pub fn students() -> Rel {
+    students_of(STUDENTS)
+}
+
+/// The exams of the page's data: [`exams_of`] with [`STUDENTS`].
+pub fn exams(alias: &str) -> Rel {
+    exams_of(alias, STUDENTS)
+}
+
+/// CS students with a course they sat only once:
 ///
 /// ```sql
 /// select s.name from students s
 /// where s.major = 'CS' and exists (
 ///   select * from exams e
-///   where e.sid = s.id and 1 < (
+///   where e.sid = s.id and (
 ///     select count(*) from exams e2
-///     where e2.course = e.course and e2.sid = s.id))
+///     where e2.course = e.course and e2.sid = s.id) < 2)
 /// ```
+///
+/// The filter accepts a count of 0, so an optimizer can't replace the outer
+/// join of the count-bug fix with an inner join.
 struct Query {
     outer_left: Rel,
     middle_left: Rel,
     inner_right: Rel,
 }
 
-fn query() -> Query {
+/// The query on the data of `n` students.
+fn query_of(n: i64) -> Query {
     let inner = col("e2.course")
         .eq(col("e.course"))
         .and(col("e2.sid").eq(col("s.id")));
     Query {
-        outer_left: select(students(), col("s.major").eq(lit("CS"))),
-        middle_left: select(exams("e"), col("e.sid").eq(col("s.id"))),
+        outer_left: select(students_of(n), col("s.major").eq(lit("CS"))),
+        middle_left: select(exams_of("e", n), col("e.sid").eq(col("s.id"))),
         inner_right: group_by(
-            select(exams("e2"), inner),
+            select(exams_of("e2", n), inner),
             attrs(&[]),
             vec![("n", Agg::CountStar)],
         ),
     }
 }
 
+/// The middle level's filter on the count of attempts, `n < 2`.
+fn sat_once() -> Expr {
+    col("n").lt(lit(2))
+}
+
 impl Query {
     /// The query, built around a given inner part.
     fn around(&self, inner: Rel) -> Rel {
-        let exists = select(inner, lit(1).lt(col("n")));
+        let exists = select(inner, sat_once());
         project(
             dep_semi_join(self.outer_left.clone(), exists, Expr::always()),
             attrs(&["s.name"]),
@@ -126,7 +145,7 @@ pub struct Plans {
 
 impl Plans {
     pub fn new() -> Plans {
-        let q = query();
+        let q = query_of(STUDENTS);
         let base = q.around(q.inner());
         let full = |order, when, substitute| decorrelate_with(&base, order, when, substitute);
         Plans {
@@ -188,6 +207,21 @@ impl Default for Plans {
     }
 }
 
+/// The final plans without substitution on the data of `n` students, for the
+/// page's table of how the work grows: bottom-up with late materialisation,
+/// bottom-up with early materialisation, and top-down, each with its domains
+/// materialised.
+pub fn final_plans_of(n: i64) -> [Rel; 3] {
+    let q = query_of(n);
+    let base = q.around(q.inner());
+    let full = |order, when| materialise(&decorrelate_with(&base, order, when, Substitute::Never));
+    [
+        full(Order::BottomUp, Materialise::Afterwards),
+        full(Order::BottomUp, Materialise::Immediately),
+        full(Order::TopDown, Materialise::Afterwards),
+    ]
+}
+
 /// Bottom-up after the first pass: the inner dependent join unnested by
 /// cod, the outer one still dependent.
 fn bottom_up_stage_1(q: &Query, when: Materialise) -> Rel {
@@ -212,7 +246,7 @@ fn top_down_stage_1(q: &Query) -> Rel {
     );
     let exists = select(
         dep_join(middle, q.inner_right.clone(), Expr::always()),
-        lit(1).lt(col("n")),
+        sat_once(),
     );
     project(
         join_with(
@@ -262,7 +296,7 @@ pub fn note(rel: &Rel) -> Option<String> {
         match j.kind {
             JoinKind::Semi => {
                 "The EXISTS: for each CS student, the middle level looks for an exam \
-                 of theirs whose course they sat more than once."
+                 of theirs whose course they sat only once."
             }
             JoinKind::Inner => {
                 "The innermost subquery: for each exam of the student, it counts the \
@@ -290,13 +324,15 @@ fn domain_note(d: &Domain) -> Option<String> {
              the outer pass can supply."
         }
         (["e.course"], true) => {
-            "the courses that any CS student sat. Early materialisation crosses it \
-             with the domain of s.id, which pairs every CS student with every one \
-             of these courses."
+            "the courses of the middle level's exams, without the students who sat \
+             them: those of the CS students, or with substitution those of every \
+             student. Early materialisation crosses it with the domain of s.id, \
+             which pairs every CS student with every one of these courses."
         }
         (["e.course", "s.id"], _) => {
-            "each pair of a CS student and a course they sat: the values the \
-             innermost subquery needs."
+            "each pair of a student and a course they sat: the values the \
+             innermost subquery needs. Without substitution only the CS students' \
+             pairs, with substitution every student's."
         }
         _ => return None,
     };
@@ -341,8 +377,8 @@ fn join_note(j: &Join, free: &Attrs) -> Option<String> {
         }
         (JoinKind::Inner, []) if is_domain(&j.left) && is_domain(&j.right) => {
             "the domain cross product. It pairs every CS student with every course \
-             that any CS student sat, so it grows with the number of students times \
-             the number of courses."
+             in the domain of e.course, so it grows with the number of students \
+             times the number of courses."
         }
         _ => return None,
     };
