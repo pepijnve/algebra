@@ -1106,6 +1106,64 @@ fn paper_2025_example() -> Rel {
     )
 }
 
+/// The number of selections on a cross product in `rel` whose predicate
+/// reads both sides, and the number of distinct materialised nodes, each
+/// node counted once however many places hold it.
+fn cross_products_and_materialised(rel: &Rel) -> (usize, usize) {
+    fn go(rel: &Rel, seen: &mut Vec<Rel>, counts: &mut (usize, usize)) {
+        if seen.iter().any(|r| std::rc::Rc::ptr_eq(r, rel)) {
+            return;
+        }
+        seen.push(rel.clone());
+        if downcast::<Materialised>(rel).is_some() {
+            counts.1 += 1;
+        }
+        if let Some(s) = downcast::<Select>(rel) {
+            if let Some(j) = downcast::<Join>(&s.input) {
+                let (l, r) = (j.left.attrs(), j.right.attrs());
+                let on_both = |e: &Expr| {
+                    let cols = e.cols();
+                    !cols.is_disjoint(&l) && !cols.is_disjoint(&r)
+                };
+                if j.label().starts_with("⋈[true]") && on_both(&s.pred) {
+                    counts.0 += 1;
+                }
+            }
+        }
+        for i in rel.inputs() {
+            go(&i, seen, counts);
+        }
+    }
+    let mut counts = (0, 0);
+    go(rel, &mut Vec::new(), &mut counts);
+    counts
+}
+
+/// The decorrelated plans of the two queries with nested dependent joins
+/// contain selections on cross products. After [`eliminate_cross_join`]
+/// none is left, every plan gives the same rows, and every materialised
+/// domain is still one node.
+#[test]
+fn eliminate_cross_join_on_decorrelated_plans() {
+    for q in [two_levels_query(), paper_2025_example()] {
+        for (order, when, substitute) in VARIANTS {
+            let plan = materialise(&check_decorrelate_with(&q, order, when, substitute));
+            let out = eliminate_cross_join(&plan);
+            assert_equivalent(&q, &out);
+            let (before, materialised) = cross_products_and_materialised(&plan);
+            let after = cross_products_and_materialised(&out);
+            assert_eq!(
+                after,
+                (0, materialised),
+                "{order:?}, {when:?}, {substitute:?}"
+            );
+            if substitute == Substitute::Never {
+                assert!(before > 0, "{order:?}, {when:?}: nothing to eliminate");
+            }
+        }
+    }
+}
+
 /// Materialised immediately, the inner domain can no longer be widened when
 /// the bottom-up outer pass reaches it: it keeps its attributes and is
 /// crossed with the outer domain. Materialised afterwards, the outer pass

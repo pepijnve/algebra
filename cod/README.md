@@ -23,6 +23,7 @@ pub trait Relation {
 | Bag semantics everywhere | The papers preserve SQL multiset semantics. Duplicates are kept by every operator. |
 | `set_project` dedups | Only the domain `D` is a set: "it is important to implement the projection in the true, duplicate-eliminating semantics" (2015, §3.2). |
 | `domain` marks `D`; `materialise` computes it once | An engine doesn't compute `D` again for every place that reads it (2015, §3.2). Every place that reads `D` holds the same node, so that a separate pass can materialise it. When that pass runs decides whether a later unnesting pass may still reshape `D`. |
+| `eliminate_cross_join` is a separate pass | The push-down rules leave `σ_p(D × T)` where `D` meets a subtree that doesn't read it. An engine moves such a predicate into the join in a later optimizer pass; the name is that of DataFusion's rule `EliminateCrossJoin`. Unnesting keeps the papers' rules, and the pass makes the row counts the ones a join produces. |
 | `Value::Null == Value::Null` | The natural join on `D` and the `=_A` comparison use IS semantics: "NULL is considered a dedicated value, and two NULLs compare as equal" (2025, §2.2; 2015, §2). |
 | `Expr::Eq` is SQL `=` (NULL in, NULL out) | Ordinary predicates written in the query keep SQL's three-valued logic. `Expr::IsNotDistinct` is there for the `D` join. |
 | Nested loops, `Rc`, cloning | Readability over speed. No lifetimes in the public API. |
@@ -39,8 +40,10 @@ pub trait Relation {
   `decorrelate_with` can also run the 2025 top-down order, materialise each D as soon as it is built,
   and substitute D's attributes where predicates declare them equal to others.
   `materialise` computes each D once
+- `src/eliminate_cross_join.rs`: the pass that turns a selection on a cross product into a join
 - `tests/operators.rs`: what each operator does, and A(T) / F(T)
 - `tests/simple_unnesting.rs`: the simple unnesting identities, written out by hand
+- `tests/eliminate_cross_join.rs`: which selections the pass turns into joins
 - `tests/unnesting.rs`: every push-down rule, plus the paper's Q1 and Q2, the count bug and a two-level nesting,
   each checked by evaluating the expression before and after unnesting, in both orders, with D materialised early and late,
   with and without substitution; and the work of the plans compared on the 2025 paper's §2.3 query and the two-level nesting

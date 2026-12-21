@@ -199,15 +199,19 @@
 //! - [`ops`]: the operators, including the dependent joins and the set
 //!   operations.
 //! - [`unnest`]: the rewrites that remove dependent joins.
+//! - [`mod@eliminate_cross_join`]: the pass that turns a selection on a cross
+//!   product into a join.
 
 #![warn(missing_docs)]
 
+pub mod eliminate_cross_join;
 pub mod expr;
 pub mod ops;
 pub mod rel;
 pub mod unnest;
 pub mod value;
 
+pub use eliminate_cross_join::eliminate_cross_join;
 pub use expr::{col, lit, Expr};
 pub use ops::*;
 pub use rel::{bag, downcast, explain, explain_short, run, show, Rel, Relation};
