@@ -2,6 +2,7 @@
 //! Shared test data and helpers.
 
 use cod::*;
+use std::rc::Rc;
 
 /// Check an equivalence `lhs ≡ rhs` by evaluating both sides to bags.
 /// On failure, print both expressions and both results.
@@ -59,6 +60,30 @@ fn bag_difference(l: &[Tuple], r: &[Tuple]) -> BagDifference {
         }
     }
     diff
+}
+
+/// The work a plan does: the number of rows each node produces, added up.
+/// A [`Materialised`] node and everything below it count once, wherever it
+/// appears, because it computes its rows once. A [`Domain`] node only marks
+/// its input, so its own rows don't count; its input counts wherever it
+/// appears. It counts rows, not time: it ignores that every join is a
+/// nested loop.
+///
+/// `rel` must contain no dependent join, so that every node is closed and
+/// is evaluated once for each place it appears.
+pub fn cost(rel: &Rel) -> usize {
+    fn go(rel: &Rel, counted: &mut Vec<Rel>) -> usize {
+        if downcast::<Materialised>(rel).is_some() {
+            if counted.iter().any(|m| Rc::ptr_eq(m, rel)) {
+                return 0;
+            }
+            counted.push(rel.clone());
+        }
+        let own = if downcast::<Domain>(rel).is_some() { 0 } else { run(rel).len() };
+        own + rel.inputs().iter().map(|i| go(i, counted)).sum::<usize>()
+    }
+    assert!(!contains_dependent_join(rel), "cost needs a plan without dependent joins:\n{}", explain(rel));
+    go(rel, &mut Vec::new())
 }
 
 /// students(id, name, major), adapted from the 2015 paper's running example,

@@ -147,8 +147,10 @@
 //! ```
 //!
 //! Print `explain_short(&unnested)` to see the rewrite: it computes the
-//! domain `D` of `s.id` with [`set_project`], and joins it to the counts
-//! with a left outer join that turns a missing count into 0.
+//! domain `D` of `s.id` with [`set_project`], marked as a [`Domain`], and
+//! joins it to the counts with a left outer join that turns a missing count
+//! into 0. `D` appears twice, and is computed in both places.
+//! [`materialise`] replaces it by one [`Materialised`] node, computed once.
 //!
 //! # Predicate subqueries and the mark join
 //!
@@ -193,7 +195,7 @@ pub mod value;
 pub use expr::{col, lit, Expr};
 pub use ops::*;
 pub use rel::{bag, downcast, explain, explain_short, run, show, Rel, Relation};
-pub use unnest::{contains_dependent_join, decorrelate, push_down};
+pub use unnest::{contains_dependent_join, decorrelate, decorrelate_with, materialise, push_down, Materialise};
 pub use value::{attrs, Attr, Attrs, Tuple, Value};
 
 /// Build a row of values: `row![1, "Ann", Value::Null]`.

@@ -8,13 +8,18 @@
 //! papers use to compute the domain `D`, and the distinct forms of the set
 //! operations, such as [`union`].
 //!
+//! [`domain`] and [`materialised`] are not operators of the papers' algebra.
+//! [`domain`] marks the domain `D` of a dependent join, and [`materialised`]
+//! computes an expression once and lets several places read it.
+//!
 //! Fields are public so that the rewrite rules in [`crate::unnest`] can take
 //! nodes apart.
 
 use crate::expr::Expr;
-use crate::rel::{Rel, Relation};
+use crate::rel::{downcast, Rel, Relation};
 use crate::value::{Attr, Attrs, Tuple, Value};
 use std::any::Any;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -888,6 +893,105 @@ impl Relation for SetOp {
     }
     fn inputs(&self) -> Vec<Rel> {
         vec![self.left.clone(), self.right.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Domain  D
+// ---------------------------------------------------------------------------
+
+/// The domain `D` of a dependent join. See [`domain`].
+pub struct Domain {
+    /// The set projection that computes the domain.
+    pub input: Rel,
+}
+
+/// Mark the set projection `input` as a domain.
+///
+/// Every place that holds the returned `Rc` reads the same domain, but a
+/// domain node evaluates its input wherever it appears, like any other
+/// expression. [`crate::unnest::materialise`] later replaces it by one
+/// [`materialised`] node, computed once.
+///
+/// `input` must be a set projection, [`set_project`]. Panics otherwise.
+pub fn domain(input: Rel) -> Rel {
+    assert!(
+        downcast::<Project>(&input).is_some_and(|p| p.distinct),
+        "a domain is a set projection, Π_set; got {}",
+        input.label()
+    );
+    Rc::new(Domain { input })
+}
+
+impl Relation for Domain {
+    fn attrs(&self) -> Attrs {
+        self.input.attrs()
+    }
+    fn free(&self) -> Attrs {
+        self.input.free()
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        self.input.eval(env)
+    }
+    fn label(&self) -> String {
+        "domain".to_string()
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.input.clone()]
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Materialised common table expression
+// ---------------------------------------------------------------------------
+
+/// A materialised common table expression. See [`materialised`].
+pub struct Materialised {
+    /// The expression whose rows are computed once.
+    pub input: Rel,
+    /// The rows of `input`, keyed by the values of its free variables.
+    cache: RefCell<BTreeMap<Tuple, Rc<Vec<Tuple>>>>,
+}
+
+/// `input`, computed once and read by every place that holds the returned
+/// `Rc`, like SQL's `WITH … AS MATERIALIZED`. [`crate::explain`] prints its
+/// subtree once, and a reference wherever the node appears again.
+///
+/// `input` may read attributes that an outer dependent join binds. It then
+/// has rows for each binding of those attributes, and computes them once for
+/// each binding.
+pub fn materialised(input: Rel) -> Rel {
+    Rc::new(Materialised { input, cache: RefCell::new(BTreeMap::new()) })
+}
+
+impl Relation for Materialised {
+    fn attrs(&self) -> Attrs {
+        self.input.attrs()
+    }
+    fn free(&self) -> Attrs {
+        self.input.free()
+    }
+    fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
+        let key = env.project(&self.free());
+        let rows = self
+            .cache
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with_key(|key| Rc::new(self.input.eval(key).collect()))
+            .clone();
+        Box::new((0..rows.len()).map(move |i| rows[i].clone()))
+    }
+    fn label(&self) -> String {
+        "materialised".to_string()
+    }
+    fn inputs(&self) -> Vec<Rel> {
+        vec![self.input.clone()]
     }
     fn as_any(&self) -> &dyn Any {
         self

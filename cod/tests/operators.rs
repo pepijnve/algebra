@@ -246,3 +246,65 @@ fn set_operations_need_inputs_with_the_same_attributes() {
     let ids = project(students(), attrs(&["s.id"]));
     union(sids, ids).free();
 }
+
+#[test]
+#[should_panic(expected = "a domain is a set projection")]
+fn a_domain_is_a_set_projection() {
+    domain(students());
+}
+
+/// Two domains, each in two places: every place is printed, numbered by
+/// domain in order of appearance.
+#[test]
+fn explain_numbers_domains_in_order_of_appearance() {
+    let cs = domain(set_project(select(students(), col("s.major").eq(lit("CS"))), attrs(&["s.id"])));
+    let all = domain(set_project(students(), attrs(&["s.id"])));
+    let q = union_all(all.clone(), union_all(cs.clone(), union_all(cs, all)));
+    assert_eq!(
+        explain_short(&q),
+        "\
+∪
+  domain#1
+    Π_set[s.id]
+      scan s
+  ∪
+    domain#2
+      Π_set[s.id]
+        σ[s.major = 'CS']
+          scan s
+    ∪
+      domain#2
+        Π_set[s.id]
+          σ[s.major = 'CS']
+            scan s
+      domain#1
+        Π_set[s.id]
+          scan s
+"
+    );
+}
+
+#[test]
+fn materialised_gives_every_binding_its_own_rows() {
+    // Each student's courses, read twice: once from the cache.
+    let twice = |c: Rel| dep_join(students(), union_all(c.clone(), c), Expr::always());
+    let courses = materialised(project(select(exams(), col("e.sid").eq(col("s.id"))), attrs(&["e.course"])));
+    let recomputed = project(select(exams(), col("e.sid").eq(col("s.id"))), attrs(&["e.course"]));
+    assert_eq!(bag(&twice(courses)), bag(&twice(recomputed)));
+}
+
+#[test]
+fn explain_prints_a_materialised_node_once() {
+    let cs = materialised(select(students(), col("s.major").eq(lit("CS"))));
+    let q = union_all(cs.clone(), cs);
+    assert_eq!(
+        explain_short(&q),
+        "\
+∪
+  materialised#1
+    σ[s.major = 'CS']
+      scan s
+  → materialised#1
+"
+    );
+}

@@ -14,6 +14,7 @@
 //! dependent join can supply them: it evaluates its right side once per
 //! left tuple, passing that tuple as the environment.
 
+use crate::ops::{Domain, Materialised};
 use crate::value::{Attrs, Tuple};
 use std::any::Any;
 use std::rc::Rc;
@@ -75,44 +76,72 @@ pub fn bag(rel: &Rel) -> Vec<Tuple> {
 }
 
 /// Print an expression as a tree, showing `A(T)` and `F(T)` for every node.
+///
+/// A [`Domain`] is printed as `domain#1`, with the same number wherever the
+/// same node appears, and with its subtree each time, because it is evaluated
+/// each time. A [`Materialised`] node is printed with its subtree where it
+/// first appears, as `materialised#1`, and as a reference, `→ materialised#1`,
+/// wherever it appears again. The numbers follow the order of first
+/// appearance in the printed tree.
 pub fn explain(rel: &Rel) -> String {
-    let mut out = String::new();
-    explain_into(rel, 0, &mut out);
-    out
-}
-
-fn explain_into(rel: &Rel, depth: usize, out: &mut String) {
     let fmt_set = |s: Attrs| format!("{{{}}}", s.into_iter().collect::<Vec<_>>().join(", "));
-    out.push_str(&format!(
-        "{}{}    A={} F={}\n",
-        "  ".repeat(depth),
-        rel.label(),
-        fmt_set(rel.attrs()),
-        fmt_set(rel.free()),
-    ));
-    for input in rel.inputs() {
-        explain_into(&input, depth + 1, out);
-    }
+    print_tree(rel, &|rel| format!("    A={} F={}", fmt_set(rel.attrs()), fmt_set(rel.free())))
 }
 
 /// Like [`explain`], but only shows `F(T)`, and only where it is not empty.
 /// Easier to read for big expressions.
 pub fn explain_short(rel: &Rel) -> String {
-    fn go(rel: &Rel, depth: usize, out: &mut String) {
+    print_tree(rel, &|rel| {
         let f = rel.free();
-        let free = if f.is_empty() {
+        if f.is_empty() {
             String::new()
         } else {
             format!("    F={{{}}}", f.into_iter().collect::<Vec<_>>().join(", "))
-        };
-        out.push_str(&format!("{}{}{free}\n", "  ".repeat(depth), rel.label()));
-        for input in rel.inputs() {
-            go(&input, depth + 1, out);
+        }
+    })
+}
+
+/// One line per node, its label followed by `details(node)`, with domains
+/// numbered by node and the subtree of each materialised node printed once.
+fn print_tree(rel: &Rel, details: &dyn Fn(&Rel) -> String) -> String {
+    struct Printer<'a> {
+        details: &'a dyn Fn(&Rel) -> String,
+        domains: Vec<Rel>,
+        materialised: Vec<Rel>,
+        out: String,
+    }
+    impl Printer<'_> {
+        fn go(&mut self, rel: &Rel, depth: usize) {
+            let indent = "  ".repeat(depth);
+            let details = (self.details)(rel);
+            let label = rel.label();
+            if downcast::<Domain>(rel).is_some() {
+                let n = match self.domains.iter().position(|d| Rc::ptr_eq(d, rel)) {
+                    Some(i) => i + 1,
+                    None => {
+                        self.domains.push(rel.clone());
+                        self.domains.len()
+                    }
+                };
+                self.out.push_str(&format!("{indent}{label}#{n}{details}\n"));
+            } else if downcast::<Materialised>(rel).is_some() {
+                if let Some(i) = self.materialised.iter().position(|m| Rc::ptr_eq(m, rel)) {
+                    self.out.push_str(&format!("{indent}→ {label}#{}{details}\n", i + 1));
+                    return;
+                }
+                self.materialised.push(rel.clone());
+                self.out.push_str(&format!("{indent}{label}#{}{details}\n", self.materialised.len()));
+            } else {
+                self.out.push_str(&format!("{indent}{label}{details}\n"));
+            }
+            for input in rel.inputs() {
+                self.go(&input, depth + 1);
+            }
         }
     }
-    let mut out = String::new();
-    go(rel, 0, &mut out);
-    out
+    let mut printer = Printer { details, domains: Vec::new(), materialised: Vec::new(), out: String::new() };
+    printer.go(rel, 0);
+    printer.out
 }
 
 /// Render a bag of tuples as a small text table, for examples and docs.

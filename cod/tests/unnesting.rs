@@ -7,17 +7,32 @@ use common::*;
 use cod::ops::Agg;
 use cod::*;
 
-/// Decorrelate `rel`, check that no dependent join is left and that the
-/// result is unchanged. Returns the rewritten expression.
-fn check_decorrelate(rel: &Rel) -> Rel {
-    let out = decorrelate(rel);
+/// Every time to materialise the domains.
+const VARIANTS: [Materialise; 2] = [Materialise::Afterwards, Materialise::Immediately];
+
+/// Decorrelate `rel`, materialising the domains at one time, and check that
+/// no dependent join is left and that the result is unchanged, before and
+/// after [`materialise`]. Returns the rewritten expression, before
+/// [`materialise`].
+fn check_decorrelate_with(rel: &Rel, when: Materialise) -> Rel {
+    let out = decorrelate_with(rel, when);
     assert!(
         !contains_dependent_join(&out),
-        "a dependent join is left:\n{}",
+        "{when:?}: a dependent join is left:\n{}",
         explain(&out)
     );
     assert_equivalent(rel, &out);
+    assert_equivalent(rel, &materialise(&out));
     out
+}
+
+/// Check every variant with [`check_decorrelate_with`]. Returns the
+/// expression [`decorrelate`] gives.
+fn check_decorrelate(rel: &Rel) -> Rel {
+    for when in VARIANTS {
+        check_decorrelate_with(rel, when);
+    }
+    decorrelate(rel)
 }
 
 // ---------------------------------------------------------------------------
@@ -131,6 +146,29 @@ fn rule_inner_join_dependent_on_both_sides() {
 #[test]
 fn rule_join_predicate_reads_d() {
     check_rule(join(exams_as("e1"), exams_as("e2"), col("e1.sid").eq(col("s.id"))));
+}
+
+#[test]
+fn rule_domain() {
+    check_rule(domain(set_project(select(exams(), corr("e")), attrs(&["e.course"]))));
+}
+
+/// A materialised domain that reads D. On its own, `D ⋈dep S` and its
+/// rewrite differ: the rewrite pairs every binding of D with the rows of S
+/// for all bindings. They agree where S is used as a domain, as here, in a
+/// join that was already unnested: each student's exams, with every exam in
+/// the same course.
+///
+/// ```text
+/// σ[e.sid = s.id](e)  ⋈_{natural e.course}  σ[e2.course = e.course](S × e2)
+///   where S = materialised(domain(Π_set[e.course](σ[e.sid = s.id](e))))
+/// ```
+#[test]
+fn rule_materialised_domain() {
+    let taken = || select(exams(), corr("e"));
+    let courses = materialised(domain(set_project(taken(), attrs(&["e.course"]))));
+    let same_course = select(join(courses, exams_as("e2"), Expr::always()), col("e2.course").eq(col("e.course")));
+    check_rule(join_with(JoinKind::Inner, taken(), same_course, Expr::always(), attrs(&["e.course"])));
 }
 
 #[test]
@@ -584,4 +622,92 @@ fn set_operations_in_a_correlated_subquery() {
     assert_eq!(courses_per_student(intersect), counts(1, 1));
     assert_eq!(courses_per_student(except_all), counts(1, 1));
     assert_eq!(courses_per_student(except), counts(1, 1));
+}
+
+/// A domain that the query reads in two places stays one domain, so that
+/// [`materialise`] computes it once.
+///
+/// ```sql
+/// select c.course from (select distinct e.course from exams e) c
+/// where exists (select * from exams e2 where e2.course = c.course)
+/// union all
+/// select c.course from c
+/// ```
+#[test]
+fn decorrelate_keeps_a_domain_one_domain() {
+    let courses = domain(set_project(exams(), attrs(&["e.course"])));
+    let taken = select(exams_as("e2"), col("e2.course").eq(col("e.course")));
+    let q = union_all(dep_semi_join(courses.clone(), taken, Expr::always()), courses);
+    let out = materialise(&check_decorrelate(&q));
+    assert!(explain_short(&out).contains("→ materialised#1"), "{}", explain_short(&out));
+}
+
+/// A domain that contains a dependent join is decorrelated once, and stays
+/// one domain.
+///
+/// ```sql
+/// select c.course from (select distinct e.course from exams e
+///                       where exists (select * from students s where s.id = e.sid)) c
+/// where exists (select * from exams e2 where e2.course = c.course)
+/// union all
+/// select c.course from c
+/// ```
+#[test]
+fn decorrelate_keeps_a_domain_with_a_dependent_join_one_domain() {
+    let enrolled = dep_semi_join(exams(), select(students(), corr("e")), Expr::always());
+    let courses = domain(set_project(enrolled, attrs(&["e.course"])));
+    let taken = select(exams_as("e2"), col("e2.course").eq(col("e.course")));
+    let q = union_all(dep_semi_join(courses.clone(), taken, Expr::always()), courses);
+    let out = materialise(&check_decorrelate(&q));
+    assert!(explain_short(&out).contains("→ materialised#1"), "{}", explain_short(&out));
+}
+
+/// The example from Neumann 2025, §2.3, where bottom-up unnesting with
+/// materialised domains builds the cross product of two domains.
+///
+/// ```sql
+/// select * from t1
+/// where t1.f = 123 and 1 < (
+///   select count(*) from t2
+///   where t2.a = t1.a and 1 < (
+///     select sum(t3.v) from t3 where t3.b = t2.b and t3.a = t1.a))
+/// ```
+///
+/// The paper's thresholds are lowered to 1, so that these small tables give
+/// a result. `t1` has 12 values of `a`, of which 6 have `f = 123`; `t2` has
+/// 3 values of `b` for each `a`; `t3` has 2 rows for each `(a, b)`.
+fn paper_2025_example() -> Rel {
+    let n = 12;
+    let t1 = scan("t1", &["a", "f"], (0..n).map(|a| row![a, if a % 2 == 0 { 123 } else { 7 }]).collect());
+    let t2 = scan("t2", &["a", "b"], (0..n).flat_map(|a| (0..3).map(move |k| row![a, 10 * a + k])).collect());
+    let t3 = scan(
+        "t3",
+        &["a", "b", "v"],
+        (0..n).flat_map(|a| (0..3).flat_map(move |k| (0..2).map(move |j| row![a, 10 * a + k, j + k]))).collect(),
+    );
+    let sum = group_by(
+        select(t3, col("t3.b").eq(col("t2.b")).and(col("t3.a").eq(col("t1.a")))),
+        attrs(&[]),
+        vec![("t", Agg::Sum("t3.v".into()))],
+    );
+    let count = group_by(
+        select(dep_join(select(t2, col("t2.a").eq(col("t1.a"))), sum, Expr::always()), lit(1).lt(col("t"))),
+        attrs(&[]),
+        vec![("cnt", Agg::CountStar)],
+    );
+    select(dep_join(select(t1, col("t1.f").eq(lit(123))), count, Expr::always()), lit(1).lt(col("cnt")))
+}
+
+/// Materialised immediately, the inner domain can no longer be widened when
+/// the outer pass reaches it: it keeps its attributes and is crossed with
+/// the outer domain. Materialised afterwards, the outer pass widens it to
+/// the pairs that occur together.
+#[test]
+fn materialising_immediately_crosses_the_domains() {
+    let q = paper_2025_example();
+    assert!(!bag(&q).is_empty());
+    let afterwards = cost(&materialise(&check_decorrelate_with(&q, Materialise::Afterwards)));
+    let immediately = cost(&check_decorrelate_with(&q, Materialise::Immediately));
+    println!("materialised afterwards: {afterwards} rows, immediately: {immediately} rows");
+    assert!(afterwards < immediately);
 }
