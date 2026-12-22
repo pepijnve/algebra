@@ -194,7 +194,7 @@ impl Tree {
 
     /// The tree of `rel`, with the domain names and notes of `options`. It
     /// doesn't depend on `options`' glyphs.
-    fn with(rel: &Rel, options: &Options) -> Tree {
+    pub fn with(rel: &Rel, options: &Options) -> Tree {
         let mut numbering = Numbering {
             name: &*options.domain_name,
             note: &*options.note,

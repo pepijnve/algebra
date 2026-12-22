@@ -1110,3 +1110,94 @@ fn law_join_both_sides_needs_a_set() {
     assert_eq!(run(&lhs).len(), 4); // Ann's two pairs, twice
     assert_eq!(run(&rhs).len(), 8); // Ann's two pairs, four times
 }
+
+/// `SELECT s.name FROM students s
+///  WHERE s.major = 'CS' AND EXISTS (
+///    SELECT * FROM exams e
+///    WHERE e.sid = s.id AND (
+///      SELECT count(*) FROM exams e2
+///      WHERE e2.course = e.course AND e2.sid = s.id) < 2)`:
+/// CS students with a course they sat only once.
+fn nested_query() -> Rel {
+    let attempts = group_by(
+        select(
+            exams_as("e2"),
+            col("e2.course")
+                .eq(col("e.course"))
+                .and(col("e2.sid").eq(col("s.id"))),
+        ),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
+    let middle = select(
+        dep_join(
+            select(exams(), col("e.sid").eq(col("s.id"))),
+            attempts,
+            Expr::always(),
+        ),
+        col("n").lt(lit(2)),
+    );
+    project(
+        dep_semi_join(cs_students(), middle, Expr::always()),
+        attrs(&["s.name"]),
+    )
+}
+
+fn cs_students() -> Rel {
+    select(students(), col("s.major").eq(lit("CS")))
+}
+
+/// Does `rel` contain a cross product of two domains?
+fn crosses_two_domains(rel: &Rel) -> bool {
+    let is_domain =
+        |r: &Rel| downcast::<Domain>(r).is_some() || downcast::<Materialised>(r).is_some();
+    let here = downcast::<Join>(rel).is_some_and(|j| {
+        j.kind == JoinKind::Inner
+            && j.natural.is_empty()
+            && is_domain(&j.left)
+            && is_domain(&j.right)
+    });
+    here || rel.inputs().iter().any(crosses_two_domains)
+}
+
+#[test]
+fn nesting_deeper() {
+    let q = nested_query();
+    assert_eq!(bag(&q), names(&["Ann"]));
+    for order in [Order::BottomUp, Order::TopDown] {
+        for when in [Materialise::Afterwards, Materialise::Immediately] {
+            for substitute in [Substitute::Never, Substitute::Always] {
+                let flat = materialise(&decorrelate_with(&q, order, when, substitute));
+                assert!(!contains_dependent_join(&flat));
+                assert_equivalent(&q, &flat);
+                let crossed = order == Order::BottomUp && when == Materialise::Immediately;
+                assert_eq!(
+                    crosses_two_domains(&flat),
+                    crossed,
+                    "{order:?} {when:?} {substitute:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn nesting_deeper_domains() {
+    // The outer domain: Ann's id and Dee's NULL.
+    let outer = || set_project(cs_students(), attrs(&["s.id"]));
+    assert_eq!(run(&outer()).len(), 2);
+    let taken = || {
+        select(
+            join(outer(), exams(), Expr::always()),
+            col("e.sid").eq(col("s.id")),
+        )
+    };
+    // Bottom-up, materialised at once: the courses any CS student sat.
+    let frozen = set_project(taken(), attrs(&["e.course"]));
+    assert_eq!(run(&frozen).len(), 2); // DB, OS
+    let crossed = join(outer(), frozen, Expr::always());
+    assert_eq!(run(&crossed).len(), 4);
+    // Widened, or top-down: the pairs of a CS student and a course they sat.
+    let pairs = set_project(taken(), attrs(&["e.course", "s.id"]));
+    assert_eq!(run(&pairs).len(), 2); // (DB, 1), (OS, 1)
+}

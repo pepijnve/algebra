@@ -3,7 +3,7 @@
 //! `{{#include diagrams/<name>.svg}}`. A test fails when a file there is out
 //! of date.
 
-use crate::{tree_svg, Glyphs, Tree};
+use crate::{tree_svg, Glyphs, Options, Tree};
 use cod::*;
 use std::path::PathBuf;
 
@@ -27,6 +27,29 @@ pub fn diagrams() -> Vec<(&'static str, Tree)> {
         ),
         ("beaten", book_tree(&beaten())),
         ("beaten-decorrelated", book_tree(&decorrelate(&beaten()))),
+        ("nested", book_tree(&nested())),
+        (
+            "nested-bottom-up",
+            book_tree(&materialise(&decorrelate(&nested()))),
+        ),
+        (
+            "nested-bottom-up-early",
+            book_tree(&decorrelate_with(
+                &nested(),
+                Order::BottomUp,
+                Materialise::Immediately,
+                Substitute::Never,
+            )),
+        ),
+        (
+            "nested-top-down",
+            book_tree(&materialise(&decorrelate_with(
+                &nested(),
+                Order::TopDown,
+                Materialise::Afterwards,
+                Substitute::Never,
+            ))),
+        ),
         ("q1", Tree::of(&q1)),
         ("q1-decorrelated", Tree::of(&decorrelate(&q1))),
     ]
@@ -75,7 +98,8 @@ fn paper_q1() -> Rel {
 /// The tree of `rel`, with the tables labelled as the book's formulas write
 /// them. The book renames `students` to `s` and `exams` to `e` up front and
 /// leaves that rename out of its formulas, so a scan of `s` is labelled
-/// `students`, and one of `e` is labelled `exams`.
+/// `students`, and one of `e` is labelled `exams`. A domain is named after
+/// its attributes, as in `D_{s.id}`.
 fn book_tree(rel: &Rel) -> Tree {
     fn relabel(tree: &mut Tree) {
         for (alias, table) in [("s", "students"), ("e", "exams")] {
@@ -95,7 +119,15 @@ fn book_tree(rel: &Rel) -> Tree {
         }
         tree.inputs.iter_mut().for_each(relabel);
     }
-    let mut tree = Tree::of(rel);
+    let options = Options::new(Glyphs::Text).domain_names(|d| {
+        let attrs: Vec<String> = d
+            .attrs()
+            .iter()
+            .map(|a| format!("\\mathrm{{{a}}}"))
+            .collect();
+        Some(format!("D_{{{}}}", attrs.join(", ")))
+    });
+    let mut tree = Tree::with(rel, &options);
     relabel(&mut tree);
     tree
 }
@@ -203,5 +235,46 @@ fn beaten() -> Rel {
     project(
         dep_join(students(), sub, Expr::always()),
         attrs(&["s.name", "n"]),
+    )
+}
+
+/// The query of the chapter "Nesting deeper": CS students with a course they
+/// sat only once.
+///
+/// ```sql
+/// SELECT s.name FROM students s
+/// WHERE s.major = 'CS' AND EXISTS (
+///   SELECT * FROM exams e
+///   WHERE e.sid = s.id AND (
+///     SELECT count(*) FROM exams e2
+///     WHERE e2.course = e.course AND e2.sid = s.id) < 2)
+/// ```
+fn nested() -> Rel {
+    let e2 = scan("e2", &["sid", "course", "grade"], vec![]);
+    let attempts = group_by(
+        select(
+            e2,
+            col("e2.course")
+                .eq(col("e.course"))
+                .and(col("e2.sid").eq(col("s.id"))),
+        ),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
+    let middle = select(
+        dep_join(
+            select(exams(), col("e.sid").eq(col("s.id"))),
+            attempts,
+            Expr::always(),
+        ),
+        col("n").lt(lit(2)),
+    );
+    project(
+        dep_semi_join(
+            select(students(), col("s.major").eq(lit("CS"))),
+            middle,
+            Expr::always(),
+        ),
+        attrs(&["s.name"]),
     )
 }

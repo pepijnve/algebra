@@ -173,7 +173,8 @@ assert_equivalent(&nested, &flat); // Cid and Dee
 
 $D$ appears twice in the tree: in the outer join and in the cross product with `exams`.
 Both places read the same domain node, which `cod` builds with `domain(set_project(...))`.
-The tree draws it as $D_1$ the first time, and as $\rightarrow D_1$, a reference to the first, the second time.
+The tree names it after its attribute, $D_{\mathrm{s.id}}$.
+It draws the domain in full the first time, and as $\rightarrow D_{\mathrm{s.id}}$, a reference to the first, the second time.
 Each place still computes $D$ from `students`.
 An implementation can compute $D$ once and let both places read the result.
 `materialise` rewrites an expression that way.
