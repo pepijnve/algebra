@@ -182,21 +182,18 @@ Here's a nested set-builder expression, again with $S = \{1, 2, 2, 3\}$:
 The inner expression keeps the elements of $S$ greater than 1, which gives $\{2, 2, 3\}$.
 The outer expression squares each of those elements, which gives $\{4, 4, 9\}$.
 
-The `cod` library prints expressions as trees instead, with one operation per line.
-The inputs of an operation are on the lines below it, indented one step further.
-Here's $(a + b) \cdot c$ printed that way, with `*` for multiplication:
+Later chapters also draw expressions as trees.
+In a tree, each operation is a label with its inputs below it, from left to right.
+A line connects the operation to each of its inputs.
+Here's $(a + b) \cdot c$ drawn as a tree:
 
-```text
-*
-  +
-    a
-    b
-  c
-```
+{{#include diagrams/notation-arithmetic.svg}}
 
 Read a tree from the bottom up.
-Start at the leaves, the lines without inputs of their own, which are $a$, $b$ and $c$ here.
-Then work up to the first line, which produces the result.
-The tree and the formula say the same thing: the indentation does the job of the parentheses.
+Start at the leaves, the labels without inputs of their own, which are $a$, $b$ and $c$ here.
+Then work up to the label at the top, which produces the result.
+The tree and the formula say the same thing.
+The addition is an input of the multiplication, so it's computed first, as the parentheses in the formula say.
+In the book's trees, pointing at a label shows a sentence that says what that operation does.
 
 With the notation in place, the next chapter turns to the values that relational algebra works with: relations.

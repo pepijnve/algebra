@@ -16,6 +16,7 @@ pub fn dir() -> PathBuf {
 pub fn diagrams() -> Vec<(&'static str, Tree)> {
     let q1 = paper_q1();
     vec![
+        ("notation-arithmetic", arithmetic()),
         ("q1", Tree::of(&q1)),
         ("q1-decorrelated", Tree::of(&decorrelate(&q1))),
     ]
@@ -24,6 +25,14 @@ pub fn diagrams() -> Vec<(&'static str, Tree)> {
 /// The SVG of a book diagram, with text glyphs for the book's fonts.
 pub fn render(tree: &Tree) -> String {
     tree_svg(tree, Glyphs::Text)
+}
+
+/// `(a + b) · c`, the notation chapter's example of reading a tree, before
+/// the book has introduced relations.
+fn arithmetic() -> Tree {
+    let var = |name: &str| Tree::leaf(name, &format!("The variable {name}."));
+    let sum = Tree::new("+", "Adds a and b.", vec![var("a"), var("b")]);
+    Tree::new("\\cdot", "Multiplies a + b by c.", vec![sum, var("c")])
 }
 
 /// Q1 from the 2015 paper: each student's best exams.
