@@ -36,17 +36,6 @@ main > h1:first-child + p {
     font-size: 1.15em;
 }
 
-/* Wide blocks may grow past the text column, up to the width of the
-   content area, which they measure as a size container. */
-.content {
-    container-type: inline-size;
-}
-.two, .ba {
-    --wide: min(1150px, 100cqi - 160px);
-    width: var(--wide);
-    margin-left: calc(50% - var(--wide) / 2);
-}
-
 /* Formulas shown on their own, such as in panels, rules and before/after
    blocks. Inline KaTeX can wrap after operators, display math can't. */
 .f {
