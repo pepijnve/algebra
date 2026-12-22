@@ -1,0 +1,9 @@
+[package]
+name = "magic-and-apply"
+version = "0.1.0"
+edition = "2021"
+description = "The plans, diagrams and row counts of the magic-and-apply explainer"
+
+[dependencies]
+cod = { path = "../../../cod" }
+diagram = { path = "../../../diagram" }

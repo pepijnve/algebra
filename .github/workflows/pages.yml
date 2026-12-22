@@ -34,9 +34,11 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       - run: cp -r cod/target/doc book/book/api
       - run: mdbook build explainers/unnesting-order
+      - run: mdbook build explainers/magic-and-apply
       - run: |
           mkdir -p book/book/explainers
           cp -r explainers/unnesting-order/book book/book/explainers/unnesting-order
+          cp -r explainers/magic-and-apply/book book/book/explainers/magic-and-apply
       - uses: actions/upload-pages-artifact@v3
         with:
           path: book/book
