@@ -1,10 +1,12 @@
 # Integer algebra
 
-The ideas that make relational algebra useful are much easier to see in a setting you probably already know well: integer arithmetic.
-It has laws that hold for every value, laws that combine into long rewrites, and laws that only hold under a condition.
-Relational algebra has all three as well.
-Before we dive into relational algebra, we'll start with a quick review of the algebra of integers.
-The next chapters apply the same ideas to database queries.
+The ideas that make relational algebra useful also appear in a setting you probably already know well: integer arithmetic.
+Integer arithmetic has laws that hold for every value.
+You can chain those laws into long rewrites.
+Some of them hold only under a condition.
+Relational algebra has laws of the same kinds.
+This chapter reviews the algebra of integers.
+The next chapters apply its ideas to database queries.
 
 ## Values and operations
 
@@ -22,7 +24,7 @@ Any combination of integers, variables and these operations is again an integer 
 
 Not every familiar operation is closed.
 Dividing one integer by another doesn't always give an integer (7 / 2), and dividing by zero gives nothing at all.
-Division comes back later in this chapter, as an example of a law that needs a condition.
+The algebra in this chapter leaves division out.
 
 ## Laws that relate the operations
 
@@ -39,12 +41,13 @@ Here they are with their names, because the names come back later.
 <div class="rule">
 <h3>Associativity</h3>
 <div class="f">$(a + b) + c = a + (b + c)$</div>
+<div class="f">$(a \cdot b) \cdot c = a \cdot (b \cdot c)$</div>
 <p>Grouping doesn't matter.</p>
 </div>
 <div class="rule">
 <h3>Distributivity</h3>
 <div class="f">$a \cdot (b + c) = a\cdot b + a\cdot c$</div>
-<p>Multiplication spreads over addition.</p>
+<p>Multiplying a sum gives the same result as multiplying each term and adding the products.</p>
 </div>
 <div class="rule">
 <h3>Neutral elements</h3>
@@ -55,25 +58,22 @@ Here they are with their names, because the names come back later.
 <div class="rule">
 <h3>Inverse element</h3>
 <div class="f">$a + (-a) = 0$</div>
-<p>Every value has an opposite that cancels it.</p>
+<p>Adding a value and its negation gives 0.</p>
 </div>
 <div class="rule">
 <h3>Absorbing element</h3>
 <div class="f">$a \cdot 0 = 0$</div>
-<p>Multiplying by 0 wipes out everything else.</p>
+<p>Multiplying by 0 gives 0, whatever the other factor is.</p>
 </div>
 </div>
 
-What's worth noticing is *what kind of statement* these are.
-Each one says that two expressions are equal for every possible value of $a$, $b$ and $c$.
-That means you can apply them without knowing the values: they work on symbols, not just on specific numbers.
+Each of these laws says that two expressions are equal for every possible value of $a$, $b$ and $c$.
+You can therefore apply a law without knowing the values: it works on symbols, not only on specific numbers.
 
-## Small laws compose
+## Chaining laws
 
-Because each law holds for every value, you can chain the laws to rewrite an expression one step at a time.
+Because each law holds for every value, you can apply one law after another to rewrite an expression.
 Here's an expression simplified with one law per step:
-
-<!-- REVIEW: Style: "one step at a time" here, and "one small checked step at a time" and "one piece at a time" at the end of this chapter, are the formulaic phrasing STYLE.md asks to avoid. -->
 
 <div class="ladders one">
 <div class="ladder">
@@ -86,27 +86,27 @@ Here's an expression simplified with one law per step:
 </ol>
 </div>
 <div class="ladder-note">
-<p>At each step you only look at one small part of the expression, and you only ask whether one law applies there.
-You never re-check the whole thing.</p>
-<p>Because every step keeps the expression equal to the one before, the first line equals the last.
-Correctness <em>composes</em>: if each step is correct, the whole chain is correct, however long it gets.</p>
-<p>A short list of laws covers expressions of any size, and you can check each step on its own.</p>
+<p>At each step you look at one small part of the expression and ask whether one law applies there.
+You don't check the whole expression again.</p>
+<p>Every step keeps the expression equal to the one before, so the first line equals the last.
+A chain of any length is correct when each of its steps is.</p>
+<p>The handful of laws in the cards above applies to expressions of any size.</p>
 </div>
 </div>
 
-## Some laws come with conditions
+## Laws with a condition
 
-Not every law holds everywhere.
-Dividing a number by itself gives 1, but only if the number isn't 0:
-
-<div class="law"><span class="lf">$x / x = 1$</span><span class="cond">if $x \neq 0$</span></div>
-
-The same condition shows up when you cancel a common factor on both sides of an equation.
-Cancelling $x$ is dividing both sides by $x$, so it's only allowed when $x$ isn't 0:
+Not every law holds for every value.
+In an equation, you can cancel a factor that appears on both sides, but only if that factor isn't 0.
+The law uses the arrow $\Rightarrow$, which reads "implies": whenever the equation on its left holds, the equation on its right holds too.
 
 <div class="law"><span class="lf">$x \cdot a = x \cdot b \Rightarrow a = b$</span><span class="cond">if $x \neq 0$</span></div>
 
-The arrow $\Rightarrow$ reads "implies": whenever the left side holds, the right side holds too.
+The law holds because multiplying by a non-zero $x$ keeps different integers apart.
+For a positive $x$, a larger $a$ gives a larger $x \cdot a$.
+A negative $x$ reverses the order, but still gives different integers different products.
+Multiplying by 0 gives 0 for every integer, by the absorbing element.
+That makes 0 the one value of $x$ for which different $a$ and $b$ give the same product.
 
 Ignore the $x \neq 0$ condition and you can "prove" nonsense in two steps:
 
@@ -119,16 +119,18 @@ Ignore the $x \neq 0$ condition and you can "prove" nonsense in two steps:
 </div>
 <div class="ladder-note">
 <p>In this example the mistake is easy to spot.
-In a longer derivation, the zero is usually hidden inside a larger expression, such as $a - b$ where $a$ and $b$ turn out to be equal, and every step still looks like an ordinary application of a law.</p>
-<p>Conditions matter just as much as the laws themselves, and a rewrite system is only as good as its ability to check them.
-Most of the interesting laws in the rest of the book come with a condition, and much of the machinery exists to check those conditions.</p>
+In a longer derivation, the zero is often hidden inside a larger expression, such as $a - b$ where $a$ and $b$ turn out to be equal.
+Every step then still looks like an ordinary application of a law.</p>
+<p>A law with a condition may only be applied after the condition has been checked.
+Many of the laws in the rest of the book come with a condition as well.
+Checking the condition can be harder than applying the law.</p>
 </div>
 </div>
 
 ## Laws in Rust code
 
-As programmers, we usually decide whether two computations are equivalent by reading code.
-Rust's iterators already come with laws of the same kind as the integer laws.
+Laws like these aren't limited to arithmetic.
+Rust's iterator adaptors have them too.
 Two filters in a row keep the same elements as one filter on both conditions:
 
 ```rust
@@ -144,12 +146,34 @@ assert_eq!(two_filters, one_filter); // [3, 2]
 ```
 
 The law holds for every iterator and every pair of conditions, so you can apply it without knowing the elements.
+
 Swapping the two filters is a law with a condition.
-The same elements come out, but the closures are called in a different order, so the swap is only safe when they have no side effects.
+A plausible reason to swap them is to put the filter that drops more elements first, so the other closure runs less often.
+The same elements come out, but the closures run on different elements, so the swap is only safe when they have no side effects.
+Here the first closure counts its calls:
+
+```rust
+let mut calls = 0;
+let before: Vec<i32> = xs.iter().copied()
+    .filter(|&x| { calls += 1; x > 1 })
+    .filter(|&x| x < 4)
+    .collect();
+assert_eq!((before, calls), (vec![3, 2], 4));
+
+let mut calls = 0;
+let after: Vec<i32> = xs.iter().copied()
+    .filter(|&x| x < 4)
+    .filter(|&x| { calls += 1; x > 1 })
+    .collect();
+assert_eq!((after, calls), (vec![3, 2], 3));
+```
+
+Both versions return 3 and 2.
+The counting closure runs four times before the swap and three times after it, because the element 4 no longer reaches it.
 
 Laws like these cover a chain of adaptors over one collection.
-Code that combines two collections is usually written with nested loops or a hash map instead, and no short list of laws covers those.
-Here are two ways to find the students who took at least one exam, assuming rows are plain Rust structs:
+Code that combines two collections is often written with nested loops or a hash map instead.
+Here are two ways to find the students who took at least one exam, assuming rows are plain Rust structs with integer ids, so without Dee and the exam whose `sid` is NULL:
 
 ```rust
 // Version 1: nested loops, stop at the first match
@@ -170,33 +194,39 @@ let out: Vec<_> = exams.iter()
 
 Do they compute the same thing?
 Version 2 is a plausible optimization.
-Version 1 compares every student with every exam, while version 2 builds the map once and then does one lookup per exam, so its work grows with the sum of the two table sizes instead of their product.
-But the two versions aren't equivalent.
-A student with three exams appears once in version 1, because the `break` leaves the inner loop at the first matching exam.
-Version 2 has no such stop: it emits the student once for every exam that matches, so three times.
+Version 1 compares every student with every exam.
+Version 2 builds the map once and then does one lookup per exam, so its work grows with the sum of the two table sizes instead of their product.
+
+The two versions aren't equivalent, though.
+Ann has three exams.
+She appears once in version 1, because the `break` leaves the inner loop at the first matching exam.
+Version 2 has no such stop: it emits a student once for every matching exam, so Ann appears three times.
 The order differs too.
-Version 1's outer loop runs over the students, so the output follows student order.
-Version 2's loop runs over the exams, so the output follows exam order.
-Finally, if two students share an id, `collect` into a `HashMap` keeps only the last one inserted for that key.
-Version 1 can return both students, while version 2 loses one of them.
-To find these differences you have to trace control flow, iteration order and the map's overwrite behaviour by hand.
-There's no small law to apply here.
-Each rewrite of loops like these needs its own argument about state and control flow, and that argument doesn't carry over to the next rewrite.
+Version 1's outer loop runs over the students, so its output follows student order.
+Version 2's loop runs over the exams, so its output follows exam order.
+
+A third difference needs a row the example tables don't have: a student Eve who shares Ann's id 1.
+Collecting into a `HashMap` keeps only the last student inserted for a key.
+Version 1 returns both Ann and Eve, while version 2 loses Ann.
+A test runs both versions and checks each of these differences.
+
+To find the differences you have to trace control flow, iteration order and the map's overwrite behaviour by hand.
+No law from a short list applies here.
+Each rewrite of loops like these needs its own argument about state and control flow.
+That argument doesn't carry over to the next rewrite.
 Relational algebra extends laws like the iterator law above to computations that combine collections.
 Chapter 11 comes back to these two versions and names what each one computes.
 
-## Next: the same ideas for queries
+## Laws as rewrite rules
 
-Relational algebra gives queries what integer algebra gives numbers: a few kinds of values, a few operations on them, and a list of laws that say when two expressions are equal.
-Some laws hold everywhere and some need a condition.
-A query optimizer uses these laws in one direction, as *rewrite rules*.
-Each rule replaces an expression with an equivalent one that is cheaper to run, after checking the law's condition.
+The rest of the book turns from integers to queries.
+Relational algebra gives queries what integer algebra gives numbers: values, operations on them and laws that say when two expressions are equal.
+Some of those laws need a condition.
+A query optimizer uses the laws in one direction, as *rewrite rules*.
+Each rule replaces an expression with an equivalent one that the optimizer expects to be cheaper to run, once the law's condition has been checked.
 
-Thomas Neumann's work on unnesting correlated subqueries, where this book ends up, is a handful of extra laws of exactly this kind, used as rewrite rules.
-To get there, we build the algebra up one piece at a time.
+Neumann's unnesting technique, which the introduction presented, is built from laws of this kind, applied as rewrite rules.
+Many of them come with a condition.
 
-Before we dive in, there's some mathematical notation to get out of the way.
-The next chapter introduces the symbols that the rest of the book uses.
-It packs a lot into a few pages.
-Don't worry if not everything sticks on a first read.
-The chapter after it starts on relational algebra itself, with the smallest piece: a single table.
+The next chapter introduces the mathematical notation that the rest of the book uses.
+The chapter after it starts on relational algebra itself, with its smallest piece: a single table.
