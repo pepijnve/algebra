@@ -2,7 +2,7 @@
 
 The subquery of chapter 14 read one table.
 A subquery can also join tables, and the domain then has to pass through the join.
-This query counts, for each student, how often another exam in the same course got a better grade:
+In the next query, the subquery joins `exams` with itself to count, for each student, how often another exam in the same course got a better grade:
 
 ```sql
 SELECT s.name,

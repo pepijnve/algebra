@@ -1,7 +1,7 @@
 # Nesting deeper
 
 A subquery can contain a subquery of its own.
-This query finds the CS students with a course they sat only once:
+We need one to find the CS students with a course they sat only once: for each of a student's exams, an inner subquery counts how often the student sat that course.
 
 ```sql
 SELECT s.name FROM students s
