@@ -226,18 +226,19 @@ fn selection_and_null() {
         exam_rows(vec![row![2, "DB", 1], row![2, "AI", 5]])
     );
 
-    // SELECT * FROM exams e EXCEPT ALL SELECT * FROM exams e WHERE e.sid = 1:
-    // the rows of exams that aren't among Ann's, copy by copy.
-    let except_all = assert_not_equivalent(&exams(), &ann).only_lhs;
+    // SELECT * FROM exams e WHERE NOT (e.sid = 1)
+    // versus
+    // SELECT * FROM exams e EXCEPT ALL SELECT * FROM exams e WHERE e.sid = 1
+    let except = except_all(exams(), ann.clone());
+    let diff = assert_not_equivalent(&others, &except);
+    // EXCEPT ALL also keeps the exam without a student id.
     assert_eq!(
-        except_all,
-        exam_rows(vec![
-            row![2, "DB", 1],
-            row![2, "AI", 5],
-            row![Value::Null, "AI", 3]
-        ])
+        diff,
+        BagDifference {
+            only_lhs: vec![],
+            only_rhs: exam_rows(vec![row![Value::Null, "AI", 3]]),
+        }
     );
-    // NOT gives Bob's two exams; EXCEPT ALL also keeps the exam without a student id.
 }
 
 #[test]
