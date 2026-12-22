@@ -313,8 +313,14 @@ fn law_filter_through_map() {
 fn join_students_and_exams() {
     // SELECT * FROM students s JOIN exams e ON s.id = e.sid
     let q = join(students(), exams(), col("s.id").eq(col("e.sid")));
-    assert_eq!(run(&q).len(), 5);
-    // Dee (NULL id) does not meet the exam with NULL sid: SQL `=`.
+    // Ann with each of her three exams, Bob with each of his two. Dee's NULL
+    // id doesn't meet the exam with a NULL sid: SQL `=`.
+    assert_eq!(
+        bag(&project(q, attrs(&["s.name"]))),
+        names(&["Ann", "Ann", "Ann", "Bob", "Bob"])
+    );
+    // L × R pairs every student with every exam.
+    assert_eq!(run(&join(students(), exams(), Expr::always())).len(), 24);
 }
 
 #[test]
@@ -325,6 +331,30 @@ fn law_filter_pushdown() {
     let lhs = select(join(students(), exams(), on.clone()), p.clone());
     let rhs = join(select(students(), p), exams(), on);
     assert_equivalent(&lhs, &rhs);
+}
+
+#[test]
+fn law_join_associativity() {
+    // (T1 ⋈_p T2) ⋈_q T3 ≡ T1 ⋈_p (T2 ⋈_q T3)   if q reads only A(T2) ∪ A(T3)
+    let p = col("s.id").eq(col("e.sid"));
+    let q = col("e.course").eq(col("e2.course"));
+    assert_equivalent(
+        &join(
+            join(students(), exams(), p.clone()),
+            exams_as("e2"),
+            q.clone(),
+        ),
+        &join(students(), join(exams(), exams_as("e2"), q), p),
+    );
+}
+
+#[test]
+#[should_panic]
+fn law_join_associativity_needs_its_condition() {
+    // q reads s.id, which T2 ⋈ T3 doesn't have: the expression can't be evaluated.
+    let p = col("e.course").eq(col("e2.course"));
+    let q = col("s.id").eq(col("e2.sid"));
+    run(&join(students(), join(exams(), exams_as("e2"), q), p));
 }
 
 #[test]
