@@ -182,9 +182,6 @@
 .content main .tag.hypothesis { color: var(--hypothesis); }
 .content main .tag.source { color: var(--accent); }
 
-.content main .table-wrap {
-    overflow-x: auto;
-}
 .content main table {
     border-collapse: collapse;
     width: 100%;
@@ -206,14 +203,12 @@
     font-size: 0.82em;
     letter-spacing: 0.02em;
 }
-.content main td.num,
-.content main th.num {
+/* Markdown tables align a column right with an inline style. */
+.content main td[style*="text-align: right"],
+.content main th[style*="text-align: right"] {
     text-align: right;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-}
-.content main tr.bad td {
-    color: var(--hypothesis);
 }
 
 .content main .legend {
