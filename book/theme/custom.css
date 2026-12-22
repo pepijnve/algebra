@@ -284,10 +284,13 @@ tr.hi td {
 
 /* Expression trees from the diagram crate, included from src/diagrams.
    They draw their glyphs in black, so they take the text colour here to
-   follow the light and dark themes. */
+   follow the light and dark themes. A tree wider than the text column is
+   scaled down to fit it, keeping its proportions. */
 svg.plan-diagram {
     display: block;
     margin: 1.5em auto;
+    max-width: 100%;
+    height: auto;
 }
 svg.plan-diagram text,
 svg.plan-diagram rect {
