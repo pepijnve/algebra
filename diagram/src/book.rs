@@ -3,7 +3,7 @@
 //! `{{#include diagrams/<name>.svg}}`. A test fails when a file there is out
 //! of date.
 
-use crate::{svg, Glyphs};
+use crate::{tree_svg, Glyphs, Tree};
 use cod::*;
 use std::path::PathBuf;
 
@@ -13,14 +13,17 @@ pub fn dir() -> PathBuf {
 }
 
 /// Every diagram in the book, by file name without `.svg`.
-pub fn diagrams() -> Vec<(&'static str, Rel)> {
+pub fn diagrams() -> Vec<(&'static str, Tree)> {
     let q1 = paper_q1();
-    vec![("q1", q1.clone()), ("q1-decorrelated", decorrelate(&q1))]
+    vec![
+        ("q1", Tree::of(&q1)),
+        ("q1-decorrelated", Tree::of(&decorrelate(&q1))),
+    ]
 }
 
 /// The SVG of a book diagram, with text glyphs for the book's fonts.
-pub fn render(rel: &Rel) -> String {
-    svg(rel, Glyphs::Text)
+pub fn render(tree: &Tree) -> String {
+    tree_svg(tree, Glyphs::Text)
 }
 
 /// Q1 from the 2015 paper: each student's best exams.

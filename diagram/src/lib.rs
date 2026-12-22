@@ -15,6 +15,9 @@
 //! let q = join(s, e, col("s.id").eq(col("e.sid")));
 //! assert!(svg(&q, Glyphs::Outlines).starts_with("<svg"));
 //! ```
+//!
+//! [`tree_svg`] draws any [`Tree`] of LaTeX labels the same way, for an
+//! expression that isn't a cod expression, such as `(a + b) · c`.
 
 pub mod book;
 
@@ -146,19 +149,73 @@ pub fn svg(rel: &Rel, glyphs: Glyphs) -> String {
 /// Panics if RaTeX can't parse a label, which is a bug in
 /// [`cod::Relation::latex`].
 pub fn svg_with(rel: &Rel, options: &Options) -> String {
-    let glyphs = options.glyphs;
-    // Build the tree of labels.
+    tree_svg(&Tree::with(rel, options), options.glyphs)
+}
+
+/// A tree of labels to draw with [`tree_svg`]: a label, and the trees of its
+/// inputs, from left to right.
+///
+/// ```
+/// use diagram::{tree_svg, Glyphs, Tree};
+///
+/// let a = Tree::leaf("a", "The variable a.");
+/// let b = Tree::leaf("b", "The variable b.");
+/// let sum = Tree::new("+", "Adds its inputs.", vec![a, b]);
+/// assert!(tree_svg(&sum, Glyphs::Text).starts_with("<svg"));
+/// ```
+#[derive(Clone, Debug)]
+pub struct Tree {
+    /// The label, in LaTeX. It may use the book's macros.
+    pub latex: String,
+    /// What the node does, in plain text, shown when the reader points at
+    /// the label.
+    pub title: String,
+    pub inputs: Vec<Tree>,
+}
+
+impl Tree {
+    pub fn new(latex: &str, title: &str, inputs: Vec<Tree>) -> Tree {
+        Tree {
+            latex: latex.to_string(),
+            title: title.to_string(),
+            inputs,
+        }
+    }
+
+    /// A node without inputs.
+    pub fn leaf(latex: &str, title: &str) -> Tree {
+        Tree::new(latex, title, Vec::new())
+    }
+
+    /// The tree of `rel`, which [`tree_svg`] draws as [`svg`] draws `rel`.
+    pub fn of(rel: &Rel) -> Tree {
+        Tree::with(rel, &Options::new(Glyphs::Text))
+    }
+
+    /// The tree of `rel`, with the domain names and notes of `options`. It
+    /// doesn't depend on `options`' glyphs.
+    fn with(rel: &Rel, options: &Options) -> Tree {
+        let mut numbering = Numbering {
+            name: &*options.domain_name,
+            note: &*options.note,
+            domains: Vec::new(),
+            named_domains: Vec::new(),
+            materialised: Vec::new(),
+            named_materialised: Vec::new(),
+        };
+        numbering.tree(rel)
+    }
+}
+
+/// `tree` as a tree diagram: one SVG document, drawn like [`svg_with`]
+/// draws a cod expression.
+///
+/// Panics if RaTeX can't parse a label.
+pub fn tree_svg(tree: &Tree, glyphs: Glyphs) -> String {
+    // Lay out the labels.
     let preamble = newcommands(MACROS);
-    let mut numbering = Numbering {
-        name: &*options.domain_name,
-        note: &*options.note,
-        domains: Vec::new(),
-        named_domains: Vec::new(),
-        materialised: Vec::new(),
-        named_materialised: Vec::new(),
-    };
     let mut outlines = Outlines::default();
-    let mut root = numbering.node(rel, 0, &mut |latex| {
+    let mut root = Node::new(tree, 0, &mut |latex| {
         Label::new(&preamble, latex, glyphs, &mut outlines)
     });
 
@@ -406,7 +463,7 @@ fn num(x: f64) -> String {
 }
 
 /// Names or numbers domains and materialised nodes while it builds the
-/// tree of labels. Unnamed ones are numbered as [`cod::explain`] does, in
+/// [`Tree`] of a cod expression. Unnamed ones are numbered as [`cod::explain`] does, in
 /// the order they first appear.
 struct Numbering<'a> {
     /// The caller's name for a domain, if it has one.
@@ -425,7 +482,7 @@ struct Numbering<'a> {
 }
 
 impl Numbering<'_> {
-    fn node(&mut self, rel: &Rel, row: usize, label: &mut dyn FnMut(&str) -> Label) -> Node {
+    fn tree(&mut self, rel: &Rel) -> Tree {
         let mut latex = rel.latex();
         let mut inputs = rel.inputs();
         let mut title = rel.describe();
@@ -468,18 +525,11 @@ impl Numbering<'_> {
                 title = reference(&title);
             }
         }
-        let inputs = inputs
-            .iter()
-            .map(|input| self.node(input, row + 1, label))
-            .collect();
-        Node {
-            label: label(&latex),
+        let inputs = inputs.iter().map(|input| self.tree(input)).collect();
+        Tree {
+            latex,
             title,
-            row,
             inputs,
-            span: 0.0,
-            inputs_width: 0.0,
-            x: 0.0,
         }
     }
 }
@@ -529,6 +579,24 @@ struct Node {
 }
 
 impl Node {
+    /// The node for `tree` in row `row`, with its labels laid out by `label`.
+    fn new(tree: &Tree, row: usize, label: &mut dyn FnMut(&str) -> Label) -> Node {
+        let inputs = tree
+            .inputs
+            .iter()
+            .map(|input| Node::new(input, row + 1, label))
+            .collect();
+        Node {
+            label: label(&tree.latex),
+            title: tree.title.clone(),
+            row,
+            inputs,
+            span: 0.0,
+            inputs_width: 0.0,
+            x: 0.0,
+        }
+    }
+
     /// Sets the widths of this subtree, and grows `rows` to fit its labels.
     fn measure(&mut self, rows: &mut Vec<Row>) {
         if rows.len() <= self.row {
