@@ -259,22 +259,24 @@ pub fn tree_svg(tree: &Tree, glyphs: Glyphs) -> String {
 }
 
 /// `\newcommand` definitions for macros in the format of mdbook-katex's
-/// macros file: one `\name:{body}` per line, with `#1`, `#2`, … for the
-/// arguments.
+/// macros file: one `\name:body` per line, with `#1`, `#2`, … for the
+/// arguments. KaTeX expands the body as written, so the file has no braces
+/// around a body: they would turn a `\mathbin` into an ordinary symbol and
+/// drop its spacing. The braces of `\newcommand` are added here.
 fn newcommands(macros: &str) -> String {
     let mut out = String::new();
     for line in macros.lines().filter(|l| !l.trim().is_empty()) {
         let (name, body) = line
             .split_once(':')
-            .unwrap_or_else(|| panic!("a macro is written as \\name:{{body}}, got {line}"));
+            .unwrap_or_else(|| panic!("a macro is written as \\name:body, got {line}"));
         let args = (1..=9)
             .filter(|i| body.contains(&format!("#{i}")))
             .max()
             .unwrap_or(0);
         if args == 0 {
-            write!(out, "\\newcommand{{{name}}}{body}").unwrap();
+            write!(out, "\\newcommand{{{name}}}{{{body}}}").unwrap();
         } else {
-            write!(out, "\\newcommand{{{name}}}[{args}]{body}").unwrap();
+            write!(out, "\\newcommand{{{name}}}[{args}]{{{body}}}").unwrap();
         }
     }
     out
