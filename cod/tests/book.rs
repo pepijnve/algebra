@@ -279,10 +279,34 @@ fn projection() {
 
 #[test]
 fn map_adds_a_column() {
-    // SELECT *, e.grade + 1 AS g FROM exams e
-    let bumped = map(exams(), "g", col("e.grade").plus(lit(1)));
-    println!("A = {:?}", bumped.attrs());
-    assert!(bumped.attrs().contains("g"));
+    // SELECT *, e.grade < 5 AS passed FROM exams e
+    let passed = map(exams(), "passed", col("e.grade").lt(lit(5)));
+    print!("{}", show(&bag(&passed)));
+    // One row for each exam; Bob's AI exam, with grade 5, is the only one not passed.
+    assert_eq!(run(&passed).len(), 6);
+    let failed = project(
+        select(passed, col("passed").negate()),
+        attrs(&["e.sid", "e.course", "e.grade"]),
+    );
+    let exam_rows = |rows| bag(&scan("e", &["sid", "course", "grade"], rows));
+    assert_eq!(bag(&failed), exam_rows(vec![row![2, "AI", 5]]));
+}
+
+#[test]
+fn law_filter_through_map() {
+    // σ_p(χ_{a:e}(T)) ≡ χ_{a:e}(σ_p(T))   if p does not read a
+    let passed = col("e.grade").lt(lit(5));
+    let ai = col("e.course").eq(lit("AI"));
+    assert_equivalent(
+        &select(map(exams(), "passed", passed.clone()), ai.clone()),
+        &map(select(exams(), ai), "passed", passed.clone()),
+    );
+
+    // A filter on the new attribute moves below once it reads the grade.
+    let lhs = select(map(exams(), "passed", passed.clone()), col("passed"));
+    let rhs = map(select(exams(), passed.clone()), "passed", passed);
+    assert_equivalent(&lhs, &rhs);
+    assert_eq!(run(&lhs).len(), 5);
 }
 
 #[test]
