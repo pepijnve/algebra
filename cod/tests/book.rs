@@ -732,9 +732,51 @@ fn rewrite_step_by_step() {
             ),
             name.clone(),
         ),
+        // projection pushdown
+        last_line(),
     ];
     for pair in steps.windows(2) {
         assert_equivalent(&pair[0], &pair[1]);
     }
-    assert_eq!(run(&steps[4]).len(), 2); // Ann twice
+    // Ann's DB exam with grade 2 is recorded twice.
+    assert_eq!(bag(&steps[5]), names(&["Ann", "Ann"]));
+}
+
+/// The last line of the ladder in "Rewriting a query".
+fn last_line() -> Rel {
+    let on = col("s.id").eq(col("e.sid"));
+    let cs = col("s.major").eq(lit("CS"));
+    let good = col("e.grade").lt(lit(3));
+    project(
+        join(
+            project(select(students(), cs), attrs(&["s.id", "s.name"])),
+            project(select(exams(), good), attrs(&["e.sid"])),
+            on,
+        ),
+        attrs(&["s.name"]),
+    )
+}
+
+#[test]
+fn rewrite_removing_duplicates_too_early() {
+    let on = col("s.id").eq(col("e.sid"));
+    let cs = col("s.major").eq(lit("CS"));
+    let good = col("e.grade").lt(lit(3));
+    let early = project(
+        join(
+            project(select(students(), cs), attrs(&["s.id", "s.name"])),
+            set_project(select(exams(), good), attrs(&["e.sid"])),
+            on,
+        ),
+        attrs(&["s.name"]),
+    );
+    let diff = assert_not_equivalent(&last_line(), &early);
+    // Ann once instead of twice.
+    assert_eq!(
+        diff,
+        BagDifference {
+            only_lhs: names(&["Ann"]),
+            only_rhs: vec![],
+        }
+    );
 }

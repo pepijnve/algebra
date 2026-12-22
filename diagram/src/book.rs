@@ -17,6 +17,8 @@ pub fn diagrams() -> Vec<(&'static str, Tree)> {
     let q1 = paper_q1();
     vec![
         ("notation-arithmetic", arithmetic()),
+        ("rewrite-start", book_tree(&rewrite_start())),
+        ("rewrite-end", book_tree(&rewrite_end())),
         ("q1", Tree::of(&q1)),
         ("q1-decorrelated", Tree::of(&decorrelate(&q1))),
     ]
@@ -59,5 +61,74 @@ fn paper_q1() -> Rel {
             col("e.grade").eq(col("m")),
         ),
         attrs(&["s.name", "e.course"]),
+    )
+}
+
+/// The tree of `rel`, with the tables labelled as the book's formulas write
+/// them. The book renames `students` to `s` and `exams` to `e` up front and
+/// leaves that rename out of its formulas, so a scan of `s` is labelled
+/// `students`, and one of `e` is labelled `exams`.
+fn book_tree(rel: &Rel) -> Tree {
+    fn relabel(tree: &mut Tree) {
+        for (alias, table) in [("s", "students"), ("e", "exams")] {
+            if tree.inputs.is_empty() && tree.latex == format!("\\mathrm{{{alias}}}") {
+                tree.latex = format!("\\mathrm{{{table}}}");
+                tree.title = format!(
+                    "Scan: reads all rows of the table {table}, with its attributes renamed to {alias}."
+                );
+            }
+        }
+        tree.inputs.iter_mut().for_each(relabel);
+    }
+    let mut tree = Tree::of(rel);
+    relabel(&mut tree);
+    tree
+}
+
+/// The book's `students` table, renamed to `s`, without rows.
+fn students() -> Rel {
+    scan("s", &["id", "name", "major"], vec![])
+}
+
+/// The book's `exams` table, renamed to `e`, without rows.
+fn exams() -> Rel {
+    scan("e", &["sid", "course", "grade"], vec![])
+}
+
+/// The query of the chapter "Rewriting a query", read literally from its
+/// SQL:
+///
+/// ```sql
+/// SELECT s.name
+/// FROM students s, exams e
+/// WHERE s.id = e.sid AND s.major = 'CS' AND e.grade < 3
+/// ```
+fn rewrite_start() -> Rel {
+    let on = col("s.id").eq(col("e.sid"));
+    let cs = col("s.major").eq(lit("CS"));
+    let good = col("e.grade").lt(lit(3));
+    project(
+        select(
+            join(students(), exams(), Expr::always()),
+            on.and(cs).and(good),
+        ),
+        attrs(&["s.name"]),
+    )
+}
+
+/// The same query at the end of the chapter's rewrite: each filter on the
+/// table it reads, a join on `s.id = e.sid`, and only the attributes the
+/// query needs above each table.
+fn rewrite_end() -> Rel {
+    let on = col("s.id").eq(col("e.sid"));
+    let cs = col("s.major").eq(lit("CS"));
+    let good = col("e.grade").lt(lit(3));
+    project(
+        join(
+            project(select(students(), cs), attrs(&["s.id", "s.name"])),
+            project(select(exams(), good), attrs(&["e.sid"])),
+            on,
+        ),
+        attrs(&["s.name"]),
     )
 }
