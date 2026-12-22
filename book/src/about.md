@@ -71,6 +71,6 @@ It starts with a tour of the library, whose examples are tests too.
 - **Query engines.**
   You don't need to know how a query engine works inside.
   The book explains plans and rewrites as it goes.
-  Some familiarity with DataFusion helps in chapter 16, which maps the ideas onto its `LogicalPlan`.
+  Some familiarity with DataFusion helps in chapter 17, which maps the ideas onto its `LogicalPlan`.
 
 We don't assume any math beyond school algebra, or that you've read the papers the book follows.

@@ -32,7 +32,7 @@ Those need $D$.
 This description comes from reading [decorrelate.rs](https://github.com/apache/datafusion/blob/main/datafusion/optimizer/src/decorrelate.rs) on the current main branch [[DataFusion](bibliography.md#ref-datafusion)], not from testing specific queries.
 
 <!-- REVIEW: Motivation: for DataFusion developers, a real query that DataFusion cannot decorrelate today, or plans badly, would be the strongest hook.
-Run the chapter 15 query and a few variants in datafusion-cli and quote the EXPLAIN output or the error here, or in chapter 1.
+Run the chapter 16 query and a few variants in datafusion-cli and quote the EXPLAIN output or the error here, or in chapter 1.
 The claims in this chapter were checked against the main branch in December 2026 and are accurate. -->
 
 ## What general unnesting would need
@@ -44,7 +44,7 @@ The claims in this chapter were checked against the main branch in December 2026
    The equivalent of `free()` for every node.
    Outer reference columns already mark them, and `all_out_ref_exprs()` is most of the way there.
 3. **One push-down rule per operator.**
-   The table from chapter 14, written against `LogicalPlan` variants instead of the structs in `cod`.
+   The laws from chapters 14 and 15, written against `LogicalPlan` variants instead of the structs in `cod`.
    Each one is a few lines in `cod`.
 4. **Join on $D$ with IS semantics.**
    Already supported through `NullEqualsNull`.

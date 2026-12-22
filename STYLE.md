@@ -22,9 +22,9 @@ The chapters follow one overarching idea: SQL is good for asking a question, and
 | Method       | 2, 3             | Laws with conditions, on integers and iterators. Then the notation, which the reader may skip.           |
 | First payoff | 4 to 6           | By the end of projection, laws simplify a nested query and one tempting step fails.                      |
 | Building up  | 7 to 11          | More operators, so more queries can be changed safely. Chapter 11 resolves the `IN`/`DISTINCT` rewrite.  |
-| Hard test    | 12 to 14         | Correlated subqueries. Chapter 14 resolves the `count(*)` query.                                         |
-| Epilogue     | 15               | Top-down unnesting: two correct rewrites can differ in cost.                                             |
-| Resolution   | 16               | DataFusion, and the claim repeated.                                                                      |
+| Hard test    | 12 to 15         | Correlated subqueries. Chapter 14 resolves the `count(*)` query.                                         |
+| Epilogue     | 16               | Top-down unnesting: two correct rewrites can differ in cost.                                             |
+| Resolution   | 17               | DataFusion, and the claim repeated.                                                                      |
 
 - The opening of each chapter shows why the reader needs it now, with a concrete case: a query the earlier operators can't express, or a rewrite their laws can't justify. The case does the work: don't announce it with a label or a sentence such as "This chapter matters because". The order is about motivation, not storytelling. It's a technical text.
 - Each page has one job. When two pages make the same point, keep it on the page whose job it is, and let the other page refer to it.

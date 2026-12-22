@@ -145,7 +145,7 @@ Kept apart, the two jobs are easier to rewrite, because they behave differently.
 Dropping an attribute changes which attributes exist above it.
 A rewrite that needs an attribute higher up in the expression has to make sure that the projection keeps it.
 Adding an attribute only extends each row, so the same rewrite can pass through $\chi$ unchanged.
-The unnesting laws in chapter 14 rely on that difference: they leave a $\chi$ as it is, but add attributes to the list that a $\Pi$ keeps.
+The unnesting laws in chapter 15 rely on that difference: they leave a $\chi$ as it is, but add attributes to the list that a $\Pi$ keeps.
 
 Not every system makes this split.
-DataFusion, for example, has a single `Projection` node that computes and drops columns in one step, as chapter 16 shows.
+DataFusion, for example, has a single `Projection` node that computes and drops columns in one step, as chapter 17 shows.

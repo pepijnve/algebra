@@ -201,7 +201,7 @@ Three papers describe it:
 The last chapters of this book follow that technique, built from the laws of the earlier chapters.
 Chapter 14 uses it to answer the question about the `count(*)` query.
 After reading this book, we hope you'll have a good grasp of how these techniques work, and be able to read these papers and others like them on your own.
-Chapter 16 shows what the ideas could look like in DataFusion.
+Chapter 17 shows what the ideas could look like in DataFusion.
 
 ## Chapter overview
 
@@ -213,8 +213,8 @@ Chapter 16 shows what the ideas could look like in DataFusion.
   Chapter 6 ends with a first rewrite of a query.
   Chapter 9 rewrites a query with a join, the way chapter 2 rewrites an integer expression.
   Each concept appears three ways: the SQL, how the algebra writes it, and the Rust code that implements it.
-- **Chapters 12 to 15** cover correlated subqueries and Neumann's unnesting.
-- **Chapter 16** maps everything back onto DataFusion's `LogicalPlan`.
+- **Chapters 12 to 16** cover correlated subqueries and Neumann's unnesting.
+- **Chapter 17** maps everything back onto DataFusion's `LogicalPlan`.
 - **The bibliography** lists the papers and other sources the book cites.
 
 Before we get to relational algebra, the next chapter starts with something that's probably more familiar: the algebra of integers.
