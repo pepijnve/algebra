@@ -1009,3 +1009,104 @@ fn rewrite_removing_duplicates_too_early() {
         }
     );
 }
+
+/// `SELECT s.name, (SELECT count(*) FROM exams e JOIN exams e2
+///                  ON e2.course = e.course AND e2.grade < e.grade
+///                  WHERE e.sid = s.id) AS n
+///  FROM students s`:
+/// for each student, how often another exam in the same course got a better
+/// grade. The filter on `e.sid` is pushed into the left side of the join.
+fn beaten_subquery() -> Rel {
+    join(
+        select(exams(), col("e.sid").eq(col("s.id"))),
+        exams_as("e2"),
+        col("e2.course")
+            .eq(col("e.course"))
+            .and(col("e2.grade").lt(col("e.grade"))),
+    )
+}
+
+fn beaten_query() -> Rel {
+    let sub = group_by(beaten_subquery(), attrs(&[]), vec![("n", Agg::CountStar)]);
+    project(
+        dep_join(students(), sub, Expr::always()),
+        attrs(&["s.name", "n"]),
+    )
+}
+
+#[test]
+fn beaten() {
+    let q = beaten_query();
+    let flat = decorrelate(&q);
+    assert!(!contains_dependent_join(&flat));
+    assert_equivalent(&q, &flat);
+    let mut counts: Vec<(Value, Value)> = bag(&flat)
+        .iter()
+        .map(|t| {
+            (
+                t.get("s.name").unwrap().clone(),
+                t.get("n").unwrap().clone(),
+            )
+        })
+        .collect();
+    let expected = [("Ann", 2), ("Bob", 1), ("Cid", 0), ("Dee", 0)];
+    let expected: Vec<(Value, Value)> = expected
+        .iter()
+        .map(|(name, n)| (Value::from(*name), Value::from(*n)))
+        .collect();
+    counts.sort();
+    assert_eq!(counts, expected);
+}
+
+#[test]
+fn law_join_one_side() {
+    // D ⋈dep (T1 ⋈_p T2)  ≡  (D ⋈dep T1) ⋈_p T2      if F(T2) ∩ A(D) = ∅
+    let d = domain(set_project(students(), attrs(&["s.id"])));
+    let t1 = select(exams(), col("e.sid").eq(col("s.id")));
+    let t2 = exams_as("e2");
+    let p = || {
+        col("e2.course")
+            .eq(col("e.course"))
+            .and(col("e2.grade").lt(col("e.grade")))
+    };
+    let lhs = dep_join(d.clone(), join(t1.clone(), t2.clone(), p()), Expr::always());
+    let rhs = join(dep_join(d, t1, Expr::always()), t2, p());
+    assert_equivalent(&lhs, &rhs);
+}
+
+/// For each student, the pairs of their own exams in which the second has
+/// the better grade.
+fn own_better(d: Rel) -> (Rel, Rel) {
+    let t1 = || select(exams(), col("e.sid").eq(col("s.id")));
+    let t2 = || select(exams_as("e2"), col("e2.sid").eq(col("s.id")));
+    let p = || col("e2.grade").lt(col("e.grade"));
+    // D ⋈dep (T1 ⋈_p T2)
+    let lhs = dep_join(d.clone(), join(t1(), t2(), p()), Expr::always());
+    // (D ⋈dep T1) ⋈_{p ∧ natural D} (D ⋈dep T2)
+    let rhs = join_with(
+        JoinKind::Inner,
+        dep_join(d.clone(), t1(), Expr::always()),
+        dep_join(d, t2(), Expr::always()),
+        p(),
+        attrs(&["s.id"]),
+    );
+    (lhs, rhs)
+}
+
+#[test]
+fn law_join_both_sides() {
+    let (lhs, rhs) = own_better(domain(set_project(students(), attrs(&["s.id"]))));
+    assert_equivalent(&lhs, &rhs);
+    // Ann: OS (4) is worse than each of her two DB exams (2). Bob: AI (5)
+    // is worse than DB (1).
+    assert_eq!(run(&lhs).len(), 3);
+}
+
+#[test]
+fn law_join_both_sides_needs_a_set() {
+    // D contains Ann's id twice.
+    let d = scan("s", &["id"], vec![row![1], row![1]]);
+    let (lhs, rhs) = own_better(d);
+    assert_eq!(run(&lhs).len(), 4); // Ann's two pairs, twice
+    assert_eq!(run(&rhs).len(), 8); // Ann's two pairs, four times
+}

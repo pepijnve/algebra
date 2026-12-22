@@ -25,6 +25,8 @@ pub fn diagrams() -> Vec<(&'static str, Tree)> {
             "count-decorrelated",
             book_tree(&decorrelate(&count_query())),
         ),
+        ("beaten", book_tree(&beaten())),
+        ("beaten-decorrelated", book_tree(&decorrelate(&beaten()))),
         ("q1", Tree::of(&q1)),
         ("q1-decorrelated", Tree::of(&decorrelate(&q1))),
     ]
@@ -83,6 +85,13 @@ fn book_tree(rel: &Rel) -> Tree {
                     "Scan: reads all rows of the table {table}, with its attributes renamed to {alias}."
                 );
             }
+        }
+        // Another alias of exams, such as `e2`, is drawn as ρ_e2(exams).
+        if tree.inputs.is_empty() && tree.latex == "\\mathrm{e2}" {
+            tree.latex = "\\rho_{\\mathrm{e2}}(\\mathrm{exams})".to_string();
+            tree.title =
+                "Scan: reads all rows of the table exams, with its attributes renamed to e2."
+                    .to_string();
         }
         tree.inputs.iter_mut().for_each(relabel);
     }
@@ -169,5 +178,30 @@ fn count_query() -> Rel {
             col("n").eq(lit(0)),
         ),
         attrs(&["s.name"]),
+    )
+}
+
+/// The query of the chapter "Unnesting through joins": for each student,
+/// how often another exam in the same course got a better grade.
+///
+/// ```sql
+/// SELECT s.name,
+///        (SELECT count(*) FROM exams e JOIN exams e2
+///           ON e2.course = e.course AND e2.grade < e.grade
+///         WHERE e.sid = s.id) AS n
+/// FROM students s
+/// ```
+///
+/// The filter on `e.sid` is pushed into the left side of the join.
+fn beaten() -> Rel {
+    let e2 = scan("e2", &["sid", "course", "grade"], vec![]);
+    let better = col("e2.course")
+        .eq(col("e.course"))
+        .and(col("e2.grade").lt(col("e.grade")));
+    let pairs = join(select(exams(), col("e.sid").eq(col("s.id"))), e2, better);
+    let sub = group_by(pairs, attrs(&[]), vec![("n", Agg::CountStar)]);
+    project(
+        dep_join(students(), sub, Expr::always()),
+        attrs(&["s.name", "n"]),
     )
 }
