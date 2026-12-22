@@ -11,6 +11,39 @@ fn names(ns: &[&str]) -> Vec<Tuple> {
     bag(&scan("s", &["name"], ns.iter().map(|n| row![*n]).collect()))
 }
 
+/// `students` with a second student called Ann, with id 4, as the
+/// introduction and chapter 11 add in one example.
+fn students_with_second_ann() -> Rel {
+    scan(
+        "s",
+        &["id", "name", "major"],
+        vec![
+            row![1, "Ann", "CS"],
+            row![2, "Bob", "Games Eng"],
+            row![3, "Cid", "Math"],
+            row![Value::Null, "Dee", "CS"],
+            row![4, "Ann", "Math"],
+        ],
+    )
+}
+
+/// `exams` with one exam for the second Ann.
+fn exams_with_second_ann() -> Rel {
+    scan(
+        "e",
+        &["sid", "course", "grade"],
+        vec![
+            row![1, "DB", 2],
+            row![1, "DB", 2],
+            row![1, "OS", 4],
+            row![2, "DB", 1],
+            row![2, "AI", 5],
+            row![Value::Null, "AI", 3],
+            row![4, "DB", 3],
+        ],
+    )
+}
+
 #[test]
 fn introduction_in_versus_join() {
     let on = || col("s.id").eq(col("e.sid"));
@@ -41,46 +74,23 @@ fn introduction_in_versus_join() {
         &distinct(students(), exams()),
     );
 
-    // A second student called Ann, with id 4 and one exam.
-    let students2 = || {
-        scan(
-            "s",
-            &["id", "name", "major"],
-            vec![
-                row![1, "Ann", "CS"],
-                row![2, "Bob", "Games Eng"],
-                row![3, "Cid", "Math"],
-                row![Value::Null, "Dee", "CS"],
-                row![4, "Ann", "Math"],
-            ],
-        )
-    };
-    let exams2 = || {
-        scan(
-            "e",
-            &["sid", "course", "grade"],
-            vec![
-                row![1, "DB", 2],
-                row![1, "DB", 2],
-                row![1, "OS", 4],
-                row![2, "DB", 1],
-                row![2, "AI", 5],
-                row![Value::Null, "AI", 3],
-                row![4, "DB", 3],
-            ],
-        )
-    };
     assert_eq!(
-        bag(&in_query(students2(), exams2())),
+        bag(&in_query(
+            students_with_second_ann(),
+            exams_with_second_ann()
+        )),
         names(&["Ann", "Ann", "Bob"])
     );
     assert_eq!(
-        bag(&distinct(students2(), exams2())),
+        bag(&distinct(
+            students_with_second_ann(),
+            exams_with_second_ann()
+        )),
         names(&["Ann", "Bob"])
     );
     let diff = assert_not_equivalent(
-        &in_query(students2(), exams2()),
-        &distinct(students2(), exams2()),
+        &in_query(students_with_second_ann(), exams_with_second_ann()),
+        &distinct(students_with_second_ann(), exams_with_second_ann()),
     );
     assert_eq!(
         diff,
@@ -91,8 +101,8 @@ fn introduction_in_versus_join() {
     );
     // Keeping s.id identifies each student, and the rewrite is correct again.
     assert_equivalent(
-        &in_query(students2(), exams2()),
-        &distinct_by_id(students2(), exams2()),
+        &in_query(students_with_second_ann(), exams_with_second_ann()),
+        &distinct_by_id(students_with_second_ann(), exams_with_second_ann()),
     );
 }
 
@@ -429,9 +439,83 @@ fn grouping_single_group_needs_rows() {
 #[test]
 fn join_kinds() {
     let on = || col("s.id").eq(col("e.sid"));
-    assert_eq!(run(&semi_join(students(), exams(), on())).len(), 2);
-    assert_eq!(run(&anti_join(students(), exams(), on())).len(), 2);
-    assert_eq!(run(&left_outer_join(students(), exams(), on())).len(), 7);
+    // SELECT * FROM students s WHERE s.id IN (SELECT e.sid FROM exams e)
+    let semi = semi_join(students(), exams(), on());
+    assert_eq!(
+        bag(&project(semi, attrs(&["s.name"]))),
+        names(&["Ann", "Bob"])
+    );
+    let anti = anti_join(students(), exams(), on());
+    assert_eq!(
+        bag(&project(anti, attrs(&["s.name"]))),
+        names(&["Cid", "Dee"])
+    );
+    let outer = left_outer_join(students(), exams(), on());
+    assert_eq!(
+        bag(&project(outer, attrs(&["s.name"]))),
+        names(&["Ann", "Ann", "Ann", "Bob", "Bob", "Cid", "Dee"])
+    );
+}
+
+#[test]
+fn law_semi_join_as_a_join() {
+    let on = || col("s.id").eq(col("e.sid"));
+    let name = || attrs(&["s.name"]);
+    let in_query = |s: Rel, e: Rel| project(semi_join(s, e, on()), name());
+    let distinct = |s: Rel, e: Rel| set_project(join(s, e, on()), name());
+    let by_id = |s: Rel, e: Rel| {
+        project(
+            set_project(join(s, e, on()), attrs(&["s.id", "s.name"])),
+            name(),
+        )
+    };
+    let (s2, e2) = (students_with_second_ann, exams_with_second_ann);
+
+    // s.name is no key: the second Ann goes missing.
+    let diff = assert_not_equivalent(&in_query(s2(), e2()), &distinct(s2(), e2()));
+    assert_eq!(diff.only_lhs, names(&["Ann"]));
+    assert!(diff.only_rhs.is_empty());
+
+    // {s.id, s.name} contains the key s.id.
+    assert_equivalent(&in_query(s2(), e2()), &by_id(s2(), e2()));
+    assert_eq!(bag(&by_id(s2(), e2())), names(&["Ann", "Ann", "Bob"]));
+    assert_equivalent(&in_query(students(), exams()), &by_id(students(), exams()));
+}
+
+#[test]
+fn outer_join_filter_on_the_right_side() {
+    let on = col("s.id").eq(col("e.sid"));
+    let good = col("e.grade").lt(lit(3));
+    let short = attrs(&["s.name", "e.course"]);
+    let lhs = select(
+        left_outer_join(students(), exams(), on.clone()),
+        good.clone(),
+    );
+    let rhs = left_outer_join(students(), select(exams(), good), on);
+    let diff = assert_not_equivalent(&project(lhs, short.clone()), &project(rhs, short));
+    // Cid and Dee, padded with NULLs, only on the right.
+    let padded = |n: &str| {
+        Tuple(
+            [
+                ("e.course".to_string(), Value::Null),
+                ("s.name".to_string(), Value::from(n)),
+            ]
+            .into(),
+        )
+    };
+    assert!(diff.only_lhs.is_empty());
+    assert_eq!(diff.only_rhs, vec![padded("Cid"), padded("Dee")]);
+}
+
+#[test]
+fn law_outer_join_filter_on_the_left_side() {
+    // σ_p(L ⟕ R) ≡ σ_p(L) ⟕ R   if p reads only A(L)
+    let on = col("s.id").eq(col("e.sid"));
+    let cs = col("s.major").eq(lit("CS"));
+    assert_equivalent(
+        &select(left_outer_join(students(), exams(), on.clone()), cs.clone()),
+        &left_outer_join(select(students(), cs), exams(), on),
+    );
 }
 
 #[test]

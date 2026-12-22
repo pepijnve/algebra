@@ -185,8 +185,6 @@ Each rewrite of loops like these needs its own argument about state and control 
 Relational algebra extends laws like the iterator law above to computations that combine collections.
 Chapter 11 comes back to these two versions and names what each one computes.
 
-<!-- REVIEW: Forward reference: chapter 11 doesn't return to these loops yet. Step 3 of the refocus plan adds it (version 1 is a semi join, version 2 an inner join). -->
-
 ## Next: the same ideas for queries
 
 Relational algebra gives queries what integer algebra gives numbers: a few kinds of values, a few operations on them, and a list of laws that say when two expressions are equal.

@@ -139,8 +139,6 @@ Its condition is that the columns `DISTINCT` keeps identify each student, for ex
 The `DISTINCT` query keeps only `s.name`, so it breaks the condition as soon as two students share a name, as the second Ann does.
 We'll come back to this rewrite in chapter 11, where we show the law and apply it.
 
-<!-- REVIEW: Forward reference: chapter 11 doesn't state this law or solve the puzzle yet. Step 3 of the refocus plan adds it. -->
-
 ## Correlated subqueries
 
 The subquery in the `IN` query can be run on its own: `SELECT e.sid FROM exams e` doesn't depend on the student.
