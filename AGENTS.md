@@ -17,10 +17,32 @@ Before you commit a change to book text, review it against `STYLE.md`:
   - sentences that start with "So", "Finally" or another loose connective;
   - the words "obvious", "simple" and "just";
   - em-dashes in prose;
-  - slogans and formulaic phrasing;
+  - slogans, framing labels and formulaic phrasing;
   - terms, symbols or helpers used before the book introduces them.
 
-Fix what you find before committing, not after.
+Then read the whole page from the top, including the text you didn't change:
+
+- Read the page as a reader who has read only the earlier chapters.
+  List each term, symbol, notation, SQL construct and `cod` helper the page uses for the first time.
+  Check that each one is introduced before it's used, one at a time.
+  Mark paragraphs that introduce more than one.
+- Read the opening paragraph of the page and of each section again.
+  Slogans and framing labels end up there most often.
+- For each claim, ask whether it's true, complete and limited to what the evidence shows.
+- For each law, check that the text gives the reason it holds and follows a named row.
+  If the law has a condition, check that the text also shows a plausible rewrite that breaks it.
+- Look for paragraphs that carry several ideas, and for paragraphs that only repeat what the page already said.
+  Split or cut those.
+- Compare the page with the examples at the end of `STYLE.md`.
+
+These checks are for you, and their answers stay out of the text.
+Don't add a label, a bold lead-in, a heading or a summarising sentence to show that a paragraph passes a check.
+
+Fix what you find in the text you changed before committing, not after.
+List what you find in the rest of the page for the author, unless the task is to revise the whole page.
+
+Don't add a citation the author hasn't confirmed.
+Propose it with the exact passage it rests on.
 
 ## Code
 
