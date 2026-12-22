@@ -371,16 +371,59 @@ fn grouping() {
     // SELECT e.sid, count(*) AS n FROM exams e GROUP BY e.sid
     let per_student = group_by(exams(), attrs(&["e.sid"]), vec![("n", Agg::CountStar)]);
     print!("{}", show(&bag(&per_student)));
-    assert_eq!(run(&per_student).len(), 3);
+    let expected: Vec<Tuple> = [(Value::Null, 1), (Value::Int(1), 3), (Value::Int(2), 2)]
+        .into_iter()
+        .map(|(sid, n)| {
+            Tuple([("e.sid".to_string(), sid), ("n".to_string(), Value::Int(n))].into())
+        })
+        .collect();
+    assert_eq!(bag(&per_student), expected);
 
-    // SELECT count(*) AS n FROM exams e WHERE e.grade > 100
-    let none = group_by(
-        select(exams(), lit(100).lt(col("e.grade"))),
-        attrs(&[]),
-        vec![("n", Agg::CountStar)],
-    );
+    // SELECT count(*) AS n FROM exams e WHERE e.course = 'ML'
+    let ml = col("e.course").eq(lit("ML"));
+    let none = group_by(select(exams(), ml), attrs(&[]), vec![("n", Agg::CountStar)]);
     print!("{}", show(&bag(&none)));
-    assert_eq!(run(&none).len(), 1);
+    assert_eq!(
+        bag(&none),
+        vec![Tuple([("n".to_string(), Value::Int(0))].into())]
+    );
+}
+
+#[test]
+fn law_filter_through_grouping() {
+    // σ_p(Γ_{A; a:f}(T)) ≡ Γ_{A; a:f}(σ_p(T))   if p reads only A
+    let sid = attrs(&["e.sid"]);
+    let count = || vec![("n", Agg::CountStar)];
+    let p = col("e.sid").eq(lit(2));
+    let lhs = select(group_by(exams(), sid.clone(), count()), p.clone());
+    let rhs = group_by(select(exams(), p), sid, count());
+    assert_equivalent(&lhs, &rhs);
+}
+
+#[test]
+fn grouping_single_group_needs_rows() {
+    let ml = col("e.course").eq(lit("ML"));
+    let n = || vec![("n", Agg::CountStar)];
+    let lhs = group_by(select(exams(), ml.clone()), attrs(&[]), n());
+    let per_course = group_by(select(exams(), ml), attrs(&["e.course"]), n());
+    let rhs = project(per_course, attrs(&["n"]));
+    let diff = assert_not_equivalent(&lhs, &rhs);
+    // The count 0 is missing on the right: there is no ML group.
+    assert_eq!(
+        diff.only_lhs,
+        vec![Tuple([("n".to_string(), Value::Int(0))].into())]
+    );
+    assert!(diff.only_rhs.is_empty());
+
+    // On a course that has exams, both sides agree.
+    let db = col("e.course").eq(lit("DB"));
+    assert_equivalent(
+        &group_by(select(exams(), db.clone()), attrs(&[]), n()),
+        &project(
+            group_by(select(exams(), db), attrs(&["e.course"]), n()),
+            attrs(&["n"]),
+        ),
+    );
 }
 
 #[test]
