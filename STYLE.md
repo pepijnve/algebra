@@ -11,6 +11,7 @@ These rules come from reviews of the book. Apply them to every chapter.
 - Don't be pedantic. A review instruction such as "practitioners find this arcane" describes the reader's situation. It should not appear literally in the text.
 - Don't assume what the reader knows. "You probably already know X" is fine. "You already know X" and "the SQL you know" are not.
 - Keep it short where the reader is on familiar ground. A statement about prior knowledge names the basics, such as reading SQL queries with joins, aggregation and subqueries. It does not list every hard case.
+- Address the reader as "you", and write "we" for the authors guiding the reader: "We'll come back to this rewrite in chapter 11." Don't write "let's": it's more conversational than the rest of the book. Say what the text does next instead: "Before we turn to such arguments, the next section shows a rewrite that ..."
 
 ## The order of the chapters
 
