@@ -554,9 +554,9 @@ Answered by the substitution spike:
 
 ## Sources and evidence
 
-- Neumann, *Improving Unnesting of Complex Queries*, BTW 2025 (`sources/neumann2025.pdf`): the problem in §2.3, the algorithm in §3, the evaluation on Umbra only in §5.
-- Neumann, *A Formalization of Top-Down Unnesting*, 2024 (`sources/neumann2024.pdf`): Theorem 4.1 (a domain may be a superset), Lemma 4.2 (substitution), Lemma 4.3 (projection), Lemma 4.18 (nested dependent joins), §5 (the algorithm as push-down rules).
-- Neumann and Kemper, *Unnesting Arbitrary Queries*, BTW 2015 (`sources/neumann2015.pdf`): the projection rule and the passage on reading $D$ from the join's hash table, both in §3.2.
+- Neumann, *Improving Unnesting of Complex Queries*, BTW 2025 (`sources/neumann-2025-improving-unnesting-of-complex-queries.pdf`): the problem in §2.3, the algorithm in §3, the evaluation on Umbra only in §5.
+- Neumann, *A Formalization of Top-Down Unnesting*, 2024 (`sources/neumann-2024-formalization-of-top-down-unnesting.pdf`): Theorem 4.1 (a domain may be a superset), Lemma 4.2 (substitution), Lemma 4.3 (projection), Lemma 4.18 (nested dependent joins), §5 (the algorithm as push-down rules).
+- Neumann and Kemper, *Unnesting Arbitrary Queries*, BTW 2015 (`sources/neumann-kemper-2015-unnesting-arbitrary-queries.pdf`): the projection rule and the passage on reading $D$ from the join's hash table, both in §3.2.
 - The spikes are in the session scratchpad, which may be cleared: `/private/tmp/claude-501/-Users-pepijn-RustroverProjects-algebra/91dc4d4f-32d7-4884-b645-af1ebc6e0a29/scratchpad/spike/src/main.rs` (with substitution), and `main_sharing.rs.bak` in the same directory (the sharing spike before substitution).
   The fixed-column rule there is valid only because every shared node is a domain.
   The numbers in these notes up to "Top-down unnesting with a shared D", and in the substitution sections, come from that code.
