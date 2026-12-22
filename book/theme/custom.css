@@ -152,7 +152,7 @@ main > h1:first-child + p {
 .ladder ol.impl li::before {
     content: "⇒";
 }
-.ladder li:first-child::before {
+.ladder ol li:first-child::before {
     content: "";
 }
 .ladder .ex {
