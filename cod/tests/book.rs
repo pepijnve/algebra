@@ -558,9 +558,35 @@ fn simple_unnesting() {
     let body = select(exams(), col("e.sid").eq(col("s.id")));
     let nested = dep_semi_join(students(), body, Expr::always());
     let flat = decorrelate(&nested);
-    print!("{}", explain_short(&flat));
     assert!(!contains_dependent_join(&flat));
     assert_equivalent(&nested, &flat);
+    // The IN query from chapter 11, with the comparison swapped.
+    assert_eq!(
+        explain(&flat),
+        explain(&semi_join(
+            students(),
+            exams(),
+            col("e.sid").eq(col("s.id"))
+        ))
+    );
+
+    // NOT EXISTS: the same step gives an anti join.
+    let body = select(exams(), col("e.sid").eq(col("s.id")));
+    let nested = dep_anti_join(students(), body, Expr::always());
+    let flat = decorrelate(&nested);
+    assert_eq!(
+        explain(&flat),
+        explain(&anti_join(
+            students(),
+            exams(),
+            col("e.sid").eq(col("s.id"))
+        ))
+    );
+    assert_equivalent(&nested, &flat);
+    assert_eq!(
+        bag(&project(flat, attrs(&["s.name"]))),
+        names(&["Cid", "Dee"])
+    );
 }
 
 #[test]
