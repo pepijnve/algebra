@@ -523,12 +523,34 @@ fn free_variables() {
     // The body of:  WHERE EXISTS (SELECT * FROM exams e WHERE e.sid = s.id)
     let body = select(exams(), col("e.sid").eq(col("s.id")));
     assert_eq!(body.free(), attrs(&["s.id"]));
-    // run(&body) panics, because `body` has a free variable.
-
     let q = dep_semi_join(students(), body, Expr::always());
     assert!(q.free().is_empty());
-    print!("{}", explain(&q));
-    assert_eq!(run(&q).len(), 2);
+    assert_eq!(bag(&project(q, attrs(&["s.name"]))), names(&["Ann", "Bob"]));
+}
+
+#[test]
+#[should_panic(expected = "free variables")]
+fn free_variables_cannot_be_evaluated() {
+    let body = select(exams(), col("e.sid").eq(col("s.id")));
+    run(&body);
+}
+
+#[test]
+fn dependent_join_is_substitution() {
+    // For each student, the subquery with s.id replaced by the student's id.
+    let mut kept = vec![];
+    for s in run(&students()) {
+        let id = s.get("s.id").unwrap().clone();
+        let sub = select(exams(), col("e.sid").eq(lit(id)));
+        if !run(&sub).is_empty() {
+            kept.push(s);
+        }
+    }
+    kept.sort();
+    let body = select(exams(), col("e.sid").eq(col("s.id")));
+    let q = dep_semi_join(students(), body, Expr::always());
+    assert_eq!(bag(&q), kept);
+    assert_eq!(kept.len(), 2); // Ann and Bob
 }
 
 #[test]

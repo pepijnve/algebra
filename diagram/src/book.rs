@@ -19,6 +19,7 @@ pub fn diagrams() -> Vec<(&'static str, Tree)> {
         ("notation-arithmetic", arithmetic()),
         ("rewrite-start", book_tree(&rewrite_start())),
         ("rewrite-end", book_tree(&rewrite_end())),
+        ("subqueries-exists", book_tree(&exists_query())),
         ("q1", Tree::of(&q1)),
         ("q1-decorrelated", Tree::of(&decorrelate(&q1))),
     ]
@@ -131,4 +132,15 @@ fn rewrite_end() -> Rel {
         ),
         attrs(&["s.name"]),
     )
+}
+
+/// The `EXISTS` query of the chapter "Correlated subqueries":
+///
+/// ```sql
+/// SELECT * FROM students s
+/// WHERE EXISTS (SELECT * FROM exams e WHERE e.sid = s.id)
+/// ```
+fn exists_query() -> Rel {
+    let body = select(exams(), col("e.sid").eq(col("s.id")));
+    dep_semi_join(students(), body, Expr::always())
 }
