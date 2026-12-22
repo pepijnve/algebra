@@ -39,6 +39,11 @@ Thomas Neumann.
 *Improving Unnesting of Complex Queries.*
 BTW 2025.
 
+<a id="ref-seshadri1996"></a>**Seshadri et al. 1996**
+Praveen Seshadri, Hamid Pirahesh, T. Y. Cliff Leung.
+*Complex Query Decorrelation.*
+ICDE 1996, pp. 450–458.
+
 <a id="ref-moerkotte"></a>**Moerkotte**
 Guido Moerkotte.
 *Building Query Compilers.*

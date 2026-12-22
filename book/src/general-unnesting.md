@@ -61,15 +61,19 @@ Ann and Dee both study CS, so $\Pi_{\mathrm{s.major}}(\mathrm{students})$ contai
 With that $D$, Ann and Dee each get both of their rows twice.
 A test checks this.
 
-The same idea is older than Neumann and Kemper's paper.
-IBM's DB2 used *magic sets* to speed up correlated subqueries: it computed the distinct values of the outer attributes first, and used them to restrict the subquery's input.
-That's close to the join with $D$ here.
-Neumann points out the difference: magic sets make the subquery faster, but they don't remove the dependent join.
+The domain is older than Neumann and Kemper's paper.
+In 1996, Seshadri, Pirahesh and Leung described *magic decorrelation*, which they built into Starburst, a research database at IBM [[Seshadri et al. 1996, §2.1](bibliography.md#ref-seshadri1996)].
+It first computes the distinct values of the outer attributes that a subquery reads, in what the paper calls the *magic table*.
+It then computes the subquery once for each of those values.
+A join on the same attributes gives each outer row the result for its own values.
+The magic table plays the role of $D$.
+That join plays the role of the join on $\mathrm{natural}\ D$ in the law above.
+The name refers to *magic sets*, an earlier IBM technique that restricts the input of a join in a similar way [[Seshadri et al. 1996, §7](bibliography.md#ref-seshadri1996)].
 
-<!-- REVIEW: Proposed citations for the magic sets paragraph, not yet added, for the author to confirm.
-[Neumann 2025, §6]: "The magic set based technique from IBM [Se96] can be used to tackle the runtime aspect of dependent joins by introducing semi joins with the domain of the outer bindings, conceptually similar to the join with 𝐷 in our approach. While this helps to speed up query processing, that paper does not provide a mechanism to fully eliminate dependent joins."
-[Neumann and Kemper 2015, §6]: "Our side-ways information passing optimization ... resembles the magic set transformations that were described by Seshadri et al [SHP+ 96] in the context of the IBM DB2 system."
-Citing Seshadri et al. 1996 directly needs a bibliography entry; the paragraph only claims what Neumann's papers say about it. -->
+The two approaches differ in what happens to $D \bowtie^{\mathrm{dep}} R$, the dependent join that is left.
+Magic decorrelation removes it completely for a `count(*)` subquery like this chapter's, which is the paper's own example [[Seshadri et al. 1996, §4.3](bibliography.md#ref-seshadri1996)].
+For subqueries under `EXISTS` or `IN`, it keeps extra steps in the plan, which "perform repeated correlated selections on the result of the decorrelated subquery" [[Seshadri et al. 1996, §4.4](bibliography.md#ref-seshadri1996)].
+Neumann and Kemper's laws, which the next section starts on, remove the dependent join from every query [[Neumann and Kemper 2015, §3.2](bibliography.md#ref-neumann2015)].
 
 ## Pushing D down
 
