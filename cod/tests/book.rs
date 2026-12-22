@@ -606,10 +606,8 @@ fn projection_first_rewrite_with_iterators() {
 fn projection_tempting_collapse() {
     // Π_sid(Π^set_sid,course(exams))  is not  Π_sid(exams)
     let sid = attrs(&["e.sid"]);
-    let lhs = project(
-        set_project(exams(), attrs(&["e.sid", "e.course"])),
-        sid.clone(),
-    );
+    let course = attrs(&["e.sid", "e.course"]);
+    let lhs = project(set_project(exams(), course), sid.clone());
     let rhs = project(exams(), sid);
     let diff = assert_not_equivalent(&lhs, &rhs);
     // The extra row is Ann's duplicate DB exam.
