@@ -3,6 +3,11 @@ title = "Unnesting order and the domain cross product"
 language = "en"
 src = "src"
 
+[preprocessor.katex]
+after = ["links"]
+# The book's macros, for the symbols KaTeX lacks, such as \leftouterjoin.
+macros = "../../book/macros.txt"
+
 [output.html]
 additional-css = ["theme/explainer.css"]
 # Keep quotes and dashes exactly as written.

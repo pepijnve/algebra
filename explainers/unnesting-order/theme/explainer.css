@@ -1,4 +1,6 @@
-/* The look of the explainer as it was first published as an artifact: one
+/* The same file is in every explainer, so they all look the same.
+
+   The look of the explainer as it was first published as an artifact: one
    reading column, figures that may run wider and scroll sideways on their
    own, and tags that mark what was measured, what comes from a source and
    what is our hypothesis. Colours follow mdBook's light themes (light, rust)
@@ -214,9 +216,6 @@
     gap: 0.3em 1em;
     font-size: 0.92em;
 }
-.content main .legend dt {
-    font-family: var(--font-mono);
-}
 .content main .legend dd {
     margin: 0;
     color: var(--muted);
@@ -226,4 +225,27 @@
     padding-left: 0.9em;
     color: var(--muted);
     font-size: 0.93em;
+}
+
+/* Laws, as in the book: a formula, an optional name and an optional
+   condition. */
+.content main .law {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25em 1em;
+    padding: 0.75em 1em;
+    border-left: 3px solid var(--accent);
+    background: var(--panel);
+    border-radius: 0 6px 6px 0;
+    overflow-x: auto;
+}
+.content main .law .lname {
+    flex-basis: 100%;
+    font-size: 0.8em;
+    color: var(--muted);
+}
+.content main .law .cond {
+    font-style: italic;
+    color: var(--accent);
 }

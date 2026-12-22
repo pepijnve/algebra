@@ -6,8 +6,8 @@
 
 ## Summary
 
-- Unnesting a dependent join computes a *domain* `D`: the distinct values of the outer attributes that the subquery reads.
-  An engine computes `D` once and lets several places read it.
+- Unnesting a dependent join computes a *domain* $D$: the distinct values of the outer attributes that the subquery reads.
+  An engine computes $D$ once and lets several places read it.
 - Bottom-up unnests the innermost subquery first.
   Its domain can still read an outer attribute whose values only the outer pass supplies.
   When the outer pass reaches that domain, what it can do depends on whether the domain's definition is still open.
@@ -54,13 +54,13 @@ A filter such as `1 < count(*)` would let it.
 ### Notation in the diagrams
 
 <dl class="legend">
-  <dt>⋈<sup>dep</sup>, ⋉<sup>dep</sup></dt><dd>Dependent join and dependent semi join: the right side is evaluated once for every left row, and may read the left row's attributes.</dd>
-  <dt>⋈, ⋉, ⟕, ×</dt><dd>Join, semi join, left outer join, cross product.</dd>
-  <dt>natural A</dt><dd>A join "natural A" matches a left row and a right row when they have the same values for the attributes A, where NULL matches NULL. A appears once in the result. Both inputs have attributes named A because a domain keeps the names of the attributes it holds: D<sub>e.course</sub> has an attribute e.course, a copy of the one in <code>exams e</code>. In SQL, a derived table can't have a column called e.course, so the domain would get its own alias, say <code>d</code>, and the join would be written <code>e.course IS NOT DISTINCT FROM d.course</code>.</dd>
-  <dt>σ, Π, Π<sup>set</sup>, χ, Γ</dt><dd>Selection, projection, duplicate-eliminating projection, map (computes a new attribute), group by with aggregates.</dd>
-  <dt>D<sub>s.id</sub></dt><dd>A domain: a Π<sup>set</sup> marked as the domain of a dependent join, named after the attributes it holds. Every place that reads a domain holds the same node.</dd>
-  <dt>→ D<sub>s.id</sub></dt><dd>A second place that reads the same domain node. The domain is drawn in full where it first appears. Each place still evaluates it.</dd>
-  <dt>materialised D<sub>s.id</sub></dt><dd>A domain computed once. "→ materialised D<sub>s.id</sub>" is a second place that reads the computed result.</dd>
+  <dt>$\bowtie^{\mathrm{dep}}$, $\ltimes^{\mathrm{dep}}$</dt><dd>Dependent join and dependent semi join: the right side is evaluated once for every left row, and may read the left row's attributes.</dd>
+  <dt>$\bowtie$, $\ltimes$, $\leftouterjoin$, $\times$</dt><dd>Join, semi join, left outer join, cross product.</dd>
+  <dt>$\mathrm{natural}\ A$</dt><dd>A join on $\mathrm{natural}\ A$ matches a left row and a right row when they have the same values for the attributes $A$, where NULL matches NULL. $A$ appears once in the result. Both inputs have attributes named $A$ because a domain keeps the names of the attributes it holds: $D_{\mathrm{e.course}}$ has an attribute <code>e.course</code>, a copy of the one in <code>exams e</code>. In SQL, a derived table can't have a column called e.course, so the domain would get its own alias, say <code>d</code>, and the join would be written <code>e.course IS NOT DISTINCT FROM d.course</code>.</dd>
+  <dt>$\sigma$, $\Pi$, $\Pi^{\mathrm{set}}$, $\chi$, $\Gamma$</dt><dd>Selection, projection, duplicate-eliminating projection, map (computes a new attribute), group by with aggregates.</dd>
+  <dt>$D_{\mathrm{s.id}}$</dt><dd>A domain: a $\Pi^{\mathrm{set}}$ marked as the domain of a dependent join, named after the attributes it holds. Every place that reads a domain holds the same node.</dd>
+  <dt>$\to D_{\mathrm{s.id}}$</dt><dd>A second place that reads the same domain node. The domain is drawn in full where it first appears. Each place still evaluates it.</dd>
+  <dt>$\mathrm{materialised}\ D_{\mathrm{s.id}}$</dt><dd>A domain computed once. $\to \mathrm{materialised}\ D_{\mathrm{s.id}}$ is a second place that reads the computed result.</dd>
 </dl>
 
 <figure>
@@ -101,9 +101,9 @@ Bottom-up unnesting does, as the next section shows; top-down never does.
 ## Bottom-up: innermost first
 
 This is the 2015 algorithm.
-For each dependent join, from the inside out, it computes the domain from the join's left side, <code>D = Π<sup>set</sup><sub>F(right) ∩ A(left)</sub>(left)</code>, and pushes `D` down into the right side until nothing there reads the left side any more.
-`F(right)` are the free attributes of the right side: those it reads but doesn't produce itself.
-`A(left)` are the attributes the left side produces.
+For each dependent join, from the inside out, it computes the domain from the join's left side, $D = \Pi^{\mathrm{set}}_{F(\mathrm{right}) \cap A(\mathrm{left})}(\mathrm{left})$, and pushes $D$ down into the right side until nothing there reads the left side any more.
+$F(\mathrm{right})$ are the free attributes of the right side: those it reads but doesn't produce itself.
+$A(\mathrm{left})$ are the attributes the left side produces.
 The domain holds the free attributes that the left side can supply.
 
 Below, the stages are worked out first with late materialisation, then with early materialisation, which is compared with the late plan at each stage.
@@ -112,17 +112,17 @@ Below, the stages are worked out first with late materialisation, then with earl
 
 #### Stage 1: the inner dependent join
 
-The inner join's left side is <code>σ<sub>e.sid = s.id</sub>(exams e)</code>.
+The inner join's left side is $\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}\ e)$.
 `e.course` is a column of `exams`, so this input supplies its values itself.
 `s.id` is different: the filter uses it, but it is a column of `students` in the outer query, and it has no value until the outer dependent join supplies one.
-The right side's free attributes are `F(right) = {e.course, s.id}`, and the left side produces `A(left) = {e.sid, e.course, e.grade}`.
-Their intersection is `{e.course}`, so the domain is built from `e.course` alone: <code>D<sub>e.course</sub> = Π<sup>set</sup><sub>e.course</sub>(σ<sub>e.sid = s.id</sub>(e))</code>.
+The right side's free attributes are $F(\mathrm{right}) = \{\mathrm{e.course}, \mathrm{s.id}\}$, and the left side produces $A(\mathrm{left}) = \{\mathrm{e.sid}, \mathrm{e.course}, \mathrm{e.grade}\}$.
+Their intersection is $\{\mathrm{e.course}\}$, so the domain is built from `e.course` alone: $D_{\mathrm{e.course}} = \Pi^{\mathrm{set}}_{\mathrm{e.course}}(\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(e))$.
 It still has `s.id` free, because its input's filter uses it.
-The scalar `count(*)` needs <code>D<sub>e.course</sub></code> twice: once to group by, and once on the left of an outer join, so that a course with no matching attempts still gets a count of 0 instead of no row (the count-bug fix).
+The scalar `count(*)` needs $D_{\mathrm{e.course}}$ twice: once to group by, and once on the left of an outer join, so that a course with no matching attempts still gets a count of 0 instead of no row (the count-bug fix).
 
 <figure>
   <div class="diagram">{{#include diagrams/bu1-late.svg}}</div>
-  <figcaption><b>Bottom-up after stage 1, late materialisation.</b> <code>D<sub>e.course</sub></code> is an ordinary node that two places read: the left side of the outer join, and the cross product with <code>e2</code>, which holds the reference "→ D<sub>e.course</sub>". Its definition is still open. The outer dependent semi join is still there.</figcaption>
+  <figcaption><b>Bottom-up after stage 1, late materialisation.</b> $D_{\mathrm{e.course}}$ is an ordinary node that two places read: the left side of the outer join, and the cross product with <code>e2</code>, which holds the reference "$\to D_{\mathrm{e.course}}$". Its definition is still open. The outer dependent semi join is still there.</figcaption>
 </figure>
 
 #### Stage 2: the outer dependent join
@@ -131,15 +131,15 @@ The outer pass first tries *simple unnesting*: it moves filters that read the ou
 It only looks through selections and regular joins.
 Before stage 1, the middle level was a dependent join, which it doesn't look through.
 After stage 1 it is a regular join, so the filter `e.sid = s.id` on the middle level's `exams e` moves up into the predicate of the outer semi join.
-The other places that read `s.id` stay: the filter under the group by, and <code>D<sub>e.course</sub></code>, whose input filters on it.
+The other places that read `s.id` stay: the filter under the group by, and $D_{\mathrm{e.course}}$, whose input filters on it.
 Both sit below the left outer join that the count-bug fix added, which simple unnesting doesn't look through.
-Because the right side still reads `s.id`, the outer pass builds <code>D<sub>s.id</sub> = Π<sup>set</sup><sub>s.id</sub>(σ<sub>major = 'CS'</sub>(students))</code>, the 6 CS students, and pushes it down through the whole tree that stage 1 produced.
-On the way it reaches <code>D<sub>e.course</sub></code>, which still reads `s.id`.
-Its definition is still open, so the push-down rules treat it like any set projection and widen it to <code>D<sub>e.course, s.id</sub></code>: the 18 pairs of a CS student and a course that student sat.
+Because the right side still reads `s.id`, the outer pass builds $D_{\mathrm{s.id}} = \Pi^{\mathrm{set}}_{\mathrm{s.id}}(\sigma_{\mathrm{major} = \str{CS}}(\mathrm{students}))$, the 6 CS students, and pushes it down through the whole tree that stage 1 produced.
+On the way it reaches $D_{\mathrm{e.course}}$, which still reads `s.id`.
+Its definition is still open, so the push-down rules treat it like any set projection and widen it to $D_{\mathrm{e.course}, \mathrm{s.id}}$: the 18 pairs of a CS student and a course that student sat.
 
 Both places that read the domain get the same widened domain, but in cod that follows from how it is implemented.
 Plan nodes in cod are immutable and shared by reference counting: two places can hold the same domain node, and a rewrite never changes a node but builds a new one.
-The left outer join of the count-bug fix reads <code>D<sub>e.course</sub></code> on both sides, so the outer pass pushes <code>D<sub>s.id</sub></code> into both sides.
+The left outer join of the count-bug fix reads $D_{\mathrm{e.course}}$ on both sides, so the outer pass pushes $D_{\mathrm{s.id}}$ into both sides.
 The push into the left side builds the widened domain and records it in a memo, keyed by the old domain node and the pushed domain.
 The push into the right side finds that entry and reuses the same node, so the two places still share one domain after stage 2.
 Without the memo, the right push would build a second, equal domain, and the domain would no longer be shared.
@@ -150,14 +150,14 @@ DuckDB uses the top-down strategy, so no later pass ever widens a domain, and it
 
 <figure>
   <div class="diagram">{{#include diagrams/bu2-late-open.svg}}</div>
-  <figcaption><b>Bottom-up after stage 2, late materialisation.</b> No dependent join is left. Both readers of the inner domain read the widened <code>D<sub>e.course, s.id</sub></code>. Each domain is still an ordinary expression: both readers of <code>D<sub>e.course, s.id</sub></code> hold the same node, and each of them evaluates it.</figcaption>
+  <figcaption><b>Bottom-up after stage 2, late materialisation.</b> No dependent join is left. Both readers of the inner domain read the widened $D_{\mathrm{e.course}, \mathrm{s.id}}$. Each domain is still an ordinary expression: both readers of $D_{\mathrm{e.course}, \mathrm{s.id}}$ hold the same node, and each of them evaluates it.</figcaption>
 </figure>
 
 #### Stage 3: materialising the domains
 
 Until now, each domain has been an ordinary expression.
-In the diagram above, two places read <code>D<sub>e.course, s.id</sub></code>, and each of them evaluates it, with <code>D<sub>s.id</sub></code> inside it.
-Nothing has computed a domain once for all its readers yet, and that is what kept the definition of <code>D<sub>e.course</sub></code> open in stage 2.
+In the diagram above, two places read $D_{\mathrm{e.course}, \mathrm{s.id}}$, and each of them evaluates it, with $D_{\mathrm{s.id}}$ inside it.
+Nothing has computed a domain once for all its readers yet, and that is what kept the definition of $D_{\mathrm{e.course}}$ open in stage 2.
 Once no dependent join is left, no rewrite will change a domain any more, so the last step materialises each one: it is computed once, and every other place that reads it gets a reference to that result.
 
 <figure>
@@ -170,24 +170,24 @@ Once no dependent join is left, no rewrite will change a domain any more, so the
 #### Stage 1: the inner dependent join
 
 Early materialisation has no separate third stage, because it materialises each domain in the stage that builds it.
-The inner pass builds the same domain, <code>D<sub>e.course</sub></code>, but materialises it at once.
-From here on its definition is frozen: it is one producer with the fixed schema `{e.course}`, and the second place that reads it holds a reference to it.
+The inner pass builds the same domain, $D_{\mathrm{e.course}}$, but materialises it at once.
+From here on its definition is frozen: it is one producer with the fixed schema $\{\mathrm{e.course}\}$, and the second place that reads it holds a reference to it.
 
 <figure>
   <div class="diagram">{{#include diagrams/bu1-early.svg}}</div>
-  <figcaption><b>Bottom-up after stage 1, early materialisation.</b> The same plan as with late materialisation, except that <code>D<sub>e.course</sub></code> is materialised.</figcaption>
+  <figcaption><b>Bottom-up after stage 1, early materialisation.</b> The same plan as with late materialisation, except that $D_{\mathrm{e.course}}$ is materialised.</figcaption>
 </figure>
 
 #### Stage 2: the outer dependent join
 
-The outer pass starts as with late materialisation: it moves the filter `e.sid = s.id` into the outer join's predicate, builds <code>D<sub>s.id</sub></code>, and pushes it down until it reaches <code>D<sub>e.course</sub></code>.
-This time the domain's definition is frozen: its readers were built against the schema `{e.course}`, so its columns can't change.
+The outer pass starts as with late materialisation: it moves the filter `e.sid = s.id` into the outer join's predicate, builds $D_{\mathrm{s.id}}$, and pushes it down until it reaches $D_{\mathrm{e.course}}$.
+This time the domain's definition is frozen: its readers were built against the schema $\{\mathrm{e.course}\}$, so its columns can't change.
 The rewriter binds `s.id` inside it and projects back to `e.course`: the 18 courses that any CS student sat.
-Where late materialisation widened the domain, early materialisation joins <code>D<sub>s.id</sub></code> in again next to every reader.
+Where late materialisation widened the domain, early materialisation joins $D_{\mathrm{s.id}}$ in again next to every reader.
 
 <figure>
   <div class="diagram">{{#include diagrams/bu2-early.svg}}</div>
-  <figcaption><b>Bottom-up after stage 2, early materialisation.</b> Where the late plan reads <code>D<sub>e.course, s.id</sub></code>, 18 pairs, this plan reads <code>D<sub>s.id</sub> × D<sub>e.course</sub></code>, which pairs each of the 6 CS students with each of the 18 courses: 108 pairs. Every operator above it carries the 108 pairs, and the join back to the 42 exam rows of <code>e</code> on <code>e.course</code> produces 216 rows, where the late plan's produces 36.</figcaption>
+  <figcaption><b>Bottom-up after stage 2, early materialisation.</b> Where the late plan reads $D_{\mathrm{e.course}, \mathrm{s.id}}$, 18 pairs, this plan reads $D_{\mathrm{s.id}} \times D_{\mathrm{e.course}}$, which pairs each of the 6 CS students with each of the 18 courses: 108 pairs. Every operator above it carries the 108 pairs, and the join back to the 42 exam rows of <code>e</code> on <code>e.course</code> produces 216 rows, where the late plan's produces 36.</figcaption>
 </figure>
 
 Keeping the domain's columns is correct, because a domain may be any duplicate-free superset of the bindings it supplies (Neumann 2024, Theorem 4.1).
@@ -200,14 +200,12 @@ The factor grows with the data: at a real university, with thousands of CS stude
 This is the 2025 algorithm.
 The 2024 formalization report shows that it is the same push-down rules applied from the outside in, plus one law for a domain that reaches a nested dependent join:
 
-```
-D ⋈dep (R1 ⋈dep R2)  ≡  (D ⋈dep R1) ⋈dep R2        (Neumann 2024, Lemma 4.18)
-```
+<div class="law"><span class="lname">Neumann 2024, Lemma 4.18</span><span class="lf">$D \bowtie^{\mathrm{dep}} (R_{1} \bowtie^{\mathrm{dep}} R_{2}) \equiv (D \bowtie^{\mathrm{dep}} R_{1}) \bowtie^{\mathrm{dep}} R_{2}$</span></div>
 
 ### Stage 1: the outer dependent join
 
-The outer pass builds <code>D<sub>s.id</sub></code> and pushes it into the right side.
-When it reaches the inner dependent join, it goes into that join's left side only, where it meets `exams e` like any leaf: <code>σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e)</code>.
+The outer pass builds $D_{\mathrm{s.id}}$ and pushes it into the right side.
+When it reaches the inner dependent join, it goes into that join's left side only, where it meets `exams e` like any leaf: $\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D_{\mathrm{s.id}} \times e)$.
 The inner join's left side now produces `s.id` itself.
 
 <figure>
@@ -217,7 +215,7 @@ The inner join's left side now produces `s.id` itself.
 
 ### Stage 2: the inner dependent join
 
-The inner domain is built from the new left side, so it has `s.id` as well as `e.course`: <code>D<sub>e.course, s.id</sub> = Π<sup>set</sup><sub>e.course, s.id</sub>(σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e))</code>, the 18 pairs of a CS student and a course they sat.
+The inner domain is built from the new left side, so it has `s.id` as well as `e.course`: $D_{\mathrm{e.course}, \mathrm{s.id}} = \Pi^{\mathrm{set}}_{\mathrm{e.course}, \mathrm{s.id}}(\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D_{\mathrm{s.id}} \times e))$, the 18 pairs of a CS student and a course they sat.
 It has no free attributes when it is built, so nothing later ever pushes another domain into it, and it can be materialised right away.
 
 <figure>
@@ -227,21 +225,21 @@ It has no free attributes when it is built, so nothing later ever pushes another
 
 ## Substitution
 
-In every plan so far, where a domain meets a subtree that doesn't read it, the push-down rules write a cross product `D × T`.
-An example is <code>σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e)</code> in top-down stage 1.
+In every plan so far, where a domain meets a subtree that doesn't read it, the push-down rules write a cross product $D \times T$.
+An example is $\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D_{\mathrm{s.id}} \times e)$ in top-down stage 1.
 *Substitution* replaces such a cross product with a map.
-When a filter above `T` declares each attribute of the domain equal to an attribute of `T`, the plan computes the domain's attribute from `T` instead, and keeps the filter: <code>σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e)</code> becomes <code>σ<sub>e.sid = s.id</sub>(χ<sub>s.id: e.sid</sub>(e))</code>.
+When a filter above $T$ declares each attribute of the domain equal to an attribute of $T$, the plan computes the domain's attribute from $T$ instead, and keeps the filter: $\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D_{\mathrm{s.id}} \times e)$ becomes $\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\chi_{\mathrm{s.id} : \mathrm{e.sid}}(e))$.
 The 2015 paper describes this (§3.3), and the 2025 paper finds the equal attributes with equivalence classes (§3.2).
 cod applies it with `Substitute::Always` wherever it can, without a cost decision.
 
-The map produces more than the domain: <code>χ<sub>s.id: e.sid</sub>(e)</code> gives an `s.id` for every exam, not only for the exams of CS students.
+The map produces more than the domain: $\chi_{\mathrm{s.id} : \mathrm{e.sid}}(e)$ gives an `s.id` for every exam, not only for the exams of CS students.
 That is allowed, because a domain may be any duplicate-free superset of the bindings it supplies (Neumann 2024, Theorem 4.1), and a join further up removes the extra rows.
 It also means that the plan below the map works on more rows: in the plans below, the inner domain holds the 36 pairs of every student and the courses they sat, where without substitution it held the 18 pairs of CS students.
 Whether to substitute is a cost decision.
 
 <figure>
   <div class="diagram">{{#include diagrams/td-subst.svg}}</div>
-  <figcaption><b>Top-down with substitution.</b> No cross product is left. <code>σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e)</code> became a map over <code>e</code>, and the cross product of the inner domain with <code>e2</code> became two maps over <code>e2</code>. <code>D<sub>s.id</sub></code> doesn't appear at all: the semi join with the CS students at the top removes the other students' rows. 736 rows.</figcaption>
+  <figcaption><b>Top-down with substitution.</b> No cross product is left. $\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D_{\mathrm{s.id}} \times e)$ became a map over <code>e</code>, and the cross product of the inner domain with <code>e2</code> became two maps over <code>e2</code>. $D_{\mathrm{s.id}}$ doesn't appear at all: the semi join with the CS students at the top removes the other students' rows. 736 rows.</figcaption>
 </figure>
 
 <figure>
@@ -251,7 +249,7 @@ Whether to substitute is a cost decision.
 
 <figure>
   <div class="diagram">{{#include diagrams/bu-early-subst.svg}}</div>
-  <figcaption><b>Bottom-up with early materialisation and substitution.</b> The cross product with <code>e2</code> under the group by became two maps, but <code>D<sub>s.id</sub> × D<sub>e.course</sub></code> stays. Substitution only replaces a cross product of a domain with a subtree that doesn't read it. This one comes from the rule for a frozen domain, which joins <code>D<sub>s.id</sub></code> in next to it. It is larger than without substitution, 144 pairs, because the frozen domain is now computed from every student's exams and holds all 24 courses. 1,541 rows.</figcaption>
+  <figcaption><b>Bottom-up with early materialisation and substitution.</b> The cross product with <code>e2</code> under the group by became two maps, but $D_{\mathrm{s.id}} \times D_{\mathrm{e.course}}$ stays. Substitution only replaces a cross product of a domain with a subtree that doesn't read it. This one comes from the rule for a frozen domain, which joins $D_{\mathrm{s.id}}$ in next to it. It is larger than without substitution, 144 pairs, because the frozen domain is now computed from every student's exams and holds all 24 courses. 1,541 rows.</figcaption>
 </figure>
 
 ## The work each plan does
@@ -265,11 +263,11 @@ A domain that isn't materialised counts at every place that reads it, because ea
 Small differences in the count say little; a difference of several times, or one that grows with the data, is what the count can show.
 
 The diagrams show the plans as the unnesting rules produce them.
-Where a domain meets a subtree that doesn't read it, the rules write a cross product, and leave the query's filter above it, as in <code>σ<sub>e.sid = s.id</sub>(D<sub>s.id</sub> × e)</code>.
+Where a domain meets a subtree that doesn't read it, the rules write a cross product, and leave the query's filter above it, as in $\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D_{\mathrm{s.id}} \times e)$.
 An engine doesn't compute that cross product: a later optimizer pass moves the filter into the join, which then produces only the 24 matching rows instead of 252.
 Before counting, cod runs such a pass, `eliminate_cross_join`, named after the DataFusion rule that does the same.
 It turns every filter directly on a cross product into a join.
-A cross product with no filter on it, such as <code>D<sub>s.id</sub> × D<sub>e.course</sub></code> in the early-materialisation plan, stays.
+A cross product with no filter on it, such as $D_{\mathrm{s.id}} \times D_{\mathrm{e.course}}$ in the early-materialisation plan, stays.
 
 | Plan | Rows, all nodes | Largest node | With substitution |
 |---|---:|---:|---:|
@@ -283,10 +281,10 @@ They differ in how they join the levels back together.
 Top-down joins the inner result to the exams of CS students on both `e.course` and `s.id`, which produces 24 rows.
 Bottom-up moved the filter `e.sid = s.id` into the outermost join's predicate, so its middle join matches on `e.course` alone and produces 36.
 Early materialisation produces about three times as many rows, 1,241.
-It carries the 108 pairs of <code>D<sub>s.id</sub> × D<sub>e.course</sub></code> through the count and into the join back to `exams e`, which produces 216 rows.
+It carries the 108 pairs of $D_{\mathrm{s.id}} \times D_{\mathrm{e.course}}$ through the count and into the join back to `exams e`, which produces 216 rows.
 
 With substitution, each plan produces more rows than without it: 705, 736 and 1,541.
-Substitution computes `s.id` from `e.sid` for every exam, so the plan below the maps works on the exams of all 12 students, where the join with <code>D<sub>s.id</sub></code> kept only those of the 6 CS students.
+Substitution computes `s.id` from `e.sid` for every exam, so the plan below the maps works on the exams of all 12 students, where the join with $D_{\mathrm{s.id}}$ kept only those of the 6 CS students.
 As the section on substitution says, the inner domain then holds 36 pairs instead of 18.
 On this data, with half the students in CS, joining with the domain looks cheaper than substituting; with fewer students in the domain it would look cheaper still, and with nearly all of them substitution could win.
 Whether to substitute is a cost decision, which cod doesn't make.
@@ -310,11 +308,11 @@ That is the problem the 2025 paper describes.
 
 <span class="tag hypothesis">Our reasoning</span>cod shows that the late-materialisation plan is correct and cheap.
 It doesn't show what producing it costs a real optimizer, because cod builds new nodes in every rewrite anyway and computes each node's attributes on demand.
-In an engine, widening <code>D<sub>e.course</sub></code> in stage 2 means changing the schema of a node that several places already read:
+In an engine, widening $D_{\mathrm{e.course}}$ in stage 2 means changing the schema of a node that several places already read:
 
-- **Rewrites stop being local.** With early materialisation, the rewriter handles each reader of <code>D<sub>e.course</sub></code> on its own: it puts <code>D<sub>s.id</sub> ×</code> next to the reference, and the reference's columns stay `{e.course}`.
-  With late materialisation, what every reader produces depends on one decision taken at the shared node: once it is widened to <code>D<sub>e.course, s.id</sub></code>, every reader produces `s.id` too.
-  Compare the two bottom-up stage 2 diagrams: late, both readers get <code>D<sub>e.course, s.id</sub></code>; early, each reader keeps <code>D<sub>e.course</sub></code> and gets its own cross product with <code>D<sub>s.id</sub></code>.
+- **Rewrites stop being local.** With early materialisation, the rewriter handles each reader of $D_{\mathrm{e.course}}$ on its own: it puts $D_{\mathrm{s.id}} \times$ next to the reference, and the reference's columns stay $\{\mathrm{e.course}\}$.
+  With late materialisation, what every reader produces depends on one decision taken at the shared node: once it is widened to $D_{\mathrm{e.course}, \mathrm{s.id}}$, every reader produces `s.id` too.
+  Compare the two bottom-up stage 2 diagrams: late, both readers get $D_{\mathrm{e.course}, \mathrm{s.id}}$; early, each reader keeps $D_{\mathrm{e.course}}$ and gets its own cross product with $D_{\mathrm{s.id}}$.
 - **All readers must get the same new node.** The rewriter reaches the shared node once per reader, and has to give each the same widened node.
   A reader it rewrote before deciding to widen has to be revisited.
   cod avoids this with a memo keyed by the shared node and the domain being pushed.
@@ -337,9 +335,9 @@ Neither the code nor the commit says why it chose this order.
 ## What we think Umbra and HyPer do
 
 <span class="tag source">From the papers</span>The 2015 algorithm is bottom-up and was built in HyPer.
-Its §3.2 recommends computing `D` once and, where possible, reading it from the hash table of the join that builds on the outer side.
+Its §3.2 recommends computing $D$ once and, where possible, reading it from the hash table of the join that builds on the outer side.
 The 2025 paper, evaluated on Umbra only, describes the cross product of two domains with nested dependent joins in §2.3.
-Its figure for the second pass keeps the inner domain as <code>Π<sub>T2.b</sub>(…)</code>, the counterpart of <code>Π<sub>e.course</sub></code> here, and joins the outer domain in again above it, which is the early-materialisation shape above.
+Its figure for the second pass keeps the inner domain as $\Pi_{\mathrm{T2.b}}(\ldots)$, the counterpart of $\Pi_{\mathrm{e.course}}$ here, and joins the outer domain in again above it, which is the early-materialisation shape above.
 The paper doesn't say why its engine keeps the inner domain's columns.
 It credits Sam Arch with reporting the problem.
 Its motivating query, `crash.sql`, has six nested dependent joins.
@@ -347,10 +345,10 @@ Its motivating query, `crash.sql`, has six nested dependent joins.
 <span class="tag hypothesis">Hypothesis</span>The engine materialises each domain as soon as its dependent join is unnested, so a later pass can't widen it.
 Several reasonable choices lead there, each our inference and none checked in Umbra or HyPer:
 
-- Computing `D` once, or reading it from a join's hash table, turns `D` from an expression into an object tied to a physical join and its input.
+- Computing $D$ once, or reading it from a join's hash table, turns $D$ from an expression into an object tied to a physical join and its input.
 - Translating SQL recursively finishes the innermost subquery first, so bottom-up is the natural order for a translator.
-- Plan nodes that store resolved column references make adding a column to a finished, shared node an awkward rewrite, so crossing it with `D` is the easy and correct option.
-- If plan nodes can't be shared, the only way for several places to read one `D` during the rewrite is a reference to a materialised producer with a fixed schema.
+- Plan nodes that store resolved column references make adding a column to a finished, shared node an awkward rewrite, so crossing it with $D$ is the easy and correct option.
+- If plan nodes can't be shared, the only way for several places to read one $D$ during the rewrite is a reference to a materialised producer with a fixed schema.
   That is early materialisation.
   We don't know how Umbra represents its plans.
 
@@ -362,7 +360,7 @@ Only the paper's author or Umbra's code can confirm or refute the hypothesis.
 
 ## Sources
 
-- T. Neumann and A. Kemper, *Unnesting Arbitrary Queries*, BTW 2015: the bottom-up algorithm, the push-down rules, and computing `D` once (§3.2).
+- T. Neumann and A. Kemper, *Unnesting Arbitrary Queries*, BTW 2015: the bottom-up algorithm, the push-down rules, and computing $D$ once (§3.2).
 - T. Neumann, *A Formalization of Top-Down Unnesting*, 2024: a domain may be a superset (Theorem 4.1), substitution (Lemma 4.2), nested dependent joins (Lemma 4.18), and the top-down algorithm as push-down rules (§5).
 - T. Neumann, *Improving Unnesting of Complex Queries*, BTW 2025: the cross product (§2.3), the top-down algorithm and equivalence classes (§3), evaluation on Umbra (§5).
 - DuckDB's source, read on 21 December 2026 at commit `7a68f04` and the tags v2.0.1 and v1.5.6: `flatten_dependent_join.cpp`, `delim_join_cte_rewriter.cpp` and `plan_subquery.cpp`.
