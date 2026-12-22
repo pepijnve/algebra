@@ -15,7 +15,7 @@
 - [More kinds of join (⋉ ▷ ⟕)](more-joins.md)
 - [Correlated subqueries](subqueries.md)
 - [Simple unnesting](simple-unnesting.md)
-- [General unnesting](general-unnesting.md)
+- [The domain D](general-unnesting.md)
 - [Unnesting through joins](unnesting-joins.md)
 - [Nesting deeper](nesting-deeper.md)
 - [DataFusion](datafusion.md)

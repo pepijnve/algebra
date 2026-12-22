@@ -104,8 +104,13 @@ pub fn cost(rel: &Rel) -> usize {
 /// students(id, name, major), adapted from the 2015 paper's running example,
 /// with only the columns the book reads. Includes a student with a NULL id.
 pub fn students() -> Rel {
+    students_as("s")
+}
+
+/// The same students under another alias, e.g. `t` for a subquery.
+pub fn students_as(alias: &str) -> Rel {
     scan(
-        "s",
+        alias,
         &["id", "name", "major"],
         vec![
             row![1, "Ann", "CS"],

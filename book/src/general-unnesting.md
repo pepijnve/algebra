@@ -1,61 +1,204 @@
-# General unnesting
+# The domain D
 
-When pull-up isn't enough, the 2015 algorithm builds on two observations.
-First, the subquery doesn't need to run once per outer *row*, only once per distinct *value of its free variables*.
-Second, because that set of values has no duplicates, a set of laws becomes valid that pushes the dependent join down into the subquery until it disappears.
+Chapter 13 ended with the introduction's `count(*)` query, which predicate pull-up can't unnest:
 
-## Step 1: introduce the domain D
+```sql
+SELECT s.name FROM students s
+WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0
+```
 
-Neumann calls this set of values the *domain* $D$ [[Neumann and Kemper 2015, §3.2](bibliography.md#ref-neumann2015)], in the same sense as chapter 2: the values the subquery can be asked about.
-It holds the distinct values of the left side's attributes that the subquery reads:
+As a dependent join, the subquery becomes the right side.
+Its count becomes an attribute $n$, which the outer query filters on:
 
-<!-- REVIEW: Misleading analogy: in chapter 2 the domain is the set of all values an algebra works with (all integers).
-Neumann's D is the specific bindings that occur in L. Drop the analogy, or say that the word is used differently here. -->
+<div class="f">$\Pi_{\mathrm{s.name}}(\sigma_{n = 0}(\mathrm{students} \bowtie^{\mathrm{dep}} \Gamma_{\emptyset; n:\mathrm{count}(\text{*})}(\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}))))$</div>
+
+{{#include diagrams/count-query.svg}}
+
+The query returns Cid and Dee, the two students without exams.
+The filter on `s.id` sits below the $\Gamma$, where the count needs it.
+This chapter unnests the query with a technique from Neumann and Kemper's 2015 paper that doesn't need to move the filter.
+Instead, it moves the dependent join down, past the $\Gamma$ and the filter, to the scan of `exams`, where the dependency ends.
+
+## The domain
+
+The right side reads only some attributes of a left row: here only `s.id`, not `s.name` or `s.major`.
+Two left rows with the same `s.id` get the same result from the right side.
+Neumann and Kemper call the distinct values of those attributes the *domain* $D$ [[Neumann and Kemper 2015, §3.2](bibliography.md#ref-neumann2015)]:
 
 <div class="law"><span class="lf">$D \coloneqq \Pi^{\mathrm{set}}_{F(R) \cap A(L)}(L)$</span></div>
 
-<div class="law"><span class="lf">$L \bowtie^{\mathrm{dep}}_{p} R \equiv L \bowtie_{p \land \mathrm{natural}\ D} (D \bowtie^{\mathrm{dep}} R)$</span></div>
+$F(R) \cap A(L)$ is the set of free variables of $R$ that the left side binds.
+For the count query, that's $\{\mathrm{s.id}\}$.
+$D$ is then $\Pi^{\mathrm{set}}_{\mathrm{s.id}}(\mathrm{students})$: the four values 1, 2, 3 and NULL.
 
-Read the right-hand side as: evaluate the subquery once for every value in $D$, then join the results back to $L$ on $D$'s attributes.
-The result is the same as before, because a left row $l$ only influences the subquery through its values for $D$'s attributes.
-The subquery result computed for those values is therefore exactly the result the original dependent join would have computed for $l$.
-*natural $D$* means "join on the attributes of $D$, which occur on both sides".
-It uses IS semantics, so a NULL outer key finds its own subquery result.
-Without that, Dee, with her NULL id, would disappear.
-In the library, these attributes go in the join's `natural` field, and `combine` compares them with Rust's `==`, where `Null == Null`.
+The dependent join can evaluate its right side once for every value in $D$, rather than once for every left row, and join each left row to the result for its value:
 
-## Step 2: push the dependent join down until it disappears
+<div class="law"><span class="lname">introduce the domain</span><span class="lf">$L \bowtie^{\mathrm{dep}}_{p} R \equiv L \bowtie_{p \land \mathrm{natural}\ D} (D \bowtie^{\mathrm{dep}} R)$</span><span class="cond">with $D \coloneqq \Pi^{\mathrm{set}}_{F(R) \cap A(L)}(L)$</span></div>
 
-The new dependent join $D \bowtie^{\mathrm{dep}} R$ still runs $R$ once per value, but now it can be moved down into $R$, one operator at a time.
-When it reaches a subtree that doesn't read $D$'s attributes, it becomes a plain cross product and the dependency is gone.
-Each step uses one of these laws:
+$\mathrm{natural}\ D$ is a predicate that holds when the left row and the right row have the same values for the attributes of $D$.
+Both sides have these attributes: the left side because $D$ comes from it, the right side because $D \bowtie^{\mathrm{dep}} R$ keeps the attributes of $D$.
+The comparison uses IS semantics, from chapter 6, so NULL equals NULL.
+In `cod`, a join's `natural` field holds these attributes.
 
-<div class="laws">
-<div class="law"><span class="lf">$D \bowtie^{\mathrm{dep}} T \equiv D \times T$</span><span class="cond">if $F(T) \cap A(D) = \emptyset$</span></div>
-<div class="law"><span class="lf">$D \bowtie^{\mathrm{dep}} \sigma_{p}(T) \equiv \sigma_{p}(D \bowtie^{\mathrm{dep}} T)$</span></div>
-<div class="law"><span class="lf">$D \bowtie^{\mathrm{dep}} \chi_{a:e}(T) \equiv \chi_{a:e}(D \bowtie^{\mathrm{dep}} T)$</span></div>
-<div class="law"><span class="lf">$D \bowtie^{\mathrm{dep}} \Pi_{A}(T) \equiv \Pi_{A \cup A(D)}(D \bowtie^{\mathrm{dep}} T)$</span></div>
-<div class="law"><span class="lf">$D \bowtie^{\mathrm{dep}} \Gamma_{A; a:f}(T) \equiv \Gamma_{A \cup A(D); a:f}(D \bowtie^{\mathrm{dep}} T)$</span><span class="cond">if $A \neq \emptyset$</span></div>
+Count copies.
+Take a left row $l$, and write $d$ for its values of the attributes of $D$.
+$R(l)$ reads nothing else of $l$, so it's the same bag as $R(d)$.
+On the right-hand side, $D$ contains $d$ once, so $D \bowtie^{\mathrm{dep}} R$ contains $d \circ r$ for each row $r$ of $R(d)$, as many times as $r$ is in $R(d)$.
+$\mathrm{natural}\ D$ pairs $l$ with exactly those rows, so $l$ gets the same matches on both sides, and the same output.
+
+Follow Dee.
+Her id is NULL.
+$\Pi^{\mathrm{set}}$ keeps one NULL, so $D$ contains NULL, and $D \bowtie^{\mathrm{dep}} R$ contains the count for NULL.
+With IS semantics, $\mathrm{natural}\ D$ pairs Dee with that row.
+With $\mathrm{s.id} = \mathrm{s.id}$ in its place, the comparison would be unknown, so Dee would have no match.
+
+The law needs the set projection.
+With $\Pi$ instead, $D$ would contain a value once for every left row that has it.
+The join on $\mathrm{natural}\ D$ would then pair $l$ with each row of $R(d)$ that many times.
+For `s.id`, this makes no difference, because `s.id` is a key of `students`, so $\Pi_{\mathrm{s.id}}$ has no duplicates.
+Take instead a subquery that returns, for each student, the students with the same major.
+Ann and Dee both study CS, so $\Pi_{\mathrm{s.major}}(\mathrm{students})$ contains CS twice.
+With that $D$, Ann and Dee each get both of their rows twice.
+A test checks this.
+
+The same idea is older than Neumann and Kemper's paper.
+IBM's DB2 used *magic sets* to speed up correlated subqueries: it computed the distinct values of the outer attributes first, and used them to restrict the subquery's input.
+That's close to the join with $D$ here.
+Neumann points out the difference: magic sets make the subquery faster, but they don't remove the dependent join.
+
+<!-- REVIEW: Proposed citations for the magic sets paragraph, not yet added, for the author to confirm.
+[Neumann 2025, §6]: "The magic set based technique from IBM [Se96] can be used to tackle the runtime aspect of dependent joins by introducing semi joins with the domain of the outer bindings, conceptually similar to the join with 𝐷 in our approach. While this helps to speed up query processing, that paper does not provide a mechanism to fully eliminate dependent joins."
+[Neumann and Kemper 2015, §6]: "Our side-ways information passing optimization ... resembles the magic set transformations that were described by Seshadri et al [SHP+ 96] in the context of the IBM DB2 system."
+Citing Seshadri et al. 1996 directly needs a bibliography entry; the paragraph only claims what Neumann's papers say about it. -->
+
+## Pushing D down
+
+The new dependent join $D \bowtie^{\mathrm{dep}} R$ still evaluates $R$ once for every value of $D$.
+Its left side, though, is $D$ and nothing else, so laws can move it down into $R$ one operator at a time.
+Where it reaches an expression that doesn't read the attributes of $D$, it becomes a regular join, by the trivial dependent join law from chapter 13.
+The join predicate is true, so that's a cross product:
+
+<div class="law"><span class="lname">trivial dependent join</span><span class="lf">$D \bowtie^{\mathrm{dep}} T \equiv D \times T$</span><span class="cond">if $F(T) \cap A(D) = \emptyset$</span></div>
+
+The count query needs two more laws, one for $\sigma$ and one for $\Gamma_{\emptyset}$.
+A selection filters rows one at a time, so it can filter before or after they are paired with $D$:
+
+<div class="law"><span class="lname">filter below D</span><span class="lf">$D \bowtie^{\mathrm{dep}} \sigma_{p}(T) \equiv \sigma_{p}(D \bowtie^{\mathrm{dep}} T)$</span></div>
+
+On the left, $p$ reads the free variables of $T$ from $d$, and the other attributes from a row $t$ of $T(d)$.
+On the right, $p$ reads all of them from $d \circ t$, which holds the same values.
+Each pair $d \circ t$ is kept on one side if and only if it's kept on the other.
+
+For the count query, the law turns $D \bowtie^{\mathrm{dep}} \sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams})$ into $\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D \bowtie^{\mathrm{dep}} \mathrm{exams})$.
+`exams` reads nothing of $D$, so the trivial dependent join law makes that $\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D \times \mathrm{exams})$.
+That leaves the $\Gamma$.
+
+## Grouping by the domain
+
+$\Gamma_{\emptyset; n:\mathrm{count}(\text{*})}$ counts all rows of its input.
+Below $D$, the input holds the rows for every value of $D$ at once, so the count has to be per value.
+Grouping by the attributes of $D$ does that.
+It's also the step that the introduction's `GROUP BY` rewrite takes.
+The step is incorrect:
+
+<div class="f">$D \bowtie^{\mathrm{dep}} \Gamma_{\emptyset; a:f}(T) \not\equiv \Gamma_{A(D); a:f}(D \bowtie^{\mathrm{dep}} T)$</div>
+
+The two sides agree on every value $d$ that has rows in $T(d)$.
+For such a value, the group of $d$ on the right holds the rows of $T(d)$, so the aggregate is the same on both sides.
+It fails for a value without rows.
+Follow Cid, with id 3.
+On the left, $T(3)$ is empty, so $\Gamma_{\emptyset}$ returns $[n: 0]$, the case of the definition in chapter 10.
+On the right, no row has the value 3, so there's no group for 3 and no row.
+Chapter 10 showed the same failure for the single group law, which needs $T$ to be non-empty.
+
+The introduction's rewrite counts the exams per `e.sid` and joins the counts to the students on `s.id = e.sid`.
+Cid and Dee have no count to join with, so the join drops them.
+The rewrite returns nobody, where the query returns Cid and Dee.
+That answers the introduction's question: the two queries don't return the same students.
+This mistake is known as the *count bug*.
+
+<!-- REVIEW: Proposed citation for the count bug, not yet added, for the author to confirm.
+[Neumann 2025, §6]: "Famously, the original rules proposed by Kim contained the count bug, which led to wrong results for empty inputs. This was corrected by Kiessling [Ki85]."
+The previous version of the book also mentioned Ganski and Wong 1987, as cited by DataFusion; that needs its own source. -->
+
+The correct law keeps every value of $D$ with a left outer join from chapter 11.
+Where a value has no group, it uses $f(\emptyset)$, the aggregate's value on no rows from chapter 10:
+
+<div class="law"><span class="lname">aggregate below D</span><span class="lf">$D \bowtie^{\mathrm{dep}} \Gamma_{\emptyset; a:f}(T) \equiv \Pi_{A(D) \cup \{a\}}(\chi_{a : \mathrm{coalesce}(a', f(\emptyset))}(D \leftouterjoin_{\mathrm{natural}\ D} \Gamma_{A(D); a':f}(D \bowtie^{\mathrm{dep}} T)))$</span></div>
+
+Read it from the inside out.
+$\Gamma_{A(D); a':f}$ is the right side of the incorrect rewrite, with the aggregate under a temporary name $a'$.
+The left outer join from $D$ keeps each value of $D$ that has no group, with $a'$ padded with NULL.
+$\mathrm{coalesce}(x, y)$ is $x$ unless $x$ is NULL, and $y$ otherwise, like SQL's `COALESCE`.
+The map computes $a$ as $a'$, or as $f(\emptyset)$ where $a'$ is padding.
+The projection drops $a'$.
+
+Follow Cid again.
+The grouping has no group for 3, so the outer join pads Cid's value: $[\mathrm{s.id}: 3, n': \mathrm{NULL}]$.
+The map computes $n$ as $\mathrm{coalesce}(\mathrm{NULL}, 0)$, which is 0, as on the left side.
+Dee's NULL gets no group either, because $\mathrm{e.sid} = \mathrm{s.id}$ is unknown for every exam when `s.id` is NULL, so her count is 0 too.
+
+The padding is NULL, not $f(\emptyset)$, which is why the map is needed.
+For `count`, $f(\emptyset)$ is 0.
+For `sum`, `min` and `max`, $f(\emptyset)$ is NULL, so the padding is already correct.
+For those, the map in `cod` copies $a'$ to $a$ unchanged.
+
+## Example
+
+`decorrelate` applies the laws of this chapter to the count query.
+First, introduce the domain turns the dependent join into $\mathrm{students} \bowtie_{\mathrm{natural}\ D} (D \bowtie^{\mathrm{dep}} R)$, where $R$ is the subquery.
+The other laws then push $D$ down into $R$:
+
+<div class="ladders one">
+<div class="ladder">
+<ol>
+<li><span class="ex">$D \bowtie^{\mathrm{dep}} \Gamma_{\emptyset; n:\mathrm{count}(\text{*})}(\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}))$</span><span class="why">start</span></li>
+<li><span class="ex">$\ldots\ \Gamma_{\mathrm{s.id}; n':\mathrm{count}(\text{*})}(D \bowtie^{\mathrm{dep}} \sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}))$</span><span class="why">aggregate below D</span></li>
+<li><span class="ex">$\ldots\ \Gamma_{\mathrm{s.id}; n':\mathrm{count}(\text{*})}(\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D \bowtie^{\mathrm{dep}} \mathrm{exams}))$</span><span class="why">filter below D</span></li>
+<li><span class="ex">$\ldots\ \Gamma_{\mathrm{s.id}; n':\mathrm{count}(\text{*})}(\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(D \times \mathrm{exams}))$</span><span class="why">trivial dependent join</span></li>
+</ol>
+</div>
 </div>
 
-The first law is the trivial dependent join from chapter 13.
-$\sigma$ and $\chi$ work on each row by itself, so it makes no difference whether they run before or after the rows are paired with $D$.
-$\Pi$ has to keep $D$'s attributes, or the later join back on $D$ would have nothing to join on.
-$\Gamma$ has to add $D$'s attributes to its grouping, so that each value of $D$ gets its own groups.
-Its condition $A \neq \emptyset$ excludes the aggregate without `GROUP BY`, which gets its own law below.
+The $\ldots$ stands for the projection, map and outer join from $D$ that the aggregate below D law puts above the grouping.
+With them, and with $\Pi_{\mathrm{s.name}}$ and $\sigma_{n = 0}$ above the join, the result is:
 
-<!-- REVIEW: Too compressed: seven push-down laws get one paragraph of explanation between them.
-The semi, anti and outer join cases are one sentence, with no law written out.
-Ideas: give each law a tiny example with a concrete D such as {1, 2, NULL}, write out the laws for the other join kinds, and consider splitting the chapter (step 1 and the easy laws, then joins and the count bug).
-The count-bug example below could be shown as a step-by-step derivation, like chapter 9. -->
+{{#include diagrams/count-decorrelated.svg}}
 
-The code reads almost exactly like the laws.
+```rust
+let flat = decorrelate(&nested);
+assert!(!contains_dependent_join(&flat));
+assert_equivalent(&nested, &flat); // Cid and Dee
+```
+
+$D$ appears twice in the tree: in the outer join and in the cross product with `exams`.
+Both places read the same domain node, which `cod` builds with `domain(set_project(...))`.
+The tree draws it as $D_1$ the first time, and as $\rightarrow D_1$, a reference to the first, the second time.
+Each place still computes $D$ from `students`.
+An implementation can compute $D$ once and let both places read the result.
+`materialise` rewrites an expression that way.
+
+## In Rust
+
+`unnest_dependent_join` from chapter 13 tries predicate pull-up first.
+When the right side still reads the left side after that, it introduces the domain and pushes it down:
+
+```rust
+// 2. General unnesting: introduce D and push it down.
+let d_attrs: Attrs = right.free().intersection(&outer).cloned().collect();
+let d = domain(set_project(dj.left.clone(), d_attrs.clone()));
+let mut natural = dj.natural.clone();
+natural.extend(d_attrs);                      // natural D
+let right = push_down(&d, &right);            // D ⋈dep R
+join_with(dj.kind.clone(), dj.left.clone(), right, pred, natural)
+```
+
+`push_down` applies the laws of this chapter, and of the next one, one operator at a time.
 `downcast::<Select>(t)` returns the node as a `Select` if it is one:
 
 ```rust
 pub fn push_down(d: &Rel, t: &Rel) -> Rel {
     let da = d.attrs();
-
     // D ⋈dep T  ≡  D × T                          if F(T) ∩ A(D) = ∅
     if !depends_on(t, &da) {
         return join(d.clone(), t.clone(), Expr::always());
@@ -64,86 +207,45 @@ pub fn push_down(d: &Rel, t: &Rel) -> Rel {
     if let Some(s) = downcast::<Select>(t) {
         return select(push_down(d, &s.input), s.pred.clone());
     }
-    // D ⋈dep χ_{a:e}(T)  ≡  χ_{a:e}(D ⋈dep T)
-    if let Some(m) = downcast::<Map>(t) {
-        return map(push_down(d, &m.input), &m.name, m.expr.clone());
+    if let Some(g) = downcast::<GroupBy>(t) {
+        let input = push_down(d, &g.input);
+        return if g.group.is_empty() {
+            push_down_scalar_aggregate(d, input, &g.aggs)
+        } else {
+            // ... the next chapter
+        };
     }
-    // ... Π, Γ and the join rules, each a few lines
+    // ... the next chapter
 }
 ```
 
-## The count bug, and its fix
+`push_down_scalar_aggregate` builds the right side of the aggregate below D law.
+`regroup` is `group_by` for aggregates whose names are `String`s.
+`empty_value()` returns $f(\emptyset)$:
 
-One law is missing from the list: $\Gamma$ with an empty group list, the aggregate without `GROUP BY`.
-$\Gamma_{\emptyset}$ returns one row even for an empty input, but grouping by $A(D)$ returns nothing for a value of $D$ with no input rows.
-That value would silently go missing.
-For `count`, it should have produced 0.
-The fix is a left outer join from $D$, which keeps every value of $D$, then replacing the NULL padding with $f(\emptyset)$:
-
-<div class="law"><span class="lf">$D \bowtie^{\mathrm{dep}} \Gamma_{\emptyset; a:f}(T) \equiv \Pi_{A(D), a}(\chi_{a : \mathrm{coalesce}(a', f(\emptyset))}(D \leftouterjoin_{\mathrm{natural}\ D} \Gamma_{A(D); a':f}(D \bowtie^{\mathrm{dep}} T)))$</span></div>
-
-Read the law from the inside out.
-$\Gamma_{A(D); a':f}$ computes the aggregate per value of $D$, under a temporary name $a'$.
-The left outer join $\leftouterjoin$ from $D$ keeps the values of $D$ that have no group, with $a'$ set to NULL.
-$\chi$ then computes $a$ as `coalesce(a′, f(∅))`, which is $a'$ unless it's NULL, and $f(\emptyset)$ otherwise.
-Finally, $\Pi$ drops $a'$.
-
-Here's the count query from the end of chapter 13, before and after `decorrelate`:
-
-<div class="two">
-
-<div class="code out">
-<div class="lab">Before</div>
-
-```text
-Π[s.name]
-  σ[n = 0]
-    ⋈dep[true]
-      scan s
-      Γ[; n: count(*)]    F={s.id}
-        σ[e.sid = s.id]    F={s.id}
-          scan e
+```rust
+fn push_down_scalar_aggregate(d: &Rel, pushed_input: Rel,
+                              aggs: &[(String, Agg)]) -> Rel {
+    let da = d.attrs();
+    let tmp = |n: &str| format!("{n}'");
+    let tmp_aggs: Vec<_> =
+        aggs.iter().map(|(n, f)| (tmp(n), f.clone())).collect();
+    // Γ_{A(D); a':f}(D ⋈dep T)
+    let grouped = regroup(pushed_input, da.clone(), &tmp_aggs);
+    // D ⟕_{natural D} ...
+    let mut rel = join_with(JoinKind::LeftOuter, d.clone(), grouped,
+                            Expr::always(), da.clone());
+    let mut keep = da;
+    for (n, f) in aggs {
+        // χ_{a: coalesce(a', f(∅))}
+        let padded = col(&tmp(n));
+        let fixed = match f.empty_value() {
+            Value::Null => padded, // NULL padding is already right
+            v => padded.coalesce(Expr::Lit(v)),
+        };
+        rel = map(rel, n, fixed);
+        keep.insert(n.clone());
+    }
+    project(rel, keep) // Π_{A(D) ∪ {a}}
+}
 ```
-
-</div>
-
-<div class="code out">
-<div class="lab">After</div>
-
-```text
-Π[s.name]
-  σ[n = 0]
-    ⋈[true; natural s.id]
-      scan s
-      Π[n, s.id]
-        χ[n: COALESCE(n', 0)]
-          ⟕[true; natural s.id]
-            domain#1
-              Π_set[s.id]
-                scan s
-            Γ[s.id; n': count(*)]
-              σ[e.sid = s.id]
-                ⋈[true]
-                  domain#1
-                    Π_set[s.id]
-                      scan s
-                  scan e
-```
-
-</div>
-
-</div>
-
-Both plans return Cid and Dee.
-Cid has no exams.
-Dee's id is NULL, so `e.sid = s.id` never holds for her and her count is 0 as well.
-Each piece of the "after" plan comes from one law: $D = \Pi^{\mathrm{set}}_{\mathrm{s.id}}(\mathrm{students})$ from step 1, pushed through $\sigma$, then the $\Gamma_{\emptyset}$ law, and finally $D \times \mathrm{exams}$ where the dependency ends.
-The library's tests also check that the $\Gamma_{\emptyset}$ law is needed: if it's replaced by the ordinary $\Gamma$ law, the count-bug tests fail.
-
-`explain_short` prints $D$ as `domain#1`, with the plan that computes it below.
-$D$ appears twice in the "after" plan: in the left outer join and in the cross product with `exams`.
-The number shows that both places read the same domain.
-Each place still computes it from `scan s`.
-Computing it once and letting both places read the result is a choice an implementation can make.
-The library's `materialise` rewrites a plan that way: it replaces both places with one node that computes $D$ once.
-

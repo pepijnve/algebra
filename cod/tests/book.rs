@@ -589,27 +589,81 @@ fn simple_unnesting() {
     );
 }
 
-#[test]
-fn count_bug() {
-    // SELECT s.name FROM students s
-    // WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0
-    let sub = group_by(
+/// `SELECT s.name FROM students s
+///  WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0`,
+/// with the outer query on top of `join`, the join of `students` with the
+/// subquery.
+fn count_query(join: Rel) -> Rel {
+    project(select(join, col("n").eq(lit(0))), attrs(&["s.name"]))
+}
+
+fn count_subquery() -> Rel {
+    group_by(
         select(exams(), col("e.sid").eq(col("s.id"))),
         attrs(&[]),
         vec![("n", Agg::CountStar)],
-    );
-    let nested = project(
-        select(
-            dep_join(students(), sub, Expr::always()),
-            col("n").eq(lit(0)),
-        ),
-        attrs(&["s.name"]),
-    );
-    print!("{}", explain_short(&nested));
+    )
+}
+
+#[test]
+fn count_bug() {
+    let nested = count_query(dep_join(students(), count_subquery(), Expr::always()));
     let flat = decorrelate(&nested);
-    print!("{}", explain_short(&flat));
+    assert!(!contains_dependent_join(&flat));
     assert_equivalent(&nested, &flat);
-    print!("{}", show(&bag(&flat)));
+    assert_eq!(bag(&flat), names(&["Cid", "Dee"]));
+}
+
+#[test]
+fn count_bug_tempting_law() {
+    // D ⋈dep Γ_{∅; n: count(*)}(T)  ≢  Γ_{A(D); n: count(*)}(D ⋈dep T)
+    let nested = count_query(dep_join(students(), count_subquery(), Expr::always()));
+    let d = domain(set_project(students(), attrs(&["s.id"])));
+    let counts = group_by(
+        push_down(&d, &select(exams(), col("e.sid").eq(col("s.id")))),
+        attrs(&["s.id"]),
+        vec![("n", Agg::CountStar)],
+    );
+    let natural = attrs(&["s.id"]);
+    let tempting = count_query(join_with(
+        JoinKind::Inner,
+        students(),
+        counts,
+        Expr::always(),
+        natural,
+    ));
+    let diff = assert_not_equivalent(&nested, &tempting);
+    assert_eq!(
+        diff,
+        BagDifference {
+            only_lhs: names(&["Cid", "Dee"]),
+            only_rhs: vec![]
+        }
+    );
+}
+
+#[test]
+fn law_introduce_the_domain_needs_a_set() {
+    // For each student, the students with the same major.
+    let same_major = select(students_as("t"), col("t.major").eq(col("s.major")));
+    let nested = dep_join(students(), same_major.clone(), Expr::always());
+    let with_d = |d: Rel| {
+        join_with(
+            JoinKind::Inner,
+            students(),
+            push_down(&d, &same_major),
+            Expr::always(),
+            attrs(&["s.major"]),
+        )
+    };
+    assert_equivalent(
+        &nested,
+        &with_d(set_project(students(), attrs(&["s.major"]))),
+    );
+    let diff = assert_not_equivalent(&nested, &with_d(project(students(), attrs(&["s.major"]))));
+    // Ann and Dee study CS: each of their two rows appears twice.
+    assert_eq!(diff.only_lhs, vec![]);
+    assert_eq!(diff.only_rhs.len(), 4);
 }
 
 #[test]

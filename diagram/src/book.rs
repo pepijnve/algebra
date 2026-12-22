@@ -20,6 +20,11 @@ pub fn diagrams() -> Vec<(&'static str, Tree)> {
         ("rewrite-start", book_tree(&rewrite_start())),
         ("rewrite-end", book_tree(&rewrite_end())),
         ("subqueries-exists", book_tree(&exists_query())),
+        ("count-query", book_tree(&count_query())),
+        (
+            "count-decorrelated",
+            book_tree(&decorrelate(&count_query())),
+        ),
         ("q1", Tree::of(&q1)),
         ("q1-decorrelated", Tree::of(&decorrelate(&q1))),
     ]
@@ -143,4 +148,26 @@ fn rewrite_end() -> Rel {
 fn exists_query() -> Rel {
     let body = select(exams(), col("e.sid").eq(col("s.id")));
     dep_semi_join(students(), body, Expr::always())
+}
+
+/// The `count(*)` query of the introduction, which the chapter "The domain"
+/// unnests:
+///
+/// ```sql
+/// SELECT s.name FROM students s
+/// WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0
+/// ```
+fn count_query() -> Rel {
+    let sub = group_by(
+        select(exams(), col("e.sid").eq(col("s.id"))),
+        attrs(&[]),
+        vec![("n", Agg::CountStar)],
+    );
+    project(
+        select(
+            dep_join(students(), sub, Expr::always()),
+            col("n").eq(lit(0)),
+        ),
+        attrs(&["s.name"]),
+    )
 }

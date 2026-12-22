@@ -181,8 +181,6 @@ Does it return the same students?
 We'll leave that question unanswered for now.
 Chapter 14 comes back to it.
 
-<!-- REVIEW: Forward reference: chapter 14 explains the count bug for its own rewrite, not for this GROUP BY query. Step 4 of the refocus plan makes it the tempting mistake and answers this question there. -->
-
 ## Neumann's unnesting papers
 
 The `IN` query needed only one law, because its subquery can be run on its own.
