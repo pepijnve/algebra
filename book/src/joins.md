@@ -51,7 +51,7 @@ Ann's DB exam has two copies in `exams`, and each copy pairs with Ann, so two of
 
 Write $L \bowtie_{p} R$ for the join of $L$ and $R$ on the predicate $p$.
 The result has the attributes of both sides, $A(L) \cup A(R)$.
-The definition uses the form of set-builder notation with two sources from [chapter 3](notation.md#set-builder-notation), and the tuple concatenation $\circ$ from [chapter 7](map.md):
+The definition uses the form of set-builder notation with two sources from "[Set-builder notation](notation.md#set-builder-notation)" in chapter 3, and the tuple concatenation $\circ$ from [chapter 7](map.md):
 
 <div class="law"><span class="lf">$L \bowtie_{p} R \coloneqq \{ l \circ r \mid l \in L, r \in R, p(l \circ r) \}$</span></div>
 

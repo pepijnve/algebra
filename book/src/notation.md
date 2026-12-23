@@ -48,7 +48,7 @@ Mathematics calls it a *predicate*.
 In Rust terms, it's a function that returns a `bool`.
 In SQL, a comparison with NULL is neither true nor false.
 A SQL condition is therefore closer to a function that returns an `Option<bool>`, with `None` for that third case.
-[Chapter 5](selection.md#filters-and-null) comes back to conditions with NULL.
+"[Filters and NULL](selection.md#filters-and-null)" in chapter 5 comes back to conditions with NULL.
 
 | Notation    | Meaning                           | Example                                                    |
 |-------------|-----------------------------------|------------------------------------------------------------|

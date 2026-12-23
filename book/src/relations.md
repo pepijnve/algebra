@@ -353,7 +353,7 @@ In Rust, the helpers `students()` and `exams()` return the renamed tables.
 
 Two expressions are *equivalent* when they produce the same bag of rows whatever data is in the tables they read.
 The algebra writes $T_{1} \equiv T_{2}$.
-Equivalence is stated with the multiplicity from [chapter 3](notation.md#collections).
+Equivalence is stated with the multiplicity from "[Collections](notation.md#collections)" in chapter 3.
 The multiplicity $m_{T}(t)$ is the number of copies of the tuple $t$ in $T$, or 0 if $t$ isn't in $T$.
 $T_{1} \equiv T_{2}$ means that $m_{T_{1}}(t) = m_{T_{2}}(t)$ for every possible tuple $t$, not only for the tuples in $T_{1}$.
 A tuple that appears on one side only has multiplicity 0 on the other, so the equation fails for it.

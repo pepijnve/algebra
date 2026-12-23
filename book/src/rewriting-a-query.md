@@ -25,7 +25,7 @@ The `WHERE` clause is one selection on top of it, and the `SELECT` list is a pro
 
 <div class="f">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid} \land \mathrm{s.major} = \str{CS} \land \mathrm{e.grade} < 3}(\mathrm{students} \times \mathrm{exams}))$</div>
 
-As a tree, as [chapter 3](notation.md#reading-nested-formulas-and-trees) showed how to read one:
+As a tree, which "[Reading nested formulas and trees](notation.md#reading-nested-formulas-and-trees)" in chapter 3 showed how to read:
 
 {{#include diagrams/rewrite-start.svg}}
 
