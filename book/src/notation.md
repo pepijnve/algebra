@@ -1,12 +1,12 @@
 # Mathematical notation
 
 Relational algebra is written in mathematical notation, most of it borrowed from set theory.
-This chapter collects that notation in one place, with an example for every symbol.
-You can skip it, and come back whenever a formula in a later chapter proves hard to read.
+This chapter collects that notation in tables, with an example for every symbol.
+If you prefer, you can skip it for now and come back whenever a formula in a later chapter proves hard to read.
 The symbols of relational algebra itself, such as $\sigma$ and $\Pi$, aren't in this chapter.
 Each one is introduced in the chapter about its operator.
 
-After each table, a Rust snippet writes the same examples as code, with the notation in the comments.
+After each table, a Rust snippet writes the table's examples as code, with the notation in the comments.
 The snippets show that the math symbols stand for idioms you probably already know from writing Rust.
 They also show why the algebra uses symbols in the first place.
 In the algebra, the collection of elements of $S$ that are greater than 1 is written as $\{ x \mid x \in S, x > 1 \}$.
@@ -46,6 +46,9 @@ assert_eq!(down(3, 5), 3);              // 3 ↓ 5 = 3
 A condition is a statement that is either true or false for given values, such as $x > 1$.
 Mathematics calls it a *predicate*.
 In Rust terms, it's a function that returns a `bool`.
+In SQL, a comparison with NULL is neither true nor false.
+A SQL condition is therefore closer to a function that returns an `Option<bool>`, with `None` for that third case.
+[Chapter 5](selection.md#filters-and-null) comes back to conditions with NULL.
 
 | Notation    | Meaning                           | Example                                                    |
 |-------------|-----------------------------------|------------------------------------------------------------|
@@ -81,7 +84,7 @@ Each example says which kind it uses.
 |-----------------|--------------------------------------------------------------------------------------------------|-------------------------------------------------|
 | $\{a, b, c\}$   | the collection of the listed elements. A set holds each element once. A bag can repeat elements. | $\{1, 2, 3\}$ (a set), $\{1, 2, 2, 3\}$ (a bag) |
 | $x \in S$       | $x$ is an element of $S$. In a bag, one copy is sufficient.                                      | $2 \in \{1, 2, 2, 3\}$                          |
-| $A \cup B$      | union: elements in $A$ or in $B$                                                                 | $\{1, 2\} \cup \{2, 3\} = \{1, 2, 3\}$          |
+| $A \cup B$      | union: elements in $A$, in $B$ or in both                                                        | $\{1, 2\} \cup \{2, 3\} = \{1, 2, 3\}$          |
 | $A \cap B$      | intersection: elements in both $A$ and $B$                                                       | $\{1, 2\} \cap \{2, 3\} = \{2\}$                |
 | $A \setminus B$ | difference: elements of $A$ that are not in $B$                                                  | $\{1, 2\} \setminus \{2, 3\} = \{1\}$           |
 | $\emptyset$     | the empty collection                                                                             | $\{1, 2\} \setminus \{1, 2\} = \emptyset$       |
@@ -139,12 +142,16 @@ That's why $2$ and $4$ appear twice in the results below.
 | $\{ f(x) \mid x \in S \}$            | $f(x)$ for every $x$ from $S$                    | $\{ x \cdot x \mid x \in S \} = \{1, 4, 4, 9\}$                                         |
 | $\{ (x, y) \mid x \in X, y \in Y \}$ | every pair of an $x$ from $X$ and a $y$ from $Y$ | $\{ (x, y) \mid x \in \{1, 2\}, y \in \{a, b\} \} = \{(1, a), (1, b), (2, a), (2, b)\}$ |
 
-In Rust, set-builder notation corresponds to an iterator chain.
-The right of the bar becomes `iter` and `filter`.
+When the values come from a finite collection, set-builder notation corresponds to an iterator chain in Rust.
+The right of the bar becomes `into_iter` and `filter`.
 The left of the bar becomes `map`.
-Two sources become a nested loop.
-The standard library has no cross product, so the snippet builds the pairs with `flat_map`.
-The `itertools` crate offers the same thing as `cartesian_product`.
+Two or more sources become nested loops, one level for each source.
+With two sources, the result pairs every element of the first with every element of the second.
+That collection of pairs is called the *Cartesian product* of the two sources.
+The standard library has no adaptor for it, so the snippet builds the pairs with `flat_map`.
+The `itertools` crate offers it as `cartesian_product`.
+In relational algebra, the same operation is also called the *cross product*, the name the rest of the book uses.
+SQL writes it as `CROSS JOIN`.
 
 ```rust
 let s = [1, 2, 2, 3];        // S = {1, 2, 2, 3}
@@ -166,11 +173,21 @@ let pairs: Vec<(i64, char)> = xs.into_iter()
 assert_eq!(pairs, vec![(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]);
 ```
 
+The notation can also draw from an infinite set, such as $\mathbb{Z}$, the set of all integers.
+$\{ x \mid x \in \mathbb{Z}, x \text{ is even} \}$ describes every even integer, a collection no iterator chain can collect.
+In Rust, you would represent such a set by its condition instead: a function `|x| x % 2 == 0` that says whether a value belongs to it.
+The definitions in this book always draw from tables, which are finite, so each of them has an iterator chain in Rust.
+
+Database theory has a name for set-builder notation whose condition is a logical formula over tables, combining conditions with *and*, *or*, *not* and "there exists": the *relational calculus*.
+Codd defined it in 1972, next to the relational algebra, and showed that the two can express the same queries [[Codd 1972, §3, §4](bibliography.md#ref-codd1972); [Abiteboul, Hull and Vianu 1995, Theorem 5.3.10](bibliography.md#ref-abiteboul1995)].
+A calculus query describes its result by the conditions its tuples must meet, while an algebra expression describes it by the operations that produce it.
+This book uses the calculus only to define each operator of the algebra, and works with the operators from then on.
+
 ## Reading nested formulas and trees
 
 Later chapters nest expressions inside each other, the way $(a + b) \cdot c$ nests an addition inside a multiplication.
-Read a nested formula from the inside out.
-Start at the innermost parentheses, work out what they produce, and use that as the input of the expression around them.
+A nested formula is evaluated from the inside out.
+The innermost parentheses are worked out first, and what they produce becomes the input of the expression around them.
 Small letters or expressions written below a symbol, called *subscripts*, are parameters rather than inputs.
 In $m_S(x)$, the subscript $S$ says which bag to count in.
 The element to count, $x$, is the input.
@@ -185,15 +202,16 @@ The outer expression squares each of those elements, which gives $\{4, 4, 9\}$.
 Later chapters also draw expressions as trees.
 In a tree, each operation is a label with its inputs below it, from left to right.
 A line connects the operation to each of its inputs.
-Here's $(a + b) \cdot c$ drawn as a tree:
+Every label in the book's trees has a short description, which appears when you point at the label.
+It says what the label stands for, so you can check what a symbol means without looking it up.
+Here's $(a + b) \cdot c$ drawn as a tree, where you can try it:
 
 {{#include diagrams/notation-arithmetic.svg}}
 
-Read a tree from the bottom up.
-Start at the leaves, the labels without inputs of their own, which are $a$, $b$ and $c$ here.
-Then work up to the label at the top, which produces the result.
+A tree is evaluated from the bottom up.
+Evaluation starts at the leaves, the labels without inputs of their own, which are $a$, $b$ and $c$ here.
+Each operation then works on what its inputs produce, up to the label at the top, which produces the final result.
 The tree and the formula say the same thing.
 The addition is an input of the multiplication, so it's computed first, as the parentheses in the formula say.
-In the book's trees, pointing at a label shows a sentence that says what that operation does.
 
 With the notation in place, the next chapter turns to the values that relational algebra works with: relations.

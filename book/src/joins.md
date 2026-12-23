@@ -62,7 +62,8 @@ A pair that satisfies $p$ therefore has $m_{L}(l) \cdot m_{R}(r)$ copies in the 
 Ann has one copy in `students` and her DB exam has two in `exams`, so their pair has $1 \cdot 2 = 2$ copies.
 
 The join without a predicate, or with the predicate true, pairs every left row with every right row.
-It's called the *cross product*, written $\times$:
+It's the *cross product* from chapter 3, applied to relations.
+The algebra writes it $\times$:
 
 <div class="law"><span class="lf">$L \times R \coloneqq L \bowtie_{\mathrm{true}} R$</span></div>
 
