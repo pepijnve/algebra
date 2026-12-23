@@ -4,7 +4,7 @@ The expressions in [chapter 4](relations.md) return every row of a table.
 Most queries only want part of the table.
 SQL selects the rows it wants with a condition in a `WHERE` clause.
 The algebra writes such a *selection* as $\sigma_{p}(T)$, with $\sigma$ (sigma) for selection.
-$p$ is the selection predicate, a condition that is true or false for each row, as in "[Conditions](notation.md#conditions)" in chapter 3.
+$p$ is the selection predicate, a [condition](notation.md#conditions) that is true or false for each row.
 $\sigma_{p}(T)$ keeps the rows of the input $T$ for which $p$ holds and drops the others.
 
 ## Exams with a grade of 8 or more
@@ -69,14 +69,17 @@ The method `.ge` builds the comparison "greater than or equal" from its receiver
 
 ## Definition
 
-The result of $\sigma_{p}(T)$ has the same attributes as $T$, because a filter only removes rows.
-Its rows are defined in set-builder notation, which "[Set-builder notation](notation.md#set-builder-notation)" in chapter 3 introduced:
+$\sigma_{p}(T)$ is every row of $T$ for which $p$ holds.
+The result has the same attributes as $T$, because a filter only removes rows.
+In [set-builder notation](notation.md#set-builder-notation), this is written as:
 
 <div class="law"><span class="lf">$\sigma_{p}(T) \coloneqq \{ t \mid t \in T, p(t) \}$</span></div>
 
-Read the formula as "every $t$, for each $t$ in $T$, where $p(t)$ holds".
 Because $T$ is a bag, each copy of a row is a separate $t$.
-In terms of copies, a row that satisfies $p$ has as many copies in $\sigma_{p}(T)$ as in $T$, and a row that doesn't has none.
+In terms of [multiplicity](notation.md#collections), the result has every copy of a row that satisfies $p$, and no copy of the others:
+
+<div class="law"><span class="lf">$m_{\sigma_{p}(T)}(t) = m_{T}(t) \text{ if } p(t) \text{ holds, otherwise } 0$</span></div>
+
 Ann's second DB attempt has one copy in `exams` and satisfies $\mathrm{e.grade} \geq 8$, so it has one copy in the result.
 Her first attempt doesn't satisfy the predicate, so it has none.
 
@@ -117,7 +120,7 @@ For example, `NULL >= 8` is unknown, because a missing value can't be compared.
 A `WHERE` clause keeps a row only when its predicate is true, so it drops the rows for which it's unknown.
 `holds` does the same.
 It first computes the predicate's truth value as an `Option<bool>`, with `None` for unknown.
-It returns `true` only for `Some(true)`, so it returns `false` for unknown.
+It returns `true` only for `Some(true)`.
 The definition of $\sigma$ follows the same rule: $p(t)$ holds only when $p$ is true for $t$.
 
 As a result, a row can fail both a predicate and its negation.
@@ -134,76 +137,21 @@ The first returns Ann's three exams.
 The second returns Bob's two exams.
 The exam without a student id is in neither result.
 For that row, $\mathrm{e.sid} = 1$ is unknown, and so is $\lnot(\mathrm{e.sid} = 1)$, because the negation of unknown is unknown.
+A rewrite that assumes every row satisfies either $p$ or $\lnot p$ loses this row.
 Codd gave a similar example in 1990: for a missing date `b`, the condition `b < d OR b = d OR b > d` isn't true, although it holds for every date that `b` could be [[Codd 1990, §23.4.1](bibliography.md#ref-codd1990)].
-
-Three-valued logic breaks a rewrite between two ways of excluding rows.
-SQL's `EXCEPT ALL` removes the rows of one bag from another, one copy for each copy.
-With it, "every exam that isn't Ann's" can be written as all exams except Ann's:
-
-<div class="two">
-
-<div class="code">
-<div class="lab">With NOT</div>
-
-```sql
-SELECT * FROM exams e
-WHERE NOT (e.sid = 1)
-```
-
-</div>
-
-<div class="code">
-<div class="lab">With EXCEPT ALL</div>
-
-```sql
-SELECT * FROM exams e
-EXCEPT ALL
-SELECT * FROM exams e
-WHERE e.sid = 1
-```
-
-</div>
-
-</div>
-
-Turning the `EXCEPT ALL` query into the `NOT` query would be a plausible optimization.
-The `NOT` query reads `exams` once instead of twice, and it doesn't have to match copies between two bags.
-The two queries look interchangeable, but they aren't.
-`cod` has `except_all` for SQL's `EXCEPT ALL`.
-A test checks the difference with `assert_not_equivalent`, the counterpart of `assert_equivalent` from [chapter 4](relations.md).
-It checks that two expressions return different bags, and prints the rows that only one side has, counting copies:
-
-```rust
-let except = except_all(exams(), ann.clone());
-assert_not_equivalent(&others, &except);
-```
-
-<div class="code out">
-<div class="lab">Output</div>
-
-```text
-only in lhs:
-only in rhs:
-[e.course: 'AI', e.date: '2025-07-16', e.grade: 7, e.sid: NULL]
-```
-
-</div>
-
-The query with `NOT` returns Bob's two exams.
-The query with `EXCEPT ALL` returns those two and the exam without a student id.
-That exam isn't among Ann's exams, so `EXCEPT ALL` keeps it, while `NOT` drops it because its predicate is unknown.
-The rewrite is correct only if the column the predicate reads can't be NULL.
 
 ## Merging filters
 
-Two filters in a row keep the same rows as one filter on both predicates, combined with $\land$ (and).
-Their order doesn't matter either:
+A `WHERE` clause often combines conditions with `AND`, as in `WHERE e.course = 'DB' AND e.grade >= 8`.
+The algebra can write such a filter as one selection on both predicates, combined with $\land$ (and).
+It can also write it as two selections, one applied to the result of the other.
+Both forms keep the same rows.
+The order of the two selections doesn't matter either:
 
 <div class="law"><span class="lname">filters merge</span><span class="lf">$\sigma_{p}(\sigma_{q}(T)) \equiv \sigma_{p \land q}(T) \equiv \sigma_{q}(\sigma_{p}(T))$</span></div>
 
 With this law, you can split a `WHERE` condition into separate filters, merge separate filters into one, or reorder them, without changing the result.
 It's the iterator law from [chapter 2](integers-and-iterators.md), where `.filter(|&x| x > 1).filter(|&x| x < 4)` keeps the same elements as one `.filter` on both conditions, applied to a bag of rows.
-Predicates in `cod` have no side effects, so the swap needs no condition here.
 
 The law follows from the definition by counting copies.
 On each of the three sides, a tuple $t$ keeps all its $m_{T}(t)$ copies if both $p(t)$ and $q(t)$ hold, and has no copies otherwise.
@@ -221,6 +169,18 @@ let lhs = select(select(exams(), q.clone()), p.clone());
 let rhs = select(exams(), p.and(q));
 assert_equivalent(&lhs, &rhs);
 ```
+
+In [chapter 2](integers-and-iterators.md), swapping two filters was correct only when their closures had no side effects.
+Predicates in `cod` have no side effects, but they can fail: adding a number to a string, for example, panics.
+One filter can drop the rows on which the other would fail, so swapping them can turn a result into a failure.
+The definition of [equivalence](relations.md#equivalent-expressions) assumes that every predicate gives a result, so the law doesn't cover a predicate that can fail.
+SQL predicates can fail in the same way, for example by dividing by zero.
+In `WHERE e.grade <> 0 AND 10 / e.grade < 2`, the first condition looks like a guard for the second, but SQL doesn't promise to evaluate it first.
+The SQL standard leaves it to each implementation whether it evaluates an expression from left to right, in particular when a part of it can raise an error [[ISO/IEC 9075-1:2023, §6.3.3.3](bibliography.md#ref-sql2023-1)].
+
+A predicate can also call a function that may return different results for the same arguments [[ISO/IEC 9075-2:2023, §4.35.2](bibliography.md#ref-sql2023-2)], such as one that returns a random number.
+Such a predicate breaks the other half of the assumption, that a predicate gives the same result each time.
+Moving it changes how often it runs and on which rows, so it can change the result.
 
 Selection drops rows but keeps every column.
 The next chapter turns to the opposite operator, which keeps every row but drops columns.

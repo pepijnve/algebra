@@ -133,7 +133,7 @@ Follow Ann.
 On the original right input, her id appears twice, once for each of her passed exams, so the join pairs her twice.
 After $\Pi^{\mathrm{set}}$, her id appears once, so the join pairs her once.
 The query returns `[s.name: 'Ann']` once instead of twice.
-`assert_not_equivalent` from [chapter 5](selection.md) shows the missing row, with the last line of the ladder as `lhs`:
+`assert_not_equivalent` from [chapter 6](projection.md) shows the missing row, with the last line of the ladder as `lhs`:
 
 <div class="code out">
 <div class="lab">Output</div>

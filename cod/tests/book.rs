@@ -273,20 +273,6 @@ fn selection_and_null() {
             row![2, "AI", "2025-07-16", 4],
         ])
     );
-
-    // SELECT * FROM exams e WHERE NOT (e.sid = 1)
-    // versus
-    // SELECT * FROM exams e EXCEPT ALL SELECT * FROM exams e WHERE e.sid = 1
-    let except = except_all(exams(), ann.clone());
-    let diff = assert_not_equivalent(&others, &except);
-    // EXCEPT ALL also keeps the exam without a student id.
-    assert_eq!(
-        diff,
-        BagDifference {
-            only_lhs: vec![],
-            only_rhs: exam_rows(vec![row![Value::Null, "AI", "2025-07-16", 7]]),
-        }
-    );
 }
 
 #[test]
@@ -297,6 +283,33 @@ fn law_filters_merge() {
     let lhs = select(select(exams(), q.clone()), p.clone());
     let rhs = select(exams(), p.and(q));
     assert_equivalent(&lhs, &rhs);
+}
+
+/// Filters merge holds when neither side fails: one filter can drop the rows
+/// on which the other would fail, so swapping them turns a result into a panic.
+#[test]
+fn swapping_filters_can_turn_a_result_into_a_panic() {
+    let t = || {
+        scan(
+            "t",
+            &["kind", "x"],
+            vec![row!["number", 1], row!["text", "one"]],
+        )
+    };
+    let numbers = col("t.kind").eq(lit("number"));
+    let plus_one = col("t.x").plus(lit(1)).eq(lit(2));
+
+    let numbers_first = select(select(t(), numbers.clone()), plus_one.clone());
+    assert_eq!(
+        bag(&numbers_first),
+        bag(&scan("t", &["kind", "x"], vec![row!["number", 1]]))
+    );
+
+    let numbers_last = select(select(t(), plus_one), numbers);
+    let failure =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| bag(&numbers_last))).unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains("can't add"), "{message}");
 }
 
 #[test]

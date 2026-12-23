@@ -292,7 +292,8 @@ Without the date and the grade, her two attempts become the same row, `[e.course
 $\Pi^{\mathrm{set}}$ keeps one row for each of her two courses, so the left side has `[e.sid: 1]` twice.
 The right side keeps all three exam rows, so it has `[e.sid: 1]` three times.
 The left side returns five rows and the right side six.
-`assert_not_equivalent` from [chapter 5](selection.md) shows the difference:
+A test shows the difference with `assert_not_equivalent`, the counterpart of `assert_equivalent` from [chapter 4](relations.md).
+It checks that two expressions return different bags, and prints the rows that only one side has, counting copies:
 
 ```rust
 let sid = attrs(&["e.sid"]);
