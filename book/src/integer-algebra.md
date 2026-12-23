@@ -78,12 +78,12 @@ Here's an expression simplified one step at a time:
 <div class="ladders one">
 <div class="ladder">
 <ol>
-<li><span class="ex">$(a + b)\cdot c - b\cdot c$</span><span class="why">start</span></li>
-<li><span class="ex">$(a\cdot c + b\cdot c) - b\cdot c$</span><span class="why">distributivity</span></li>
-<li><span class="ex">$(a\cdot c + b\cdot c) + (-(b\cdot c))$</span><span class="why">definition of subtraction</span></li>
-<li><span class="ex">$a\cdot c + (b\cdot c + (-(b\cdot c)))$</span><span class="why">associativity</span></li>
-<li><span class="ex">$a\cdot c + 0$</span><span class="why">inverse element</span></li>
-<li><span class="ex">$a\cdot c$</span><span class="why">neutral element</span></li>
+<li><span class="ex">$c\cdot (a + b) - c\cdot b$</span><span class="why">start</span></li>
+<li><span class="ex">$(c\cdot a + c\cdot b) - c\cdot b$</span><span class="why">distributivity</span></li>
+<li><span class="ex">$(c\cdot a + c\cdot b) + (-(c\cdot b))$</span><span class="why">definition of subtraction</span></li>
+<li><span class="ex">$c\cdot a + (c\cdot b + (-(c\cdot b)))$</span><span class="why">associativity</span></li>
+<li><span class="ex">$c\cdot a + 0$</span><span class="why">inverse element</span></li>
+<li><span class="ex">$c\cdot a$</span><span class="why">neutral element</span></li>
 </ol>
 </div>
 <div class="ladder-note">
