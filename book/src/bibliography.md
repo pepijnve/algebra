@@ -34,6 +34,12 @@ Donald D. Chamberlin, Raymond F. Boyce.
 Proceedings of the 1974 ACM SIGFIDET Workshop, pp. 249–264.
 <https://doi.org/10.1145/800296.811515>
 
+<a id="ref-chamberlin1976"></a>**Chamberlin et al. 1976**
+D. D. Chamberlin, M. M. Astrahan, K. P. Eswaran, P. P. Griffiths, R. A. Lorie, J. W. Mehl, P. Reisner, B. W. Wade.
+*SEQUEL 2: A Unified Approach to Data Definition, Manipulation, and Control.*
+IBM Journal of Research and Development 20(6), 1976, pp. 560–575.
+<https://doi.org/10.1147/rd.206.0560>
+
 <a id="ref-chamberlin2024"></a>**Chamberlin 2024**
 Donald D. Chamberlin.
 *50 Years of Queries.*

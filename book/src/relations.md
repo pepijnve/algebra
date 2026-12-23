@@ -305,6 +305,8 @@ Both copies would have an attribute `exams.sid`, and a predicate like `exams.sid
 Renaming each copy gives them distinct names: $\rho_{\mathrm{e1}}(\mathrm{exams})$ has `e1.sid`, and $\rho_{\mathrm{e2}}(\mathrm{exams})$ has `e2.sid`.
 
 SQL does the same thing with a *correlation name*, as the SQL standard calls it, or a *table alias*, as it's more often called [[ISO/IEC 9075-2:2023, §4.17.11](bibliography.md#ref-sql2023-2)].
+The first version of SEQUEL attached such a label to a whole query block, for queries that read the same table twice [[Chamberlin and Boyce 1974, p. 259](bibliography.md#ref-chamberlin1974)].
+SEQUEL 2, its successor from 1976, attached it to each table in `FROM` instead, as SQL does today [[Chamberlin et al. 1976, p. 563](bibliography.md#ref-chamberlin1976)].
 `FROM exams AS e1, exams AS e2` reads the table twice under two names.
 The keyword `AS` is optional: `FROM exams e1, exams e2` means the same, and later chapters use that shorter form.
 Here's a single rename three ways:
