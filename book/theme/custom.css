@@ -267,6 +267,12 @@ tr.hi td {
     background: color-mix(in srgb, #f0c94a 35%, transparent);
 }
 
+/* Keep a formula in the first column of a table on one line, so a notation
+   column reads as a whole. The other columns wrap instead. */
+main table td:first-child .katex {
+    white-space: nowrap;
+}
+
 /* On narrow screens, side-by-side blocks stack. */
 @media (max-width: 860px) {
     .two, .ba {
