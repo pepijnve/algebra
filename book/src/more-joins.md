@@ -140,7 +140,7 @@ A rewrite between them would let the optimizer use every join algorithm and join
 The law that relates them needs one more term.
 A *key* of a table is a set of attributes that no two of its rows share.
 In `students`, `s.id` is a key, because every student has their own id.
-A database enforces a key with a `PRIMARY KEY` or `UNIQUE` constraint, so it holds for every possible content of the table.
+A database enforces a key with a `PRIMARY KEY` or `UNIQUE` constraint, so it holds whatever data the table contains.
 
 <div class="law"><span class="lname">semi join as a join</span><span class="lf">$\Pi_{A}(L \ltimes_{p} R) \equiv \Pi^{\mathrm{set}}_{A}(L \bowtie_{p} R)$</span><span class="cond">if $A \subseteq A(L)$ and $A$ contains a key of $L$</span></div>
 

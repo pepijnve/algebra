@@ -9,7 +9,7 @@ Others restructure a larger part of the query, such as turning a subquery into a
 
 If you work on a query engine, you may write or review optimizer rules.
 People who write SQL queries may also rewrite slow queries by hand to make them faster.
-Either way, the rewritten query has to return the same rows as the original for every possible content of the tables, not only for the data at hand.
+Either way, the rewritten query has to return the same rows as the original whatever data the tables hold, not only on the data at hand.
 A rewrite may return the same rows as the original on the current data, but not on data its author didn't take into account, such as a NULL or a duplicate value.
 If that happens, the rewritten query still raises no error: it returns incorrect rows that look like any other result.
 A person reading the result, or the next step in a pipeline, gets no sign that anything went wrong.
@@ -132,7 +132,7 @@ A rewrite could then state its condition next to the operations it changes.
 Relational algebra writes a query so that each operation stands on its own, in the order it's evaluated.
 It has one operator for each part of a `SELECT` block.
 Every operator takes any expression as its input, so operators combine without a fixed shape.
-A *law* of the algebra says that two such expressions return the same rows for every possible content of the tables.
+A *law* of the algebra says that two such expressions return the same rows whatever data the tables hold.
 Each law describes a pattern precisely, the way $a \cdot (b + c) = a \cdot b + a \cdot c$ does for integers.
 Some laws for integers have a condition: $x \cdot a = x \cdot b$ implies $a = b$ only if $x \neq 0$.
 Many laws for queries have conditions as well, which they state next to the pattern.

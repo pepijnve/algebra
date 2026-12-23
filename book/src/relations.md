@@ -349,7 +349,7 @@ In Rust, the helpers `students()` and `exams()` return the renamed tables.
 
 ## Equivalent expressions
 
-Two expressions are *equivalent* when they produce the same bag of rows for every possible content of the tables they read.
+Two expressions are *equivalent* when they produce the same bag of rows whatever data is in the tables they read.
 The algebra writes $T_{1} \equiv T_{2}$.
 Equivalence is stated with the multiplicity from [chapter 3](notation.md#collections).
 The multiplicity $m_{T}(t)$ is the number of copies of the tuple $t$ in $T$, or 0 if $t$ isn't in $T$.
