@@ -362,6 +362,10 @@ A tuple that appears on one side only has multiplicity 0 on the other, so the eq
 The two sides therefore contain the same distinct tuples, each with the same number of copies.
 The order of the rows doesn't matter, but the number of copies does.
 
+The definition assumes that an expression produces exactly one bag for the data in its tables.
+That requires every condition and every computed value in it to give a result for every row, and the same result each time.
+The laws in this book hold under that assumption.
+
 An equivalence written with variables, such as $T$ for any expression, is a *law*: it holds whatever the variables stand for.
 The word means the same as in [chapter 2](integers-and-iterators.md), where $a + b = b + a$ holds whatever integers $a$ and $b$ stand for.
 Renaming has a simple one: renaming twice is the same as renaming once, to the last name.
