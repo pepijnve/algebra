@@ -130,7 +130,7 @@ The notation has two parts, separated by a vertical bar.
 The right of the bar says where values come from and which conditions they must meet.
 A comma there means "and".
 The left of the bar says what each element of the result looks like.
-Read $\{ x \mid x \in S, x > 1 \}$ as "every $x$, for each $x$ in $S$, where $x > 1$".
+Read $\{ x \mid x \in S, x > 1 \}$ as "every $x$ from $S$ for which $x > 1$".
 
 The examples use the bag $S = \{1, 2, 2, 3\}$.
 When the values come from a bag, every copy that meets the conditions contributes its own element.

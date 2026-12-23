@@ -54,7 +54,7 @@ The definition uses the form of [set-builder notation](notation.md#set-builder-n
 
 <div class="law"><span class="lf">$L \bowtie_{p} R \coloneqq \{ l \circ r \mid l \in L, r \in R, p(l \circ r) \}$</span></div>
 
-Read the formula as "every $l \circ r$, for each $l$ in $L$ and each $r$ in $R$, where $p$ holds".
+Read the formula as "every $l \circ r$ of an $l$ from $L$ and an $r$ from $R$ for which $p$ holds".
 Every table is renamed up front, as [chapter 4](relations.md) set up, so $L$ and $R$ never share an attribute name, and $l \circ r$ has every attribute of both.
 Because $L$ and $R$ are bags, every copy of $l$ meets every copy of $r$.
 A pair that satisfies $p$ therefore has $m_{L}(l) \cdot m_{R}(r)$ copies in the result.
