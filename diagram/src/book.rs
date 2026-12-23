@@ -69,7 +69,7 @@ fn arithmetic() -> Tree {
     Tree::new("\\cdot", "Multiplies a + b by c.", vec![sum, var("c")])
 }
 
-/// `e.grade < 3`, the selection chapter's predicate, drawn by hand because
+/// `e.grade >= 8`, the selection chapter's predicate, drawn by hand because
 /// `Tree::of` draws relational expressions and shows a predicate as a
 /// subscript.
 fn predicate() -> Tree {
@@ -77,10 +77,10 @@ fn predicate() -> Tree {
         "\\mathrm{e.grade}",
         "Reads the attribute e.grade of the row.",
     );
-    let constant = Tree::leaf("3", "The constant 3.");
+    let constant = Tree::leaf("8", "The constant 8.");
     Tree::new(
-        "<",
-        "True when e.grade is less than 3.",
+        "\\geq",
+        "True when e.grade is 8 or more.",
         vec![attr, constant],
     )
 }
@@ -91,7 +91,7 @@ fn predicate() -> Tree {
 /// select s.name, e.course
 /// from students s, exams e
 /// where s.id = e.sid and
-///       e.grade = (select min(e2.grade) from exams e2 where s.id = e2.sid)
+///       e.grade = (select max(e2.grade) from exams e2 where s.id = e2.sid)
 /// ```
 fn paper_q1() -> Rel {
     // A diagram shows only the expression, so the tables have no rows.
@@ -101,7 +101,7 @@ fn paper_q1() -> Rel {
     let sub = group_by(
         select(exams("e2"), col("s.id").eq(col("e2.sid"))),
         attrs(&[]),
-        vec![("m", Agg::Min("e2.grade".into()))],
+        vec![("m", Agg::Max("e2.grade".into()))],
     );
     project(
         select(
@@ -165,16 +165,16 @@ fn exams() -> Rel {
 /// ```sql
 /// SELECT s.name
 /// FROM students s, exams e
-/// WHERE s.id = e.sid AND s.major = 'CS' AND e.grade < 3
+/// WHERE s.id = e.sid AND s.major = 'CS' AND e.grade >= 5
 /// ```
 fn rewrite_start() -> Rel {
     let on = col("s.id").eq(col("e.sid"));
     let cs = col("s.major").eq(lit("CS"));
-    let good = col("e.grade").lt(lit(3));
+    let passed = col("e.grade").ge(lit(5));
     project(
         select(
             join(students(), exams(), Expr::always()),
-            on.and(cs).and(good),
+            on.and(cs).and(passed),
         ),
         attrs(&["s.name"]),
     )
@@ -186,11 +186,11 @@ fn rewrite_start() -> Rel {
 fn rewrite_end() -> Rel {
     let on = col("s.id").eq(col("e.sid"));
     let cs = col("s.major").eq(lit("CS"));
-    let good = col("e.grade").lt(lit(3));
+    let passed = col("e.grade").ge(lit(5));
     project(
         join(
             project(select(students(), cs), attrs(&["s.id", "s.name"])),
-            project(select(exams(), good), attrs(&["e.sid"])),
+            project(select(exams(), passed), attrs(&["e.sid"])),
             on,
         ),
         attrs(&["s.name"]),
@@ -236,7 +236,7 @@ fn count_query() -> Rel {
 /// ```sql
 /// SELECT s.name,
 ///        (SELECT count(*) FROM exams e JOIN exams e2
-///           ON e2.course = e.course AND e2.grade < e.grade
+///           ON e2.course = e.course AND e2.grade > e.grade
 ///         WHERE e.sid = s.id) AS n
 /// FROM students s
 /// ```
@@ -246,7 +246,7 @@ fn beaten() -> Rel {
     let e2 = scan("e2", &["sid", "course", "grade"], vec![]);
     let better = col("e2.course")
         .eq(col("e.course"))
-        .and(col("e2.grade").lt(col("e.grade")));
+        .and(col("e2.grade").gt(col("e.grade")));
     let pairs = join(select(exams(), col("e.sid").eq(col("s.id"))), e2, better);
     let sub = group_by(pairs, attrs(&[]), vec![("n", Agg::CountStar)]);
     project(

@@ -87,7 +87,8 @@ The algebra writes the attributes that an expression $T$ produces as $A(T)$.
 
 The examples in this book use two small tables.
 The `students` table records an id, a name and a major for each student.
-The `exams` table records the id of the student who took each exam, the course and the grade.
+The `exams` table records the id of the student who took each exam, the course, the date and the grade.
+Grades go from 0 to 10, and a grade of 5 or more is a pass.
 Each student id in `exams` refers to a row in `students`:
 
 <div class="tables">
@@ -105,14 +106,14 @@ Each student id in `exams` refers to a row in `students`:
 <div>
 
 <table class="data">
-<thead><tr><th>sid</th><th>course</th><th>grade</th></tr></thead>
+<thead><tr><th>sid</th><th>course</th><th>date</th><th>grade</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>DB</td><td>2</td></tr>
-<tr class="hi"><td>1</td><td>DB</td><td>2</td></tr>
-<tr><td>1</td><td>OS</td><td>4</td></tr>
-<tr><td>2</td><td>DB</td><td>1</td></tr>
-<tr><td>2</td><td>AI</td><td>5</td></tr>
-<tr><td>NULL</td><td>AI</td><td>3</td></tr>
+<tr><td>1</td><td>DB</td><td>2025-02-10</td><td>4</td></tr>
+<tr class="hi"><td>1</td><td>DB</td><td>2025-07-14</td><td>8</td></tr>
+<tr><td>1</td><td>OS</td><td>2025-02-12</td><td>6</td></tr>
+<tr><td>2</td><td>DB</td><td>2025-02-10</td><td>9</td></tr>
+<tr><td>2</td><td>AI</td><td>2025-07-16</td><td>4</td></tr>
+<tr><td>NULL</td><td>AI</td><td>2025-07-16</td><td>7</td></tr>
 </tbody>
 </table>
 
@@ -122,13 +123,14 @@ Each student id in `exams` refers to a row in `students`:
 
 Three rows are there on purpose.
 Dee, a student without an id, is there because NULLs are where rewrites usually go wrong.
-In `exams`, the highlighted row is an exact copy of the row above it: Ann's DB exam appears twice.
-Because relations are bags, the copy is a real second row.
-`COUNT(*)` counts it, and `SUM` over the grades adds its grade twice.
+In `exams`, the highlighted row is Ann's second attempt at DB: she failed it in February and passed it in July.
+Her two attempts differ only in the date and the grade.
 The last exam has no student id, so it belongs to no student.
 
 Both tables are adapted from the schema of the running example in Neumann and Kemper's paper on unnesting [[Neumann and Kemper 2015, §1](bibliography.md#ref-neumann2015)], keeping only the columns this book's examples read.
 The rows are this book's own.
+The paper grades "according to the German grading system where lower numbers are better" [[Neumann and Kemper 2015, §1](bibliography.md#ref-neumann2015)].
+This book uses a scale where higher numbers are better, so where the paper looks for the best grade with `min`, this book uses `max`.
 
 ## The `cod` crate
 
@@ -227,8 +229,8 @@ let exams = exams_table();
 </figure>
 </div>
 
-The expression has the table's three columns as its attributes, each qualified with the table's name:
-$A(\mathrm{exams}) = \{\mathrm{exams.sid}, \mathrm{exams.course}, \mathrm{exams.grade}\}$.
+The expression has the table's four columns as its attributes, each qualified with the table's name:
+$A(\mathrm{exams}) = \{\mathrm{exams.sid}, \mathrm{exams.course}, \mathrm{exams.date}, \mathrm{exams.grade}\}$.
 
 ## Renaming (ρ)
 
@@ -296,7 +298,7 @@ A rename plays the same role as a local variable name in Rust.
 A `let` binding gives a value a name that suits the code around it, and $\rho$ does the same for a relation.
 Sometimes a stored table's name is long, or doesn't say what the table means in a particular expression, and a short alias reads better.
 Sometimes the relation is computed, such as a subset of the rows or of the columns of a table, and a name says what that result is.
-SQL writes such a name after the subquery: `(SELECT * FROM exams AS e WHERE e.grade < 3) AS good_grades`.
+SQL writes such a name after the subquery: `(SELECT * FROM exams AS e WHERE e.grade >= 8) AS good_grades`.
 
 One case needs a rename to work at all.
 Some expressions read the same table twice.
@@ -368,8 +370,8 @@ Renaming has a simple one: renaming twice is the same as renaming once, to the l
 
 The law follows from the definition by counting copies.
 Both sides turn each copy of a tuple $t$ of $T$ into one tuple, and it's the same tuple on both sides: every attribute $\mathrm{x.c}$ ends up as $\mathrm{n.c}$, with its value unchanged.
-Follow Ann's DB exam.
-It has two copies in `exams`, so both sides produce two copies of `[e.course: 'DB', e.grade: 2, e.sid: 1]` when $n$ is `e`.
+Follow Ann's second DB attempt.
+It has one copy in `exams`, so both sides produce one copy of `[e.course: 'DB', e.date: '2025-07-14', e.grade: 8, e.sid: 1]` when $n$ is `e`.
 Every tuple of the result is counted the same way on both sides, so the two bags are equal.
 
 Counting copies justifies every law in this book, as it does renames collapse.

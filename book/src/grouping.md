@@ -52,7 +52,7 @@ group_by(exams(), attrs(&["e.sid"]),
 </div>
 
 Three rows come back, one for each distinct student id in `exams`.
-Ann has three exams, both copies of her DB exam included, and Bob has two.
+Ann has three exams, both of her DB attempts included, and Bob has two.
 The exam without a student id forms a group of its own, with NULL as its key.
 Cid and Dee have no exam rows, so they have no group.
 

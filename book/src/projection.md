@@ -2,7 +2,7 @@
 
 Selection keeps some of the rows of its input.
 Many queries also need only some of the columns.
-To list the students who took an exam, for example, a query needs only the student id of each exam, not the course or the grade.
+To list the students who took an exam, for example, a query needs only the student id of each exam, not the course, the date or the grade.
 SQL names the columns to keep in the `SELECT` list.
 The algebra keeps them with *projection*, the operator that keeps some attributes of every row and drops the rest.
 Its symbol is $\Pi$ (capital pi, for *projection*), with the attributes to keep in the subscript.
@@ -76,7 +76,7 @@ set_project(exams(), attrs(&["e.sid"]))
 
 <p class="tri-note">Three rows: 1, 2 and NULL, each once.</p>
 
-Ann's three exams become three equal rows `[e.sid: 1]` once the course and the grade are gone.
+Ann's three exams become three equal rows `[e.sid: 1]` once the course, the date and the grade are gone.
 $\Pi$ keeps all three, and $\Pi^{\mathrm{set}}$ keeps one.
 Codd's $\pi$ always removes duplicates, like $\Pi^{\mathrm{set}}$, because his relations are sets [[Codd 1970, §2.1.2](bibliography.md#ref-codd1970)].
 
@@ -87,7 +87,7 @@ The result has exactly the attributes in $A$.
 
 The definition uses one more piece of notation.
 For a tuple $t$, $t.A$ is $t$ restricted to the attributes in $A$.
-For example, if $t$ is `[e.sid: 1, e.grade: 2]`, then $t.\{\mathrm{e.sid}\}$ is `[e.sid: 1]`.
+For example, if $t$ is `[e.sid: 1, e.grade: 8]`, then $t.\{\mathrm{e.sid}\}$ is `[e.sid: 1]`.
 
 <div class="law"><span class="lf">$\Pi_{A}(T) \coloneqq \{ t.A \mid t \in T \}$</span></div>
 
@@ -172,8 +172,8 @@ A filter and a projection can swap places:
 $\Pi$ never removes rows, and it works on each row by itself.
 A predicate that reads only attributes in $A$ gives the same answer on $t$ as on $t.A$.
 Each copy of $t$ therefore produces one copy of $t.A$ on both sides when the predicate holds, and none on either side when it doesn't.
-Follow Ann's OS exam with $A = \{\mathrm{e.sid}, \mathrm{e.grade}\}$ and $p$ as $\mathrm{e.grade} < 3$.
-Its grade is 4, so the left side drops `[e.grade: 4, e.sid: 1]` after projecting, and the right side drops the exam before projecting.
+Follow Ann's OS exam with $A = \{\mathrm{e.sid}, \mathrm{e.grade}\}$ and $p$ as $\mathrm{e.grade} \geq 8$.
+Its grade is 6, so the left side drops `[e.grade: 6, e.sid: 1]` after projecting, and the right side drops the exam before projecting.
 
 Read from left to right, the condition always holds, because above $\Pi_{A}$ only the attributes in $A$ exist.
 Read from right to left, it says that a filter can move above a projection only if it doesn't read an attribute the projection drops.
@@ -183,7 +183,7 @@ Rows that agree on $A$ either all pass the filter or all fail it, so removing du
 ```rust
 // σ_p(Π_A(T)) ≡ Π_A(σ_p(T))   if p reads only A
 let a = attrs(&["e.sid", "e.grade"]);
-let p = col("e.grade").lt(lit(3));
+let p = col("e.grade").ge(lit(8));
 let lhs = select(project(exams(), a.clone()), p.clone());
 let rhs = project(select(exams(), p.clone()), a.clone());
 assert_equivalent(&lhs, &rhs);
@@ -193,7 +193,7 @@ assert_equivalent(&lhs, &rhs);
 
 With filters merge from [chapter 5](selection.md) and the laws above, a nested query can be simplified step by step.
 The query below keeps the DB exams with their student id and grade.
-From those, it keeps the exams with a grade below 3, and then only the student id:
+From those, it keeps the exams with a grade of 8 or more, and then only the student id:
 
 <div class="two">
 
@@ -205,7 +205,7 @@ SELECT t.sid
 FROM (SELECT e.sid, e.grade
       FROM exams e
       WHERE e.course = 'DB') AS t
-WHERE t.grade < 3
+WHERE t.grade >= 8
 ```
 
 </div>
@@ -217,7 +217,7 @@ WHERE t.grade < 3
 SELECT e.sid
 FROM exams e
 WHERE e.course = 'DB'
-  AND e.grade < 3
+  AND e.grade >= 8
 ```
 
 </div>
@@ -230,16 +230,16 @@ In the ladder below, each line is equivalent to the line above it, by the law na
 
 <div class="ladder long">
 <ol class="equiv">
-<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">start: the SQL before the rewrite</span></li>
-<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.grade} < 3}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">filter through projection: e.grade &lt; 3 reads only {e.sid, e.grade}</span></li>
-<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams})))$</span><span class="why">projections collapse: {e.sid} ⊆ {e.sid, e.grade}</span></li>
-<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3 \land \mathrm{e.course} = \str{DB}}(\mathrm{exams}))$</span><span class="why">filters merge (<a href="selection.html">chapter 5</a>)</span></li>
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} \geq 8}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">start: the SQL before the rewrite</span></li>
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.grade} \geq 8}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">filter through projection: e.grade &lt; 3 reads only {e.sid, e.grade}</span></li>
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} \geq 8}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams})))$</span><span class="why">projections collapse: {e.sid} ⊆ {e.sid, e.grade}</span></li>
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} \geq 8 \land \mathrm{e.course} = \str{DB}}(\mathrm{exams}))$</span><span class="why">filters merge (<a href="selection.html">chapter 5</a>)</span></li>
 </ol>
 </div>
 
 Each step looks at one part of the expression and checks one condition.
 A test builds every line and checks it against the next one with `assert_equivalent`.
-Both ends return three rows: `[e.sid: 1]` twice for Ann's DB exam, which is recorded twice, and `[e.sid: 2]` for Bob's DB exam.
+Both ends return two rows: `[e.sid: 1]` for Ann's second DB attempt and `[e.sid: 2]` for Bob's DB exam.
 
 In SQL, the same change removes the subquery and moves its condition into the outer `WHERE`.
 It's correct for the same two reasons.
@@ -256,13 +256,13 @@ let db: Vec<(Option<i64>, i64)> = exams.iter()
     .map(|e| (e.sid, e.grade))
     .collect();
 let before: Vec<Option<i64>> = db.iter()
-    .filter(|&&(_, grade)| grade < 3)
+    .filter(|&&(_, grade)| grade >= 8)
     .map(|&(sid, _)| sid)
     .collect();
 
 // after
 let after: Vec<Option<i64>> = exams.iter()
-    .filter(|e| e.course == "DB" && e.grade < 3)
+    .filter(|e| e.course == "DB" && e.grade >= 8)
     .map(|e| e.sid)
     .collect();
 ```
@@ -287,7 +287,8 @@ In SQL, the left side is a `SELECT t.sid` over the subquery `SELECT DISTINCT e.s
 The right side is `SELECT e.sid FROM exams e`, which drops the `DISTINCT`, because the outer query doesn't have one.
 
 Follow Ann.
-She has three exam rows: two equal DB rows and one OS row.
+She has three exam rows: two attempts at DB and one OS exam.
+Without the date and the grade, her two attempts become the same row, `[e.course: 'DB', e.sid: 1]`.
 $\Pi^{\mathrm{set}}$ keeps one row for each of her two courses, so the left side has `[e.sid: 1]` twice.
 The right side keeps all three exam rows, so it has `[e.sid: 1]` three times.
 The left side returns five rows and the right side six.
@@ -312,7 +313,7 @@ only in rhs:
 
 </div>
 
-The extra row on the right comes from Ann's second DB exam.
+The extra row on the right comes from Ann's second DB attempt.
 Like cancelling a factor of 0 in [chapter 2](integers-and-iterators.md), the incorrect step looks like an ordinary application of a law.
 The law it applies is about two plain projections, and here the inner projection removes duplicates.
 

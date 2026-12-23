@@ -29,7 +29,7 @@ fn disjoint(a: &Attrs, b: &Attrs) -> bool {
 #[test]
 fn uncorrelated_dependent_join_is_a_regular_join() {
     let l = students();
-    let r = select(exams(), col("e.grade").lt(lit(3))); // no outer references
+    let r = select(exams(), col("e.grade").ge(lit(8))); // no outer references
     assert!(
         disjoint(&l.attrs(), &r.free()),
         "precondition: A(L) ∩ F(R) = ∅"
@@ -111,7 +111,7 @@ fn lateral_inner_join() {
 /// The pulled-up predicate is AND-ed with whatever the join already had.
 #[test]
 fn pull_up_combines_with_an_existing_join_predicate() {
-    let p = col("e.grade").lt(lit(3));
+    let p = col("e.grade").ge(lit(8));
     let q = col("s.id").eq(col("e.sid"));
     let lhs = dep_join(students(), select(exams(), q.clone()), p.clone());
     let rhs = join(students(), exams(), p.and(q));

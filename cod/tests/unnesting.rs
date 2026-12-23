@@ -120,7 +120,7 @@ fn corr(e: &str) -> Expr {
 
 #[test]
 fn rule_independent_subtree_becomes_cross_product() {
-    check_rule(select(exams(), col("e.grade").lt(lit(3))));
+    check_rule(select(exams(), col("e.grade").ge(lit(8))));
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn rule_set_operations() {
     // Only the left side reads D; the right side still needs D's attributes.
     let courses = |e: Rel| project(e, attrs(&["e.course"]));
     let taken = || courses(select(exams(), corr("e")));
-    let good = || courses(select(exams(), col("e.grade").lt(lit(3))));
+    let good = || courses(select(exams(), col("e.grade").ge(lit(8))));
     for kind in [SetOpKind::Union, SetOpKind::Intersect, SetOpKind::Except] {
         for distinct in [false, true] {
             check_rule(set_op(kind, taken(), good(), distinct));
@@ -175,7 +175,7 @@ fn rule_group_by() {
     check_rule(group_by(
         select(exams(), corr("e")),
         attrs(&["e.course"]),
-        vec![("n", Agg::CountStar), ("best", Agg::Min("e.grade".into()))],
+        vec![("n", Agg::CountStar), ("best", Agg::Max("e.grade".into()))],
     ));
 }
 
@@ -309,7 +309,7 @@ fn rule_nested_dependent_join() {
                 .and(col("e2.sid").eq(col("s.id")).negate()),
         )
     };
-    let better = || col("e2.grade").lt(col("e.grade"));
+    let better = || col("e2.grade").gt(col("e.grade"));
     for kind in [
         JoinKind::Inner,
         JoinKind::Semi,
@@ -323,7 +323,7 @@ fn rule_nested_dependent_join() {
     let best = group_by(
         others(),
         attrs(&[]),
-        vec![("m", Agg::Min("e2.grade".into()))],
+        vec![("m", Agg::Max("e2.grade".into()))],
     );
     check_rule(dep_join_with(
         JoinKind::Single,
@@ -401,8 +401,11 @@ fn exists_is_simple_unnesting() {
 /// select s.name, e.course
 /// from students s, exams e
 /// where s.id = e.sid and
-///       e.grade = (select min(e2.grade) from exams e2 where s.id = e2.sid)
+///       e.grade = (select max(e2.grade) from exams e2 where s.id = e2.sid)
 /// ```
+///
+/// The paper grades from 1 (best) down and writes `min`; the book grades
+/// from 0 to 10 and writes `max`.
 ///
 /// The correlation sits below an aggregate, so it can't be pulled up: this
 /// needs D.
@@ -412,7 +415,7 @@ fn paper_q1_best_exams() {
     let sub = group_by(
         select(exams_as("e2"), col("s.id").eq(col("e2.sid"))),
         attrs(&[]),
-        vec![("m", Agg::Min("e2.grade".into()))],
+        vec![("m", Agg::Max("e2.grade".into()))],
     );
     let q = project(
         select(
@@ -423,8 +426,8 @@ fn paper_q1_best_exams() {
     );
     let out = check_decorrelate(&q);
     println!("{}", explain_short(&out));
-    // Ann's best is DB (twice, bag semantics), Bob's is DB.
-    assert_eq!(run(&out).len(), 3);
+    // Ann's best is her second DB attempt, Bob's is DB.
+    assert_eq!(run(&out).len(), 2);
 }
 
 /// Q2 from the 2015 paper. The authors knew of no system other than HyPer
@@ -619,7 +622,7 @@ fn substitution_needs_the_filter_for_null() {
 /// where exists (
 ///   select * from exams e
 ///   where e.sid = s.id and
-///         e.grade <= (select min(e2.grade) from exams e2
+///         e.grade >= (select max(e2.grade) from exams e2
 ///                     where e2.course = e.course and not (e2.sid = s.id)))
 /// ```
 fn two_levels_query() -> Rel {
@@ -631,11 +634,11 @@ fn two_levels_query() -> Rel {
                 .and(col("e2.sid").eq(col("s.id")).negate()),
         ),
         attrs(&[]),
-        vec![("m", Agg::Min("e2.grade".into()))],
+        vec![("m", Agg::Max("e2.grade".into()))],
     );
     let middle = select(
         dep_join(select(exams(), corr("e")), inner, Expr::always()),
-        col("e.grade").lt(col("m")).or(col("e.grade").eq(col("m"))),
+        col("e.grade").ge(col("m")),
     );
     project(
         dep_semi_join(students(), middle, Expr::always()),
@@ -761,7 +764,7 @@ fn scalar_subquery_is_a_single_join() {
         name_and(&out, "e.grade"),
         vec![
             ("Ann".into(), null.clone()),
-            ("Bob".into(), 5.into()),
+            ("Bob".into(), 4.into()),
             ("Cid".into(), null.clone()),
             ("Dee".into(), null)
         ]
@@ -784,7 +787,7 @@ fn decorrelated_single_join_still_fails_on_two_matches() {
 /// aggregate, so this needs D.
 ///
 /// ```sql
-/// select s.name, (select min(e.grade) from exams e where e.sid = s.id) as best
+/// select s.name, (select max(e.grade) from exams e where e.sid = s.id) as best
 /// from students s
 /// ```
 #[test]
@@ -792,7 +795,7 @@ fn scalar_aggregate_single_join_needs_d() {
     let sub = group_by(
         select(exams(), corr("e")),
         attrs(&[]),
-        vec![("best", Agg::Min("e.grade".into()))],
+        vec![("best", Agg::Max("e.grade".into()))],
     );
     let q = project(
         dep_single_join(students(), sub, Expr::always()),
@@ -804,8 +807,8 @@ fn scalar_aggregate_single_join_needs_d() {
     assert_eq!(
         name_and(&out, "best"),
         vec![
-            ("Ann".into(), 2.into()),
-            ("Bob".into(), 1.into()),
+            ("Ann".into(), 8.into()),
+            ("Bob".into(), 9.into()),
             ("Cid".into(), null.clone()),
             ("Dee".into(), null)
         ]
@@ -1041,13 +1044,13 @@ fn correlated_derived_table_with_an_alias() {
 /// select s.name, (select count(*) from (
 ///          select e.course from exams e where e.sid = s.id
 ///          <op>
-///          select e2.course from exams e2 where e2.sid = s.id and e2.grade < 3) c) as n
+///          select e2.course from exams e2 where e2.sid = s.id and e2.grade >= 8) c) as n
 /// from students s
 /// ```
 fn courses_per_student(op: fn(Rel, Rel) -> Rel) -> Vec<(Value, Value)> {
     let taken = project(select(exams(), corr("e")), attrs(&["e.course"])).rename("c");
     let good = project(
-        select(exams_as("e2"), corr("e2").and(col("e2.grade").lt(lit(3)))),
+        select(exams_as("e2"), corr("e2").and(col("e2.grade").ge(lit(8)))),
         attrs(&["e2.course"]),
     )
     .rename("c");
@@ -1062,7 +1065,7 @@ fn courses_per_student(op: fn(Rel, Rel) -> Rel) -> Vec<(Value, Value)> {
 
 #[test]
 fn set_operations_in_a_correlated_subquery() {
-    // Ann took DB, DB, OS with good grades in DB, DB.
+    // Ann took DB, DB, OS with a good grade in her second DB attempt.
     // Bob took DB, AI with a good grade in DB. Cid and Dee took nothing.
     let counts = |ann: i64, bob: i64| {
         vec![
@@ -1072,11 +1075,11 @@ fn set_operations_in_a_correlated_subquery() {
             ("Dee".into(), 0.into()),
         ]
     };
-    assert_eq!(courses_per_student(union_all), counts(5, 3));
+    assert_eq!(courses_per_student(union_all), counts(4, 3));
     assert_eq!(courses_per_student(union), counts(2, 2));
-    assert_eq!(courses_per_student(intersect_all), counts(2, 1));
+    assert_eq!(courses_per_student(intersect_all), counts(1, 1));
     assert_eq!(courses_per_student(intersect), counts(1, 1));
-    assert_eq!(courses_per_student(except_all), counts(1, 1));
+    assert_eq!(courses_per_student(except_all), counts(2, 1));
     assert_eq!(courses_per_student(except), counts(1, 1));
 }
 
@@ -1320,14 +1323,14 @@ fn substitution_through_a_group_by() {
         attrs(&["s.name", "n"]),
     );
     let out = check_decorrelate(&q);
-    // Ann's grades 2, 2 and 4 are above her id 1; of Bob's 1 and 5, only 5
-    // is above 2. Cid has no exams, and no exam has Dee's NULL id.
+    // Ann's grades 4, 8 and 6 are above her id 1; Bob's 9 and 4 are both
+    // above 2. Cid has no exams, and no exam has Dee's NULL id.
     let null = Value::Null;
     assert_eq!(
         name_and(&out, "n"),
         vec![
             ("Ann".into(), 3.into()),
-            ("Bob".into(), 1.into()),
+            ("Bob".into(), 2.into()),
             ("Cid".into(), null.clone()),
             ("Dee".into(), null)
         ]

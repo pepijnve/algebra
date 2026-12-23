@@ -121,8 +121,8 @@ pub fn students_as(alias: &str) -> Rel {
     )
 }
 
-/// exams(sid, course, grade). Ann took one course twice
-/// (a duplicate row); Cid took nothing; one exam has a NULL student id.
+/// exams(sid, course, date, grade). Ann took DB twice, failing the first
+/// time; Cid took nothing; one exam has a NULL student id.
 pub fn exams() -> Rel {
     exams_as("e")
 }
@@ -136,14 +136,14 @@ pub fn exams_table() -> Rel {
 pub fn exams_as(alias: &str) -> Rel {
     scan(
         alias,
-        &["sid", "course", "grade"],
+        &["sid", "course", "date", "grade"],
         vec![
-            row![1, "DB", 2],
-            row![1, "DB", 2],
-            row![1, "OS", 4],
-            row![2, "DB", 1],
-            row![2, "AI", 5],
-            row![Value::Null, "AI", 3],
+            row![1, "DB", "2025-02-10", 4],
+            row![1, "DB", "2025-07-14", 8],
+            row![1, "OS", "2025-02-12", 6],
+            row![2, "DB", "2025-02-10", 9],
+            row![2, "AI", "2025-07-16", 4],
+            row![Value::Null, "AI", "2025-07-16", 7],
         ],
     )
 }

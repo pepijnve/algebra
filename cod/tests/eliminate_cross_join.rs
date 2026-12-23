@@ -34,7 +34,7 @@ fn conjuncts_that_read_one_side_stay_in_the_selection() {
         join(students(), exams(), Expr::always()),
         col("s.id")
             .eq(col("e.sid"))
-            .and(col("e.grade").lt(lit(3)))
+            .and(col("e.grade").ge(lit(8)))
             .and(col("s.major").eq(col("e.course"))),
     );
     let out = eliminate_cross_join(&q);
@@ -52,7 +52,7 @@ fn conjuncts_that_read_one_side_stay_in_the_selection() {
 fn a_selection_that_reads_one_side_stays_on_the_cross_product() {
     let q = select(
         join(students(), exams(), Expr::always()),
-        col("e.grade").lt(lit(3)),
+        col("e.grade").ge(lit(8)),
     );
     let out = eliminate_cross_join(&q);
     assert_equivalent(&q, &out);

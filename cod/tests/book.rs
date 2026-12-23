@@ -31,15 +31,15 @@ fn students_with_second_ann() -> Rel {
 fn exams_with_second_ann() -> Rel {
     scan(
         "e",
-        &["sid", "course", "grade"],
+        &["sid", "course", "date", "grade"],
         vec![
-            row![1, "DB", 2],
-            row![1, "DB", 2],
-            row![1, "OS", 4],
-            row![2, "DB", 1],
-            row![2, "AI", 5],
-            row![Value::Null, "AI", 3],
-            row![4, "DB", 3],
+            row![1, "DB", "2025-02-10", 4],
+            row![1, "DB", "2025-07-14", 8],
+            row![1, "OS", "2025-02-12", 6],
+            row![2, "DB", "2025-02-10", 9],
+            row![2, "AI", "2025-07-16", 4],
+            row![Value::Null, "AI", "2025-07-16", 7],
+            row![4, "DB", "2025-07-14", 7],
         ],
     )
 }
@@ -219,7 +219,10 @@ fn renaming() {
     let e = exams_table().rename("e");
     println!("A(ρ_e(exams)) = {:?}", e.attrs());
     assert_eq!(run(&e).len(), 6);
-    assert_eq!(e.attrs(), attrs(&["e.sid", "e.course", "e.grade"]));
+    assert_eq!(
+        e.attrs(),
+        attrs(&["e.sid", "e.course", "e.date", "e.grade"])
+    );
     // The helpers return the tables already renamed: exams() is ρ_e(exams).
     assert_equivalent(&e, &exams());
     // ρ_e(ρ_x(exams)) ≡ ρ_e(exams)
@@ -234,14 +237,17 @@ fn renaming() {
 
 #[test]
 fn selection() {
-    // SELECT * FROM exams e WHERE e.grade < 3
-    let good = select(exams(), col("e.grade").lt(lit(3)));
+    // SELECT * FROM exams e WHERE e.grade >= 8
+    let good = select(exams(), col("e.grade").ge(lit(8)));
     print!("{}", show(&bag(&good)));
-    let exam_rows = |rows| bag(&scan("e", &["sid", "course", "grade"], rows));
-    // Bob's DB exam, and Ann's DB exam twice.
+    let exam_rows = |rows| bag(&scan("e", &["sid", "course", "date", "grade"], rows));
+    // Bob's DB exam, and Ann's second DB attempt.
     assert_eq!(
         bag(&good),
-        exam_rows(vec![row![2, "DB", 1], row![1, "DB", 2], row![1, "DB", 2]])
+        exam_rows(vec![
+            row![2, "DB", "2025-02-10", 9],
+            row![1, "DB", "2025-07-14", 8],
+        ])
     );
 }
 
@@ -251,14 +257,21 @@ fn selection_and_null() {
     let ann = select(exams(), p.clone()); // e.sid = 1
     let others = select(exams(), p.negate()); // ¬(e.sid = 1)
 
-    let exam_rows = |rows| bag(&scan("e", &["sid", "course", "grade"], rows));
+    let exam_rows = |rows| bag(&scan("e", &["sid", "course", "date", "grade"], rows));
     assert_eq!(
         bag(&ann),
-        exam_rows(vec![row![1, "DB", 2], row![1, "DB", 2], row![1, "OS", 4]])
+        exam_rows(vec![
+            row![1, "DB", "2025-02-10", 4],
+            row![1, "DB", "2025-07-14", 8],
+            row![1, "OS", "2025-02-12", 6],
+        ])
     );
     assert_eq!(
         bag(&others),
-        exam_rows(vec![row![2, "DB", 1], row![2, "AI", 5]])
+        exam_rows(vec![
+            row![2, "DB", "2025-02-10", 9],
+            row![2, "AI", "2025-07-16", 4],
+        ])
     );
 
     // SELECT * FROM exams e WHERE NOT (e.sid = 1)
@@ -271,7 +284,7 @@ fn selection_and_null() {
         diff,
         BagDifference {
             only_lhs: vec![],
-            only_rhs: exam_rows(vec![row![Value::Null, "AI", 3]]),
+            only_rhs: exam_rows(vec![row![Value::Null, "AI", "2025-07-16", 7]]),
         }
     );
 }
@@ -279,7 +292,7 @@ fn selection_and_null() {
 #[test]
 fn law_filters_merge() {
     // σ_p(σ_q(T)) ≡ σ_{p ∧ q}(T)
-    let p = col("e.grade").lt(lit(3));
+    let p = col("e.grade").ge(lit(8));
     let q = col("e.course").eq(lit("DB"));
     let lhs = select(select(exams(), q.clone()), p.clone());
     let rhs = select(exams(), p.and(q));
@@ -314,23 +327,26 @@ fn projection() {
 
 #[test]
 fn map_adds_a_column() {
-    // SELECT *, e.grade < 5 AS passed FROM exams e
-    let passed = map(exams(), "passed", col("e.grade").lt(lit(5)));
+    // SELECT *, e.grade >= 5 AS passed FROM exams e
+    let passed = map(exams(), "passed", col("e.grade").ge(lit(5)));
     print!("{}", show(&bag(&passed)));
-    // One row for each exam; Bob's AI exam, with grade 5, is the only one not passed.
+    // One row for each exam; Ann's first DB attempt and Bob's AI exam failed.
     assert_eq!(run(&passed).len(), 6);
     let failed = project(
         select(passed, col("passed").negate()),
         attrs(&["e.sid", "e.course", "e.grade"]),
     );
     let exam_rows = |rows| bag(&scan("e", &["sid", "course", "grade"], rows));
-    assert_eq!(bag(&failed), exam_rows(vec![row![2, "AI", 5]]));
+    assert_eq!(
+        bag(&failed),
+        exam_rows(vec![row![1, "DB", 4], row![2, "AI", 4]])
+    );
 }
 
 #[test]
 fn law_filter_through_map() {
     // σ_p(χ_{a:e}(T)) ≡ χ_{a:e}(σ_p(T))   if p does not read a
-    let passed = col("e.grade").lt(lit(5));
+    let passed = col("e.grade").ge(lit(5));
     let ai = col("e.course").eq(lit("AI"));
     assert_equivalent(
         &select(map(exams(), "passed", passed.clone()), ai.clone()),
@@ -341,7 +357,7 @@ fn law_filter_through_map() {
     let lhs = select(map(exams(), "passed", passed.clone()), col("passed"));
     let rhs = map(select(exams(), passed.clone()), "passed", passed);
     assert_equivalent(&lhs, &rhs);
-    assert_eq!(run(&lhs).len(), 5);
+    assert_eq!(run(&lhs).len(), 4);
 }
 
 #[test]
@@ -356,6 +372,14 @@ fn join_students_and_exams() {
     );
     // L × R pairs every student with every exam.
     assert_eq!(run(&join(students(), exams(), Expr::always())).len(), 24);
+    // A right side with duplicates: [e.sid: 1] three times gives Ann's pair
+    // three copies.
+    let sids = project(exams(), attrs(&["e.sid"]));
+    let ann = select(
+        join(students(), sids, col("s.id").eq(col("e.sid"))),
+        col("s.name").eq(lit("Ann")),
+    );
+    assert_eq!(run(&ann).len(), 3);
 }
 
 #[test]
@@ -574,7 +598,7 @@ fn loops_over_two_collections() {
 #[test]
 fn outer_join_filter_on_the_right_side() {
     let on = col("s.id").eq(col("e.sid"));
-    let good = col("e.grade").lt(lit(3));
+    let good = col("e.grade").ge(lit(8));
     let short = attrs(&["s.name", "e.course"]);
     let lhs = select(
         left_outer_join(students(), exams(), on.clone()),
@@ -861,7 +885,7 @@ fn law_projections_collapse_and_deduplication_is_idempotent() {
 fn law_filter_through_projection() {
     // σ_p(Π_A(T)) ≡ Π_A(σ_p(T))   if p reads only A
     let a = attrs(&["e.sid", "e.grade"]);
-    let p = col("e.grade").lt(lit(3));
+    let p = col("e.grade").ge(lit(8));
     let lhs = select(project(exams(), a.clone()), p.clone());
     let rhs = project(select(exams(), p.clone()), a.clone());
     assert_equivalent(&lhs, &rhs);
@@ -874,12 +898,12 @@ fn law_filter_through_projection() {
 #[test]
 fn projection_first_rewrite() {
     let db = col("e.course").eq(lit("DB"));
-    let good = col("e.grade").lt(lit(3));
+    let good = col("e.grade").ge(lit(8));
     let sid = attrs(&["e.sid"]);
     let sid_grade = attrs(&["e.sid", "e.grade"]);
 
     let steps = [
-        // start: Π_sid(σ_grade<3(Π_sid,grade(σ_course='DB'(exams))))
+        // start: Π_sid(σ_grade≥8(Π_sid,grade(σ_course='DB'(exams))))
         project(
             select(
                 project(select(exams(), db.clone()), sid_grade.clone()),
@@ -906,9 +930,9 @@ fn projection_first_rewrite() {
     for pair in steps.windows(2) {
         assert_equivalent(&pair[0], &pair[1]);
     }
-    // Ann's DB exam, recorded twice, and Bob's DB exam.
+    // Ann's second DB attempt and Bob's DB exam.
     let sids = |rows| bag(&scan("e", &["sid"], rows));
-    assert_eq!(bag(&steps[3]), sids(vec![row![1], row![1], row![2]]));
+    assert_eq!(bag(&steps[3]), sids(vec![row![1], row![2]]));
 }
 
 #[test]
@@ -922,32 +946,32 @@ fn projection_first_rewrite_with_iterators() {
         Exam {
             sid: Some(1),
             course: "DB",
-            grade: 2,
+            grade: 4,
         },
         Exam {
             sid: Some(1),
             course: "DB",
-            grade: 2,
+            grade: 8,
         },
         Exam {
             sid: Some(1),
             course: "OS",
-            grade: 4,
+            grade: 6,
         },
         Exam {
             sid: Some(2),
             course: "DB",
-            grade: 1,
+            grade: 9,
         },
         Exam {
             sid: Some(2),
             course: "AI",
-            grade: 5,
+            grade: 4,
         },
         Exam {
             sid: None,
             course: "AI",
-            grade: 3,
+            grade: 7,
         },
     ];
 
@@ -959,19 +983,19 @@ fn projection_first_rewrite_with_iterators() {
         .collect();
     let before: Vec<Option<i64>> = db
         .iter()
-        .filter(|&&(_, grade)| grade < 3)
+        .filter(|&&(_, grade)| grade >= 8)
         .map(|&(sid, _)| sid)
         .collect();
 
     // after
     let after: Vec<Option<i64>> = exams
         .iter()
-        .filter(|e| e.course == "DB" && e.grade < 3)
+        .filter(|e| e.course == "DB" && e.grade >= 8)
         .map(|e| e.sid)
         .collect();
 
     assert_eq!(before, after);
-    assert_eq!(after, vec![Some(1), Some(1), Some(2)]);
+    assert_eq!(after, vec![Some(1), Some(2)]);
 }
 
 #[test]
@@ -982,7 +1006,7 @@ fn projection_tempting_collapse() {
     let lhs = project(set_project(exams(), course), sid.clone());
     let rhs = project(exams(), sid);
     let diff = assert_not_equivalent(&lhs, &rhs);
-    // The extra row is Ann's duplicate DB exam.
+    // The extra row comes from Ann's second DB attempt.
     let sids = |rows| bag(&scan("e", &["sid"], rows));
     assert_eq!(
         diff,
@@ -998,10 +1022,10 @@ fn projection_tempting_collapse() {
 #[test]
 fn rewrite_step_by_step() {
     // SELECT s.name FROM students s, exams e
-    // WHERE s.id = e.sid AND s.major = 'CS' AND e.grade < 3
+    // WHERE s.id = e.sid AND s.major = 'CS' AND e.grade >= 5
     let on = col("s.id").eq(col("e.sid"));
     let cs = col("s.major").eq(lit("CS"));
-    let good = col("e.grade").lt(lit(3));
+    let passed = col("e.grade").ge(lit(5));
     let name = attrs(&["s.name"]);
     let cross = |l: Rel, r: Rel| join(l, r, Expr::always()); // L × R
 
@@ -1010,14 +1034,17 @@ fn rewrite_step_by_step() {
         project(
             select(
                 cross(students(), exams()),
-                on.clone().and(cs.clone()).and(good.clone()),
+                on.clone().and(cs.clone()).and(passed.clone()),
             ),
             name.clone(),
         ),
         // filters merge
         project(
             select(
-                select(select(cross(students(), exams()), good.clone()), cs.clone()),
+                select(
+                    select(cross(students(), exams()), passed.clone()),
+                    cs.clone(),
+                ),
                 on.clone(),
             ),
             name.clone(),
@@ -1025,7 +1052,10 @@ fn rewrite_step_by_step() {
         // filter pushdown, right side
         project(
             select(
-                select(cross(students(), select(exams(), good.clone())), cs.clone()),
+                select(
+                    cross(students(), select(exams(), passed.clone())),
+                    cs.clone(),
+                ),
                 on.clone(),
             ),
             name.clone(),
@@ -1035,7 +1065,7 @@ fn rewrite_step_by_step() {
             select(
                 cross(
                     select(students(), cs.clone()),
-                    select(exams(), good.clone()),
+                    select(exams(), passed.clone()),
                 ),
                 on.clone(),
             ),
@@ -1045,7 +1075,7 @@ fn rewrite_step_by_step() {
         project(
             join(
                 select(students(), cs.clone()),
-                select(exams(), good.clone()),
+                select(exams(), passed.clone()),
                 on.clone(),
             ),
             name.clone(),
@@ -1056,7 +1086,7 @@ fn rewrite_step_by_step() {
     for pair in steps.windows(2) {
         assert_equivalent(&pair[0], &pair[1]);
     }
-    // Ann's DB exam with grade 2 is recorded twice.
+    // Ann passed two exams: her second DB attempt and OS.
     assert_eq!(bag(&steps[5]), names(&["Ann", "Ann"]));
 }
 
@@ -1064,11 +1094,11 @@ fn rewrite_step_by_step() {
 fn last_line() -> Rel {
     let on = col("s.id").eq(col("e.sid"));
     let cs = col("s.major").eq(lit("CS"));
-    let good = col("e.grade").lt(lit(3));
+    let passed = col("e.grade").ge(lit(5));
     project(
         join(
             project(select(students(), cs), attrs(&["s.id", "s.name"])),
-            project(select(exams(), good), attrs(&["e.sid"])),
+            project(select(exams(), passed), attrs(&["e.sid"])),
             on,
         ),
         attrs(&["s.name"]),
@@ -1079,11 +1109,11 @@ fn last_line() -> Rel {
 fn rewrite_removing_duplicates_too_early() {
     let on = col("s.id").eq(col("e.sid"));
     let cs = col("s.major").eq(lit("CS"));
-    let good = col("e.grade").lt(lit(3));
+    let passed = col("e.grade").ge(lit(5));
     let early = project(
         join(
             project(select(students(), cs), attrs(&["s.id", "s.name"])),
-            set_project(select(exams(), good), attrs(&["e.sid"])),
+            set_project(select(exams(), passed), attrs(&["e.sid"])),
             on,
         ),
         attrs(&["s.name"]),
@@ -1100,7 +1130,7 @@ fn rewrite_removing_duplicates_too_early() {
 }
 
 /// `SELECT s.name, (SELECT count(*) FROM exams e JOIN exams e2
-///                  ON e2.course = e.course AND e2.grade < e.grade
+///                  ON e2.course = e.course AND e2.grade > e.grade
 ///                  WHERE e.sid = s.id) AS n
 ///  FROM students s`:
 /// for each student, how often another exam in the same course got a better
@@ -1111,7 +1141,7 @@ fn beaten_subquery() -> Rel {
         exams_as("e2"),
         col("e2.course")
             .eq(col("e.course"))
-            .and(col("e2.grade").lt(col("e.grade"))),
+            .and(col("e2.grade").gt(col("e.grade"))),
     )
 }
 
@@ -1138,7 +1168,7 @@ fn beaten() {
             )
         })
         .collect();
-    let expected = [("Ann", 2), ("Bob", 1), ("Cid", 0), ("Dee", 0)];
+    let expected = [("Ann", 3), ("Bob", 1), ("Cid", 0), ("Dee", 0)];
     let expected: Vec<(Value, Value)> = expected
         .iter()
         .map(|(name, n)| (Value::from(*name), Value::from(*n)))
@@ -1156,7 +1186,7 @@ fn law_join_one_side() {
     let p = || {
         col("e2.course")
             .eq(col("e.course"))
-            .and(col("e2.grade").lt(col("e.grade")))
+            .and(col("e2.grade").gt(col("e.grade")))
     };
     let lhs = dep_join(d.clone(), join(t1.clone(), t2.clone(), p()), Expr::always());
     let rhs = join(dep_join(d, t1, Expr::always()), t2, p());
@@ -1168,7 +1198,7 @@ fn law_join_one_side() {
 fn own_better(d: Rel) -> (Rel, Rel) {
     let t1 = || select(exams(), col("e.sid").eq(col("s.id")));
     let t2 = || select(exams_as("e2"), col("e2.sid").eq(col("s.id")));
-    let p = || col("e2.grade").lt(col("e.grade"));
+    let p = || col("e2.grade").gt(col("e.grade"));
     // D ⋈dep (T1 ⋈_p T2)
     let lhs = dep_join(d.clone(), join(t1(), t2(), p()), Expr::always());
     // (D ⋈dep T1) ⋈_{p ∧ natural D} (D ⋈dep T2)
@@ -1186,9 +1216,10 @@ fn own_better(d: Rel) -> (Rel, Rel) {
 fn law_join_both_sides() {
     let (lhs, rhs) = own_better(domain(set_project(students(), attrs(&["s.id"]))));
     assert_equivalent(&lhs, &rhs);
-    // Ann: OS (4) is worse than each of her two DB exams (2). Bob: AI (5)
-    // is worse than DB (1).
-    assert_eq!(run(&lhs).len(), 3);
+    // Ann: her first DB attempt (4) is worse than her second (8) and OS (6),
+    // and OS is worse than her second DB attempt. Bob: AI (4) is worse than
+    // DB (9).
+    assert_eq!(run(&lhs).len(), 4);
 }
 
 #[test]
@@ -1196,8 +1227,8 @@ fn law_join_both_sides_needs_a_set() {
     // D contains Ann's id twice.
     let d = scan("s", &["id"], vec![row![1], row![1]]);
     let (lhs, rhs) = own_better(d);
-    assert_eq!(run(&lhs).len(), 4); // Ann's two pairs, twice
-    assert_eq!(run(&rhs).len(), 8); // Ann's two pairs, four times
+    assert_eq!(run(&lhs).len(), 6); // Ann's three pairs, twice
+    assert_eq!(run(&rhs).len(), 12); // Ann's three pairs, four times
 }
 
 /// `SELECT s.name FROM students s

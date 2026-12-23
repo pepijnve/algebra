@@ -45,7 +45,6 @@ join(students(), exams(), col("s.id").eq(col("e.sid")))
 Cid has no exams, so no pair with Cid satisfies the predicate.
 Dee's id is NULL, and so is the student id of the last exam.
 Comparing them with `=` gives unknown, not true, as [chapter 5](selection.md) showed, so the join doesn't pair them either.
-Ann's DB exam has two copies in `exams`, and each copy pairs with Ann, so two of her three rows are equal.
 
 ## Definition
 
@@ -59,7 +58,9 @@ Read the formula as "every $l \circ r$, for each $l$ in $L$ and each $r$ in $R$,
 Every table is renamed up front, as [chapter 4](relations.md) set up, so $L$ and $R$ never share an attribute name, and $l \circ r$ has every attribute of both.
 Because $L$ and $R$ are bags, every copy of $l$ meets every copy of $r$.
 A pair that satisfies $p$ therefore has $m_{L}(l) \cdot m_{R}(r)$ copies in the result.
-Ann has one copy in `students` and her DB exam has two in `exams`, so their pair has $1 \cdot 2 = 2$ copies.
+In the example tables, every row has one copy, so every pair in the result has $1 \cdot 1 = 1$ copy.
+A right side with duplicates multiplies them.
+$\Pi_{\mathrm{e.sid}}(\mathrm{exams})$ from [chapter 6](projection.md) has `[e.sid: 1]` three times, so joining `students` with it on $\mathrm{s.id} = \mathrm{e.sid}$ gives Ann's pair $1 \cdot 3 = 3$ copies.
 
 The join without a predicate, or with the predicate true, pairs every left row with every right row.
 It's the *cross product* from [chapter 3](notation.md), applied to relations.

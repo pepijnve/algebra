@@ -14,9 +14,9 @@ fn scan_produces_qualified_attributes_and_has_no_free_variables() {
 
 #[test]
 fn selection_on_own_attributes_is_closed() {
-    let q = select(exams(), col("e.grade").lt(lit(3)));
+    let q = select(exams(), col("e.grade").ge(lit(8)));
     assert!(q.free().is_empty());
-    assert_eq!(run(&q).len(), 3);
+    assert_eq!(run(&q).len(), 2);
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn join_kinds() {
     // Left outer: 5 matches plus Cid and Dee padded with NULLs.
     let lo = run(&left_outer_join(students(), exams(), on()));
     assert_eq!(lo.len(), 7);
-    assert!(lo.iter().all(|t| t.attrs().len() == 6)); // 3 student + 3 exam attributes
+    assert!(lo.iter().all(|t| t.attrs().len() == 7)); // 3 student + 4 exam attributes
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn single_join_pads_a_student_without_a_match_with_nulls() {
             "e.grade",
             &[
                 ("Ann", Value::Null),
-                ("Bob", Value::Int(5)),
+                ("Bob", Value::Int(4)),
                 ("Cid", Value::Null),
                 ("Dee", Value::Null)
             ]
@@ -370,7 +370,7 @@ fn a_map_cannot_replace_an_attribute() {
 }
 
 #[test]
-#[should_panic(expected = "both sides have e.course, e.grade, e.sid")]
+#[should_panic(expected = "both sides have e.course, e.date, e.grade, e.sid")]
 fn the_sides_of_a_join_share_only_its_natural_attributes() {
     join(exams(), exams(), Expr::always());
 }
@@ -474,7 +474,7 @@ fn adding_a_string_panics() {
 }
 
 #[test]
-#[should_panic(expected = "e.grade is 2, not a boolean")]
+#[should_panic(expected = "e.grade is 4, not a boolean")]
 fn a_predicate_that_is_not_a_boolean_panics() {
     run(&select(exams(), col("e.grade")));
 }

@@ -238,18 +238,18 @@ The right side doesn't.
 
 A plausible rewrite pushes a filter on the grade into the right side of an outer join, so the join has fewer exams to look at:
 
-<div class="f">$\sigma_{\mathrm{e.grade} < 3}(\mathrm{students} \leftouterjoin_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams}) \not\equiv \mathrm{students} \leftouterjoin_{\mathrm{s.id} = \mathrm{e.sid}} \sigma_{\mathrm{e.grade} < 3}(\mathrm{exams})$</div>
+<div class="f">$\sigma_{\mathrm{e.grade} \geq 8}(\mathrm{students} \leftouterjoin_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams}) \not\equiv \mathrm{students} \leftouterjoin_{\mathrm{s.id} = \mathrm{e.sid}} \sigma_{\mathrm{e.grade} \geq 8}(\mathrm{exams})$</div>
 
 Follow Cid.
 On the left, the outer join gives him one row with NULL for every exam attribute.
-`NULL < 3` is unknown, so the filter drops that row.
+`NULL >= 8` is unknown, so the filter drops that row.
 On the right, Cid still has no matching exam after the filter, so the outer join adds his row with NULLs, and nothing removes it.
 Dee is in the same position.
 The test projects both sides to `s.name` and `e.course`, to keep the printed rows short, and shows the two extra rows on the right:
 
 ```rust
 let on = col("s.id").eq(col("e.sid"));
-let good = col("e.grade").lt(lit(3));
+let good = col("e.grade").ge(lit(8));
 let short = attrs(&["s.name", "e.course"]);
 let lhs = select(left_outer_join(students(), exams(), on.clone()), good.clone());
 let rhs = left_outer_join(students(), select(exams(), good), on);
@@ -268,7 +268,7 @@ only in rhs:
 
 </div>
 
-Both sides agree on Ann's two DB rows and Bob's DB row.
+Both sides agree on Ann's second DB attempt and Bob's DB exam.
 The difference lies in the rows that the outer join pads with NULLs.
 A filter above the join sees those rows, and a filter inside the right side runs before they exist.
 

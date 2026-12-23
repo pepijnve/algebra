@@ -7,9 +7,9 @@ The algebra writes such a *selection* as $\sigma_{p}(T)$, with $\sigma$ (sigma) 
 $p$ is the selection predicate, a condition that is true or false for each row, as in "[Conditions](notation.md#conditions)" in chapter 3.
 $\sigma_{p}(T)$ keeps the rows of the input $T$ for which $p$ holds and drops the others.
 
-## Exams with a grade below 3
+## Exams with a grade of 8 or more
 
-The following query asks for the exams with a grade below 3.
+The following query asks for the exams with a grade of 8 or more.
 Here it is in SQL, in the algebra and in Rust:
 
 <div class="tri">
@@ -18,21 +18,21 @@ Here it is in SQL, in the algebra and in Rust:
 
 ```sql
 SELECT * FROM exams e
-WHERE e.grade < 3
+WHERE e.grade >= 8
 ```
 
 </figure>
 <figure class="alg">
 <figcaption>Algebra</figcaption>
 
-<div class="f">$\sigma_{\mathrm{e.grade} < 3}(\mathrm{exams})$</div>
+<div class="f">$\sigma_{\mathrm{e.grade} \geq 8}(\mathrm{exams})$</div>
 
 </figure>
 <figure>
 <figcaption>Rust</figcaption>
 
 ```rust
-select(exams(), col("e.grade").lt(lit(3)))
+select(exams(), col("e.grade").ge(lit(8)))
 ```
 
 </figure>
@@ -42,32 +42,30 @@ select(exams(), col("e.grade").lt(lit(3)))
 <div class="lab">Output</div>
 
 ```text
-[e.course: 'DB', e.grade: 1, e.sid: 2]
-[e.course: 'DB', e.grade: 2, e.sid: 1]
-[e.course: 'DB', e.grade: 2, e.sid: 1]
+[e.course: 'DB', e.date: '2025-02-10', e.grade: 9, e.sid: 2]
+[e.course: 'DB', e.date: '2025-07-14', e.grade: 8, e.sid: 1]
 ```
 
 </div>
 
-In $\sigma_{\mathrm{e.grade} < 3}(\mathrm{exams})$, `exams` is the input.
-$\mathrm{e.grade} < 3$ is the predicate, the condition in the SQL query's `WHERE` clause.
+In $\sigma_{\mathrm{e.grade} \geq 8}(\mathrm{exams})$, `exams` is the input.
+$\mathrm{e.grade} \geq 8$ is the predicate, the condition in the SQL query's `WHERE` clause.
 The selection checks the predicate on each row of `exams` and keeps the rows for which it's true.
 
-Three rows come back: Bob's DB exam with grade 1, and Ann's DB exam with grade 2, twice.
-Ann's DB exam appears twice in the result because `exams` holds two copies of it, and each copy passes the filter on its own.
-Her OS exam has grade 4 and Bob's AI exam grade 5, so both are dropped.
+Two rows come back: Bob's DB exam with grade 9, and Ann's second DB attempt with grade 8.
+The other four exams have grades from 4 to 7, so the selection drops them.
 
 In Rust, `cod` builds an expression with one function per operator.
 For selection, that's `select(input, predicate)`.
 `exams()` is the `exams` table renamed to `e`, as [chapter 4](relations.md) set up.
 The predicate is an expression of its own, built in the same way.
-Drawn as a tree, the way "[Reading nested formulas and trees](notation.md#reading-nested-formulas-and-trees)" in chapter 3 drew $(a + b) \cdot c$, the predicate $\mathrm{e.grade} < 3$ has the comparison at the top and its two inputs below it:
+Drawn as a tree, the way "[Reading nested formulas and trees](notation.md#reading-nested-formulas-and-trees)" in chapter 3 drew $(a + b) \cdot c$, the predicate $\mathrm{e.grade} \geq 8$ has the comparison at the top and its two inputs below it:
 
 {{#include diagrams/selection-predicate.svg}}
 
 `col("e.grade")` builds the leaf that reads the attribute `e.grade` of the row.
-`lit(3)` builds the leaf for the constant 3.
-The method `.lt` builds the comparison from its receiver and its argument: `col("e.grade").lt(lit(3))`.
+`lit(8)` builds the leaf for the constant 8.
+The method `.ge` builds the comparison "greater than or equal" from its receiver and its argument: `col("e.grade").ge(lit(8))`.
 
 ## Definition
 
@@ -79,7 +77,8 @@ Its rows are defined in set-builder notation, which "[Set-builder notation](nota
 Read the formula as "every $t$, for each $t$ in $T$, where $p(t)$ holds".
 Because $T$ is a bag, each copy of a row is a separate $t$.
 In terms of copies, a row that satisfies $p$ has as many copies in $\sigma_{p}(T)$ as in $T$, and a row that doesn't has none.
-Ann's DB exam has two copies in `exams`, so it has two in the result.
+Ann's second DB attempt has one copy in `exams` and satisfies $\mathrm{e.grade} \geq 8$, so it has one copy in the result.
+Her first attempt doesn't satisfy the predicate, so it has none.
 
 ## In Rust
 
@@ -114,7 +113,7 @@ Until [chapter 12](subqueries.md) the environment is empty, so the predicate see
 SQL compares values with *three-valued logic*.
 A comparison is true, false or unknown.
 A comparison with NULL is unknown.
-For example, `NULL < 3` is unknown, because a missing value can't be compared.
+For example, `NULL >= 8` is unknown, because a missing value can't be compared.
 A `WHERE` clause keeps a row only when its predicate is true, so it drops the rows for which it's unknown.
 `holds` does the same.
 It first computes the predicate's truth value as an `Option<bool>`, with `None` for unknown.
@@ -185,7 +184,7 @@ assert_not_equivalent(&others, &except);
 ```text
 only in lhs:
 only in rhs:
-[e.course: 'AI', e.grade: 3, e.sid: NULL]
+[e.course: 'AI', e.date: '2025-07-16', e.grade: 7, e.sid: NULL]
 ```
 
 </div>
@@ -209,14 +208,14 @@ Predicates in `cod` have no side effects, so the swap needs no condition here.
 The law follows from the definition by counting copies.
 On each of the three sides, a tuple $t$ keeps all its $m_{T}(t)$ copies if both $p(t)$ and $q(t)$ hold, and has no copies otherwise.
 Three-valued logic doesn't change that, because $p \land q$ is true only when both $p$ and $q$ are true.
-Follow Ann's DB exam with $p$ as $\mathrm{e.grade} < 3$ and $q$ as $\mathrm{e.course} = \str{DB}$.
-Both predicates hold for it, so all three sides keep its two copies.
-Her OS exam fails $p$, so none of them keeps it.
+Follow Ann's two DB attempts with $p$ as $\mathrm{e.grade} \geq 8$ and $q$ as $\mathrm{e.course} = \str{DB}$.
+Both predicates hold for her second attempt, so all three sides keep it.
+Her first attempt satisfies $q$ but fails $p$, so none of them keeps it.
 
 A test checks the first equivalence with `assert_equivalent` from [chapter 4](relations.md):
 
 ```rust
-let p = col("e.grade").lt(lit(3));
+let p = col("e.grade").ge(lit(8));
 let q = col("e.course").eq(lit("DB"));
 let lhs = select(select(exams(), q.clone()), p.clone());
 let rhs = select(exams(), p.and(q));

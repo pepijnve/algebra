@@ -8,22 +8,23 @@ In the next query, the subquery joins `exams` with itself to count, for each stu
 SELECT s.name,
        (SELECT count(*)
         FROM exams e JOIN exams e2
-          ON e2.course = e.course AND e2.grade < e.grade
+          ON e2.course = e.course AND e2.grade > e.grade
         WHERE e.sid = s.id) AS n
 FROM students s
 ```
 
-Ann's two DB exams, with grade 2, are each beaten by Bob's DB exam, with grade 1.
+Ann's first DB attempt, with grade 4, is beaten by her second attempt, with grade 8, and by Bob's DB exam, with grade 9.
+Her second attempt is beaten by Bob's DB exam.
 Her OS exam has no other exam in OS.
-Bob's AI exam, with grade 5, is beaten by the AI exam without a student id, with grade 3.
-The query returns 2 for Ann, 1 for Bob and 0 for Cid and Dee.
+Bob's AI exam, with grade 4, is beaten by the AI exam without a student id, with grade 7.
+The query returns 3 for Ann, 1 for Bob and 0 for Cid and Dee.
 
 In the algebra, the filter on `e.sid` reads only attributes of `e` and `s`, so filter pushdown from [chapter 8](joins.md) can move it into the left side of the join.
 The subquery is then a join of a correlated left side with `exams` under the name `e2`:
 
 {{#include diagrams/beaten.svg}}
 
-Write $p$ for the join predicate $\mathrm{e2.course} = \mathrm{e.course} \land \mathrm{e2.grade} < \mathrm{e.grade}$.
+Write $p$ for the join predicate $\mathrm{e2.course} = \mathrm{e.course} \land \mathrm{e2.grade} > \mathrm{e.grade}$.
 Introduce the domain and the aggregate below D law from [chapter 14](general-unnesting.md) bring the dependent join down to $D \bowtie^{\mathrm{dep}} (\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}) \bowtie_{p} \rho_{\mathrm{e2}}(\mathrm{exams}))$.
 None of the laws from [chapter 14](general-unnesting.md) applies to a join.
 
@@ -54,9 +55,10 @@ After it, the trivial dependent join and filter below D laws from [chapter 14](g
 A subquery can read the outer row on both sides of a join.
 This one pairs a student's exams with their own exams that got a better grade:
 
-<div class="f">$\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}) \bowtie_{\mathrm{e2.grade} < \mathrm{e.grade}} \sigma_{\mathrm{e2.sid} = \mathrm{s.id}}(\rho_{\mathrm{e2}}(\mathrm{exams}))$</div>
+<div class="f">$\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}) \bowtie_{\mathrm{e2.grade} > \mathrm{e.grade}} \sigma_{\mathrm{e2.sid} = \mathrm{s.id}}(\rho_{\mathrm{e2}}(\mathrm{exams}))$</div>
 
-For Ann, her OS exam, with grade 4, pairs with each of her two DB exams, with grade 2.
+For Ann, her first DB attempt, with grade 4, pairs with her second attempt, with grade 8, and with her OS exam, with grade 6.
+Her OS exam pairs with her second DB attempt.
 For Bob, his AI exam pairs with his DB exam.
 Neither side gives the same rows for every value of $D$, so $D$ has to go into both.
 The two sides then have to be joined on $D$ as well, so that each row of one side only pairs with rows of the other side for the same value:
@@ -71,7 +73,7 @@ On the left, each output row $d \circ t_{1} \circ t_{2}$ comes from one copy of 
 On the right, $D \bowtie^{\mathrm{dep}} T_{1}$ has $k$ copies of each $d \circ t_{1}$, and $D \bowtie^{\mathrm{dep}} T_{2}$ has $k$ copies of each $d \circ t_{2}$.
 The join pairs every copy with every copy, which gives $k \cdot k$.
 The two sides agree only for $k = 1$.
-A test with Ann's id twice in $D$ gets her two pairs four times on the left, and eight times on the right.
+A test with Ann's id twice in $D$ gets six rows for her three pairs on the left, and twelve on the right.
 Introduce the domain from [chapter 14](general-unnesting.md) always builds $D$ with $\Pi^{\mathrm{set}}$, so $k$ is 1.
 
 ## Other kinds of join

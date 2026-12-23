@@ -2,7 +2,7 @@
 
 Projection keeps some columns and drops the others, but it can't compute a new one.
 Many queries need a value that no table stores.
-The grades in `exams` run from 1, the best, to 5, which is a fail.
+In `exams`, a grade of 5 or more is a pass.
 A query that reports for each exam whether it was passed computes that from the grade.
 SQL writes such a column as an expression in the `SELECT` list, next to the columns it keeps.
 The algebra adds it with *map*, the operator that extends every row with one computed attribute.
@@ -18,7 +18,7 @@ The expression is built from `col` and `lit` like a predicate in [chapter 5](sel
 <figcaption>SQL</figcaption>
 
 ```sql
-SELECT *, e.grade < 5 AS passed
+SELECT *, e.grade >= 5 AS passed
 FROM exams e
 ```
 
@@ -26,14 +26,14 @@ FROM exams e
 <figure class="alg">
 <figcaption>Algebra</figcaption>
 
-<div class="f">$\chi_{\mathrm{passed} : \mathrm{e.grade} < 5}(\mathrm{exams})$</div>
+<div class="f">$\chi_{\mathrm{passed} : \mathrm{e.grade} \geq 5}(\mathrm{exams})$</div>
 
 </figure>
 <figure>
 <figcaption>Rust</figcaption>
 
 ```rust
-map(exams(), "passed", col("e.grade").lt(lit(5)))
+map(exams(), "passed", col("e.grade").ge(lit(5)))
 ```
 
 </figure>
@@ -43,19 +43,18 @@ map(exams(), "passed", col("e.grade").lt(lit(5)))
 <div class="lab">Output</div>
 
 ```text
-[e.course: 'AI', e.grade: 3, e.sid: NULL, passed: true]
-[e.course: 'AI', e.grade: 5, e.sid: 2, passed: false]
-[e.course: 'DB', e.grade: 1, e.sid: 2, passed: true]
-[e.course: 'DB', e.grade: 2, e.sid: 1, passed: true]
-[e.course: 'DB', e.grade: 2, e.sid: 1, passed: true]
-[e.course: 'OS', e.grade: 4, e.sid: 1, passed: true]
+[e.course: 'AI', e.date: '2025-07-16', e.grade: 4, e.sid: 2, passed: false]
+[e.course: 'AI', e.date: '2025-07-16', e.grade: 7, e.sid: NULL, passed: true]
+[e.course: 'DB', e.date: '2025-02-10', e.grade: 4, e.sid: 1, passed: false]
+[e.course: 'DB', e.date: '2025-02-10', e.grade: 9, e.sid: 2, passed: true]
+[e.course: 'DB', e.date: '2025-07-14', e.grade: 8, e.sid: 1, passed: true]
+[e.course: 'OS', e.date: '2025-02-12', e.grade: 6, e.sid: 1, passed: true]
 ```
 
 </div>
 
 Six rows come back, one for each exam, with every column of `exams` and the new column `passed`.
-Bob's AI exam, with grade 5, is the only one with `passed` false.
-Ann's DB exam still appears twice, because map extends each copy on its own.
+Two exams have `passed` false: Ann's first DB attempt and Bob's AI exam, both with grade 4.
 
 ## Definition
 
@@ -66,13 +65,13 @@ The definition needs two pieces of notation for tuples.
 $[a: v]$ is the tuple with the single attribute $a$, whose value is $v$.
 For example, $[\mathrm{passed}: \mathrm{true}]$ is the tuple `[passed: true]`.
 $t \circ u$ is the *concatenation* of the tuples $t$ and $u$: one tuple with the attributes of both.
-For example, `[e.grade: 5] ∘ [passed: false]` is `[e.grade: 5, passed: false]`.
+For example, `[e.grade: 4] ∘ [passed: false]` is `[e.grade: 4, passed: false]`.
 
 <div class="law"><span class="lf">$\chi_{a:e}(T) \coloneqq \{ t \circ [a: e(t)] \mid t \in T \}$</span></div>
 
 Every row $t$ of $T$ produces one row of the result: $t$ itself, extended with the new attribute.
 The value $e(t)$ is the expression evaluated on $t$, so it depends only on that row.
-For Bob's AI exam, $e(t)$ is $5 < 5$, which is false.
+For Bob's AI exam, $e(t)$ is $4 \geq 5$, which is false.
 
 ## In Rust
 
@@ -123,11 +122,11 @@ On the right, the filter keeps the exam and the map then adds `passed: false`.
 
 The condition is needed because below $\chi$, the attribute $a$ doesn't exist yet.
 A filter on `passed` can't run on `exams`, which has no such column.
-It can move below the map once it reads the grade instead: $\sigma_{\mathrm{passed}}(\chi_{\mathrm{passed}: \mathrm{e.grade} < 5}(\mathrm{exams}))$ and $\chi_{\mathrm{passed}: \mathrm{e.grade} < 5}(\sigma_{\mathrm{e.grade} < 5}(\mathrm{exams}))$ return the same five rows.
+It can move below the map once it reads the grade instead: $\sigma_{\mathrm{passed}}(\chi_{\mathrm{passed}: \mathrm{e.grade} \geq 5}(\mathrm{exams}))$ and $\chi_{\mathrm{passed}: \mathrm{e.grade} \geq 5}(\sigma_{\mathrm{e.grade} \geq 5}(\mathrm{exams}))$ return the same four rows.
 That replaces $a$ in $p$ by the expression that computes it, which a test checks on the example tables:
 
 ```rust
-let passed = col("e.grade").lt(lit(5));
+let passed = col("e.grade").ge(lit(5));
 let lhs = select(map(exams(), "passed", passed.clone()), col("passed"));
 let rhs = map(select(exams(), passed.clone()), "passed", passed);
 assert_equivalent(&lhs, &rhs);
@@ -139,7 +138,7 @@ SQL's `SELECT` list does two jobs: it computes new columns and it drops the colu
 The algebra gives each job its own operator.
 $\chi$ only adds an attribute, and $\Pi$ only drops attributes.
 A `SELECT` list that does both becomes a $\Pi$ on top of a $\chi$.
-`SELECT e.sid, e.grade < 5 AS passed FROM exams e` is $\Pi_{\mathrm{e.sid}, \mathrm{passed}}(\chi_{\mathrm{passed}: \mathrm{e.grade} < 5}(\mathrm{exams}))$.
+`SELECT e.sid, e.grade >= 5 AS passed FROM exams e` is $\Pi_{\mathrm{e.sid}, \mathrm{passed}}(\chi_{\mathrm{passed}: \mathrm{e.grade} \geq 5}(\mathrm{exams}))$.
 
 Kept apart, the two jobs are easier to rewrite, because they behave differently.
 Dropping an attribute changes which attributes exist above it.

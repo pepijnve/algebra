@@ -1,7 +1,7 @@
 # About this book
 
 As a Rust developer, you probably chain iterators all the time.
-In `exams.iter().filter(|e| e.grade < 3).map(|e| e.sid)`, each step takes the iterator that the previous step produced and returns a new one.
+In `exams.iter().filter(|e| e.grade >= 8).map(|e| e.sid)`, each step takes the iterator that the previous step produced and returns a new one.
 `filter` keeps some of the elements.
 `map` turns each element into something else.
 Some steps combine two iterators into one.
