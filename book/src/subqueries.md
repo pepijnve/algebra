@@ -91,7 +91,7 @@ body.free() // {"s.id"}
 ```
 
 An expression with free variables can't be evaluated on its own, because nothing gives the free variables a value.
-`run(&body)` panics with a message that says so.
+`run(&body)`, which evaluates an expression and collects its rows, panics with a message that says so.
 
 ## Example
 
