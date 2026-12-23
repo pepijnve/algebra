@@ -218,13 +218,13 @@ After reading this book, we hope you'll have a good grasp of how these technique
 
 ## Chapter overview
 
-- **[Chapter 2](integer-algebra.md)** shows what makes an algebra useful, using plain integers and Rust iterators.
+- **[Chapter 2](integers-and-iterators.md)** shows what makes an algebra useful, using plain integers and Rust iterators.
 - **[Chapter 3](notation.md)** introduces the mathematical notation the rest of the book uses.
   The notation is terse and takes some getting used to.
   You can skip the chapter and come back to it when a formula proves hard to read.
 - **[Chapters 4](relations.md) to [11](more-joins.md)** introduce relations and the operators.
   [Chapter 6](projection.md) ends with a first rewrite of a query.
-  [Chapter 9](rewriting-a-query.md) rewrites a query with a join, the way [chapter 2](integer-algebra.md) rewrites an integer expression.
+  [Chapter 9](rewriting-a-query.md) rewrites a query with a join, the way [chapter 2](integers-and-iterators.md) rewrites an integer expression.
   Each concept appears three ways: the SQL, how the algebra writes it, and the Rust code that implements it.
 - **[Chapters 12](subqueries.md) to [16](nesting-deeper.md)** cover correlated subqueries and Neumann's unnesting.
 - **[Chapter 17](datafusion.md)** maps everything back onto DataFusion's `LogicalPlan`.

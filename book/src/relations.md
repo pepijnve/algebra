@@ -1,6 +1,6 @@
 # Relations
 
-[Chapter 2](integer-algebra.md) described an algebra as two things: a set of values, and operations that take those values and produce a new value of the same kind.
+[Chapter 2](integers-and-iterators.md) described an algebra as two things: a set of values, and operations that take those values and produce a new value of the same kind.
 Relational algebra has the same two parts.
 Its values are *relations*, which you can think of as tables.
 Its operations take one or two relations and produce a new relation.
@@ -359,7 +359,7 @@ The two sides therefore contain the same distinct tuples, each with the same num
 The order of the rows doesn't matter, but the number of copies does.
 
 An equivalence written with variables, such as $T$ for any expression, is a *law*: it holds whatever the variables stand for.
-The word means the same as in [chapter 2](integer-algebra.md), where $a + b = b + a$ holds whatever integers $a$ and $b$ stand for.
+The word means the same as in [chapter 2](integers-and-iterators.md), where $a + b = b + a$ holds whatever integers $a$ and $b$ stand for.
 Renaming has a simple one: renaming twice is the same as renaming once, to the last name.
 
 <div class="law"><span class="lname">renames collapse</span><span class="lf">$\rho_{n}(\rho_{k}(T)) \equiv \rho_{n}(T)$</span></div>

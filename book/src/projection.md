@@ -247,7 +247,7 @@ The outer condition reads only a column that the subquery keeps.
 The subquery keeps one row for every exam it reads, because it has no `DISTINCT` or `GROUP BY`.
 The SQL shows neither reason, so you have to find and check both yourself.
 
-With Rust iterators over a `Vec` of plain structs, as in [chapter 2](integer-algebra.md), the change looks like this:
+With Rust iterators over a `Vec` of plain structs, as in [chapter 2](integers-and-iterators.md), the change looks like this:
 
 ```rust
 // before
@@ -268,11 +268,11 @@ let after: Vec<Option<i64>> = exams.iter()
 ```
 
 The iterator version uses the same laws.
-Merging the two `.filter` calls is the iterator law from [chapter 2](integer-algebra.md).
+Merging the two `.filter` calls is the iterator law from [chapter 2](integers-and-iterators.md).
 Moving the grade filter before the `.map` is the filter through projection law.
 The compiler checks part of its condition: a filter that read `course` wouldn't compile after the `.map`, because the tuples no longer have that field.
 For a query over one table, iterators are as easy to change as the algebra.
-The iterator laws of [chapter 2](integer-algebra.md) cover a chain of adaptors over one collection, though, not code that combines two collections.
+The iterator laws of [chapter 2](integers-and-iterators.md) cover a chain of adaptors over one collection, though, not code that combines two collections.
 [Chapter 9](rewriting-a-query.md) rewrites a query that joins two tables, with the same kind of small steps.
 
 ## Dropping a set projection
@@ -313,7 +313,7 @@ only in rhs:
 </div>
 
 The extra row on the right comes from Ann's second DB exam.
-Like cancelling a factor of 0 in [chapter 2](integer-algebra.md), the incorrect step looks like an ordinary application of a law.
+Like cancelling a factor of 0 in [chapter 2](integers-and-iterators.md), the incorrect step looks like an ordinary application of a law.
 The law it applies is about two plain projections, and here the inner projection removes duplicates.
 
 The subquery rewrites from [chapter 14](general-unnesting.md) on use $\Pi^{\mathrm{set}}$ to build a list of values without duplicates.

@@ -231,5 +231,5 @@ only in rhs:
 
 </div>
 
-The empty input is to this law what $x = 0$ is to cancelling $x$ in [chapter 2](integer-algebra.md).
+The empty input is to this law what $x = 0$ is to cancelling $x$ in [chapter 2](integers-and-iterators.md).
 On every course that has exams, such as DB, both sides return the same count, so a test on those courses alone would miss the difference.

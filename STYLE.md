@@ -119,7 +119,7 @@ The chapters follow one overarching idea: SQL is good for asking a question, and
   - a three-way example: `<div class="tri">` with three `<figure>`s, as in `relations.md`;
   - tables side by side: `<div class="tables">` with one `<div>` per table and its caption, as in `introduction.md`;
   - an expression tree: `{{#include diagrams/<name>.svg}}` on a line of its own, with a blank line before and after it, as in `notation.md`. The `diagram` crate generates the file from the list in `diagram/src/book.rs`: a `cod` expression with `Tree::of`, any other expression as a `Tree` built by hand;
-  - a rewrite ladder (`<div class="ladders one">` or `<div class="ladder long">`), rule cards (`<div class="rules">`) and before/after blocks (`<div class="ba">`, `<div class="two">`), as in `integer-algebra.md`, `rewriting-a-query.md`, `simple-unnesting.md` and `general-unnesting.md`.
+  - a rewrite ladder (`<div class="ladders one">` or `<div class="ladder long">`), rule cards (`<div class="rules">`) and before/after blocks (`<div class="ba">`, `<div class="two">`), as in `integers-and-iterators.md`, `rewriting-a-query.md`, `simple-unnesting.md` and `general-unnesting.md`.
 - Inside an HTML block, Markdown isn't parsed: use `<code>` and `<em>` there, not backticks and asterisks. Math still works. A fenced code block inside an HTML block needs a blank line before and after it.
 
 ## Examples from reviews

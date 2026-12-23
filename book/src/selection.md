@@ -190,7 +190,7 @@ Their order doesn't matter either:
 <div class="law"><span class="lname">filters merge</span><span class="lf">$\sigma_{p}(\sigma_{q}(T)) \equiv \sigma_{p \land q}(T) \equiv \sigma_{q}(\sigma_{p}(T))$</span></div>
 
 With this law, you can split a `WHERE` condition into separate filters, merge separate filters into one, or reorder them, without changing the result.
-It's the iterator law from [chapter 2](integer-algebra.md), where `.filter(|&x| x > 1).filter(|&x| x < 4)` keeps the same elements as one `.filter` on both conditions, applied to a bag of rows.
+It's the iterator law from [chapter 2](integers-and-iterators.md), where `.filter(|&x| x > 1).filter(|&x| x < 4)` keeps the same elements as one `.filter` on both conditions, applied to a bag of rows.
 Predicates in `cod` have no side effects, so the swap needs no condition here.
 
 The law follows from the definition by counting copies.

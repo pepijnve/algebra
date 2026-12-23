@@ -1,8 +1,8 @@
 # Rewriting a query
 
-[Chapter 2](integer-algebra.md) simplified an integer expression with a ladder of small rewrites, each justified by a law.
+[Chapter 2](integers-and-iterators.md) simplified an integer expression with a ladder of small rewrites, each justified by a law.
 [Chapter 6](projection.md) did the same for a nested query over one table.
-The iterator laws of [chapter 2](integer-algebra.md) stop at code that combines two collections.
+The iterator laws of [chapter 2](integers-and-iterators.md) stop at code that combines two collections.
 This chapter rewrites a query that combines two tables, with only the operators and laws of [chapters 5](selection.md) to [8](joins.md) and two laws that follow from them.
 A test checks every line of the ladder.
 
