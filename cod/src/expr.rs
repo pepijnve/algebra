@@ -19,8 +19,16 @@ pub enum Expr {
     Lit(Value),
     /// SQL `=`: NULL if either side is NULL (three-valued logic).
     Eq(Box<Expr>, Box<Expr>),
+    /// SQL `<>`: NULL if either side is NULL.
+    Ne(Box<Expr>, Box<Expr>),
     /// SQL `<`: NULL if either side is NULL.
     Lt(Box<Expr>, Box<Expr>),
+    /// SQL `<=`: NULL if either side is NULL.
+    Le(Box<Expr>, Box<Expr>),
+    /// SQL `>`: NULL if either side is NULL.
+    Gt(Box<Expr>, Box<Expr>),
+    /// SQL `>=`: NULL if either side is NULL.
+    Ge(Box<Expr>, Box<Expr>),
     /// `IS NOT DISTINCT FROM`: never NULL, and NULL matches NULL.
     /// This is the comparison the papers use for the join on `D`.
     IsNotDistinct(Box<Expr>, Box<Expr>),
@@ -55,9 +63,25 @@ impl Expr {
     pub fn eq(self, other: Expr) -> Expr {
         Eq(Box::new(self), Box::new(other))
     }
+    /// `self <> other`, see [`Expr::Ne`].
+    pub fn ne(self, other: Expr) -> Expr {
+        Ne(Box::new(self), Box::new(other))
+    }
     /// `self < other`, see [`Expr::Lt`].
     pub fn lt(self, other: Expr) -> Expr {
         Lt(Box::new(self), Box::new(other))
+    }
+    /// `self <= other`, see [`Expr::Le`].
+    pub fn le(self, other: Expr) -> Expr {
+        Le(Box::new(self), Box::new(other))
+    }
+    /// `self > other`, see [`Expr::Gt`].
+    pub fn gt(self, other: Expr) -> Expr {
+        Gt(Box::new(self), Box::new(other))
+    }
+    /// `self >= other`, see [`Expr::Ge`].
+    pub fn ge(self, other: Expr) -> Expr {
+        Ge(Box::new(self), Box::new(other))
     }
     /// `self IS NOT DISTINCT FROM other`, see [`Expr::IsNotDistinct`].
     pub fn is_not_distinct(self, other: Expr) -> Expr {
@@ -106,7 +130,11 @@ impl Expr {
             }
             Lit(_) => {}
             Eq(a, b)
+            | Ne(a, b)
             | Lt(a, b)
+            | Le(a, b)
+            | Gt(a, b)
+            | Ge(a, b)
             | IsNotDistinct(a, b)
             | And(a, b)
             | Or(a, b)
@@ -135,7 +163,11 @@ impl Expr {
                 .unwrap_or_else(|| panic!("unbound attribute {a} in {t}")),
             Lit(v) => v.clone(),
             Eq(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x == y),
+            Ne(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x != y),
             Lt(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x < y),
+            Le(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x <= y),
+            Gt(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x > y),
+            Ge(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x >= y),
             IsNotDistinct(a, b) => {
                 let (x, y) = (a.eval(t), b.eval(t));
                 self.check_comparable(&x, &y);
@@ -210,7 +242,11 @@ impl Expr {
             Col(a) => latex_name(a),
             Lit(v) => latex_value(v),
             Eq(a, b) => format!("{} = {}", a.latex(), b.latex()),
+            Ne(a, b) => format!("{} \\neq {}", a.latex(), b.latex()),
             Lt(a, b) => format!("{} < {}", a.latex(), b.latex()),
+            Le(a, b) => format!("{} \\leq {}", a.latex(), b.latex()),
+            Gt(a, b) => format!("{} > {}", a.latex(), b.latex()),
+            Ge(a, b) => format!("{} \\geq {}", a.latex(), b.latex()),
             IsNotDistinct(a, b) => format!(
                 "{} \\mathrel{{\\text{{IS NOT DISTINCT FROM}}}} {}",
                 a.latex(),
@@ -262,7 +298,11 @@ impl fmt::Display for Expr {
             Col(a) => write!(f, "{a}"),
             Lit(v) => write!(f, "{v}"),
             Eq(a, b) => write!(f, "{a} = {b}"),
+            Ne(a, b) => write!(f, "{a} <> {b}"),
             Lt(a, b) => write!(f, "{a} < {b}"),
+            Le(a, b) => write!(f, "{a} <= {b}"),
+            Gt(a, b) => write!(f, "{a} > {b}"),
+            Ge(a, b) => write!(f, "{a} >= {b}"),
             IsNotDistinct(a, b) => write!(f, "{a} IS NOT DISTINCT FROM {b}"),
             And(a, b) => write!(f, "({a} AND {b})"),
             Or(a, b) => write!(f, "({a} OR {b})"),

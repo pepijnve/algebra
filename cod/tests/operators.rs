@@ -120,6 +120,28 @@ fn sql_equality_never_matches_null_but_is_not_distinct_does() {
 }
 
 #[test]
+fn comparisons_follow_sql_and_are_null_with_a_null_side() {
+    let t = Tuple::empty();
+    type Op = fn(Expr, Expr) -> Expr;
+    let cmp = |op: Op, a: i64, b: i64| op(lit(a), lit(b)).eval(&t);
+    // (operator, 1 vs 2, 2 vs 2, 2 vs 1)
+    let cases: [(Op, [bool; 3]); 6] = [
+        (Expr::eq, [false, true, false]),
+        (Expr::ne, [true, false, true]),
+        (Expr::lt, [true, false, false]),
+        (Expr::le, [true, true, false]),
+        (Expr::gt, [false, false, true]),
+        (Expr::ge, [false, true, true]),
+    ];
+    for (op, expected) in cases {
+        let actual = [cmp(op, 1, 2), cmp(op, 2, 2), cmp(op, 2, 1)];
+        assert_eq!(actual, expected.map(Value::Bool), "{}", op(lit(1), lit(2)));
+        assert_eq!(op(lit(Value::Null), lit(1)).eval(&t), Value::Null);
+        assert_eq!(op(lit(1), lit(Value::Null)).eval(&t), Value::Null);
+    }
+}
+
+#[test]
 fn join_kinds() {
     let on = || col("s.id").eq(col("e.sid"));
     // Inner: Ann has 3 exams, Bob 2. Cid and Dee (NULL id) have none.
