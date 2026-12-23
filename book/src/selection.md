@@ -1,19 +1,16 @@
 # Selection (σ)
 
 The expressions in [chapter 4](relations.md) return every row of a table.
-Most queries want only some of them, such as the exams with a grade below 3.
-SQL writes that condition in a `WHERE` clause.
-The algebra writes it with *selection*, the operator that keeps the rows for which a predicate holds and drops the others.
-Its symbol is $\sigma$ (sigma, for *selection*), with the predicate in the subscript.
-A predicate is a condition that is true or false for each row, as in [chapter 3](notation.md#conditions).
+Most queries only want part of the table.
+SQL selects the rows it wants with a condition in a `WHERE` clause.
+The algebra writes such a *selection* as $\sigma_{p}(T)$, with $\sigma$ (sigma) for selection.
+$p$ is the selection predicate, a condition that is true or false for each row, as in "[Conditions](notation.md#conditions)" in chapter 3.
+$\sigma_{p}(T)$ keeps the rows of the input $T$ for which $p$ holds and drops the others.
 
-## Example
+## Exams with a grade below 3
 
-In Rust, `cod` builds an expression with one function per operator.
-For selection, that's `select(input, predicate)`.
-A predicate is a small expression tree of its own.
-`col("e.grade")` reads an attribute of the row, `lit(3)` is a constant, and `.lt` compares the two with less-than.
-`exams()` is the `exams` table renamed to `e`, as [chapter 4](relations.md) set up.
+The following query asks for the exams with a grade below 3.
+Here it is in SQL, in the algebra and in Rust:
 
 <div class="tri">
 <figure>
@@ -52,20 +49,34 @@ select(exams(), col("e.grade").lt(lit(3)))
 
 </div>
 
+In $\sigma_{\mathrm{e.grade} < 3}(\mathrm{exams})$, `exams` is the input.
+$\mathrm{e.grade} < 3$ is the predicate, the condition in the SQL query's `WHERE` clause.
+The selection checks the predicate on each row of `exams` and keeps the rows for which it's true.
+
 Three rows come back: Bob's DB exam with grade 1, and Ann's DB exam with grade 2, twice.
 Ann's DB exam appears twice in the result because `exams` holds two copies of it, and each copy passes the filter on its own.
 Her OS exam has grade 4 and Bob's AI exam grade 5, so both are dropped.
 
+In Rust, `cod` builds an expression with one function per operator.
+For selection, that's `select(input, predicate)`.
+`exams()` is the `exams` table renamed to `e`, as [chapter 4](relations.md) set up.
+The predicate is an expression of its own, built in the same way.
+Drawn as a tree, the way "[Reading nested formulas and trees](notation.md#reading-nested-formulas-and-trees)" in chapter 3 drew $(a + b) \cdot c$, the predicate $\mathrm{e.grade} < 3$ has the comparison at the top and its two inputs below it:
+
+{{#include diagrams/selection-predicate.svg}}
+
+`col("e.grade")` builds the leaf that reads the attribute `e.grade` of the row.
+`lit(3)` builds the leaf for the constant 3.
+The method `.lt` builds the comparison from its receiver and its argument: `col("e.grade").lt(lit(3))`.
+
 ## Definition
 
-Write $\sigma_{p}(T)$ for the selection of the rows of $T$ that satisfy the predicate $p$.
-The result has the same attributes as $T$, because a filter only removes rows.
-Its rows are defined in set-builder notation from [chapter 3](notation.md#set-builder-notation):
+The result of $\sigma_{p}(T)$ has the same attributes as $T$, because a filter only removes rows.
+Its rows are defined in set-builder notation, which "[Set-builder notation](notation.md#set-builder-notation)" in chapter 3 introduced:
 
 <div class="law"><span class="lf">$\sigma_{p}(T) \coloneqq \{ t \mid t \in T, p(t) \}$</span></div>
 
 Read the formula as "every $t$, for each $t$ in $T$, where $p(t)$ holds".
-In the example, $T$ is `exams` and $p$ is $\mathrm{e.grade} < 3$.
 Because $T$ is a bag, each copy of a row is a separate $t$.
 In terms of copies, a row that satisfies $p$ has as many copies in $\sigma_{p}(T)$ as in $T$, and a row that doesn't has none.
 Ann's DB exam has two copies in `exams`, so it has two in the result.
@@ -105,7 +116,9 @@ A comparison is true, false or unknown.
 A comparison with NULL is unknown.
 For example, `NULL < 3` is unknown, because a missing value can't be compared.
 A `WHERE` clause keeps a row only when its predicate is true, so it drops the rows for which it's unknown.
-`holds` does the same: it returns `false` for unknown.
+`holds` does the same.
+It first computes the predicate's truth value as an `Option<bool>`, with `None` for unknown.
+It returns `true` only for `Some(true)`, so it returns `false` for unknown.
 The definition of $\sigma$ follows the same rule: $p(t)$ holds only when $p$ is true for $t$.
 
 As a result, a row can fail both a predicate and its negation.

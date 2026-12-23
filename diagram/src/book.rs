@@ -17,6 +17,7 @@ pub fn diagrams() -> Vec<(&'static str, Tree)> {
     let q1 = paper_q1();
     vec![
         ("notation-arithmetic", arithmetic()),
+        ("selection-predicate", predicate()),
         ("rewrite-start", book_tree(&rewrite_start())),
         ("rewrite-end", book_tree(&rewrite_end())),
         ("subqueries-exists", book_tree(&exists_query())),
@@ -66,6 +67,22 @@ fn arithmetic() -> Tree {
     let var = |name: &str| Tree::leaf(name, &format!("The variable {name}."));
     let sum = Tree::new("+", "Adds a and b.", vec![var("a"), var("b")]);
     Tree::new("\\cdot", "Multiplies a + b by c.", vec![sum, var("c")])
+}
+
+/// `e.grade < 3`, the selection chapter's predicate, drawn by hand because
+/// `Tree::of` draws relational expressions and shows a predicate as a
+/// subscript.
+fn predicate() -> Tree {
+    let attr = Tree::leaf(
+        "\\mathrm{e.grade}",
+        "Reads the attribute e.grade of the row.",
+    );
+    let constant = Tree::leaf("3", "The constant 3.");
+    Tree::new(
+        "<",
+        "True when e.grade is less than 3.",
+        vec![attr, constant],
+    )
 }
 
 /// Q1 from the 2015 paper: each student's best exams.
