@@ -6,11 +6,27 @@ E. F. Codd.
 Communications of the ACM 13(6), 1970.
 <https://doi.org/10.1145/362384.362685>
 
+<a id="ref-codd1972"></a>**Codd 1972**
+E. F. Codd.
+*Relational Completeness of Data Base Sublanguages.*
+In R. Rustin (ed.), Data Base Systems, Courant Computer Science Symposia 6, Prentice-Hall, 1972, pp. 65–98.
+Also IBM Research Report RJ 987, March 1972, whose page numbers the book cites.
+
 <a id="ref-codd1990"></a>**Codd 1990**
 E. F. Codd.
 *The Relational Model for Database Management: Version 2.*
 Addison-Wesley, 1990. Chapter 23, "Serious Flaws in SQL".
 <https://dl.acm.org/doi/book/10.5555/77708>
+
+<a id="ref-sql2023-1"></a>**ISO/IEC 9075-1:2023**
+ISO/IEC.
+*Information technology — Database languages SQL — Part 1: Framework (SQL/Framework).*
+International standard, 2023.
+
+<a id="ref-sql2023-2"></a>**ISO/IEC 9075-2:2023**
+ISO/IEC.
+*Information technology — Database languages SQL — Part 2: Foundation (SQL/Foundation).*
+International standard, 2023.
 
 <a id="ref-chamberlin1974"></a>**Chamberlin and Boyce 1974**
 Donald D. Chamberlin, Raymond F. Boyce.
@@ -23,6 +39,12 @@ Donald D. Chamberlin.
 *50 Years of Queries.*
 Communications of the ACM, 2024.
 <https://cacm.acm.org/research/50-years-of-queries>
+
+<a id="ref-abiteboul1995"></a>**Abiteboul, Hull and Vianu 1995**
+Serge Abiteboul, Richard Hull, Victor Vianu.
+*Foundations of Databases.*
+Addison-Wesley, 1995.
+<http://webdam.inria.fr/Alice/>
 
 <a id="ref-neumann2015"></a>**Neumann and Kemper 2015**
 Thomas Neumann, Alfons Kemper.

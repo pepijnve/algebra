@@ -200,6 +200,8 @@ The `IN` query needed only one law, because its subquery can be run on its own.
 A correlated subquery can't.
 Read literally, it runs once for every row of the outer query, which is slow on large tables.
 Rewriting the query so that it no longer runs the subquery for every row is called *unnesting*.
+Unnesting has been a practical problem for a long time.
+Codd wrote in 1990 that when IBM built its database products from the System R prototype, the translation of nested queries "was found too difficult to handle in the optimizer", and that "the first three releases of DB2 perform poorly on nested queries compared with non-nested queries" [[Codd 1990, §23.3.2](bibliography.md#ref-codd1990)].
 The `GROUP BY` rewrite above is an attempt at unnesting by hand.
 
 Thomas Neumann and colleagues, the group behind the HyPer database, developed a technique that unnests any subquery.

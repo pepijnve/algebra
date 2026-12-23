@@ -180,6 +180,9 @@ Projecting both sides to `s.name` afterwards keeps them equivalent, by projectio
 In SQL, that's `SELECT s.name` over the subquery `SELECT DISTINCT s.id, s.name FROM students s JOIN exams e ON s.id = e.sid`.
 A test checks it on the tables with the second Ann, where it returns Ann twice and Bob once, like the `IN` query.
 
+Codd used the same kind of example in 1990, with a duplicate row in a table of warehouses, to argue that tables should never contain duplicates [[Codd 1990, §23.3.1](bibliography.md#ref-codd1990)].
+The law takes the other route: it keeps bags, and states the condition under which the rewrite is correct.
+
 ## Loops over students and exams
 
 The `IN` query can also be written as Rust code over plain structs, with integer ids for the rows, so without Dee and the exam whose `sid` is NULL.

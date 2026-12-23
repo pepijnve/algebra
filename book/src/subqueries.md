@@ -35,6 +35,11 @@ For Dee, `e.sid = NULL` is unknown for every exam, so her subquery returns no ro
 The query returns Ann and Bob, like the `IN` query in chapter 11.
 Every rewrite of a correlated query in the following chapters has to return the same rows as this substitution.
 
+Codd thought SQL lacked a precise meaning for nesting.
+In 1990, he listed "an inadequately defined kind of nesting of a query within a query" as the second of three serious flaws in SQL, and wrote that nesting "requires precise definition and extensive investigation before being included in a relational language" [[Codd 1990, §23.1](bibliography.md#ref-codd1990)].
+The dependent join that this chapter introduces gives nesting a definition inside the algebra, based on the substitution above.
+The following chapters translate it into joins, which is the translation Codd asked for.
+
 ## Free variables
 
 The subquery on its own is a selection on `exams`:

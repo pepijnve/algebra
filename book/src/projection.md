@@ -6,6 +6,8 @@ To list the students who took an exam, for example, a query needs only the stude
 SQL names the columns to keep in the `SELECT` list.
 The algebra keeps them with *projection*, the operator that keeps some attributes of every row and drops the rest.
 Its symbol is $\Pi$ (capital pi, for *projection*), with the attributes to keep in the subscript.
+Codd's 1970 paper, which introduced the relational model, writes projection with a lowercase $\pi$ [[Codd 1970, §2.1.2](bibliography.md#ref-codd1970)].
+This book follows Moerkotte and Neumann, who write $\Pi$.
 
 Dropping columns can turn different rows into equal ones.
 Because relations are bags, projection comes in two versions.
@@ -76,6 +78,7 @@ set_project(exams(), attrs(&["e.sid"]))
 
 Ann's three exams become three equal rows `[e.sid: 1]` once the course and the grade are gone.
 $\Pi$ keeps all three, and $\Pi^{\mathrm{set}}$ keeps one.
+Codd's $\pi$ always removes duplicates, like $\Pi^{\mathrm{set}}$, because his relations are sets [[Codd 1970, §2.1.2](bibliography.md#ref-codd1970)].
 
 ## Definition
 

@@ -122,6 +122,7 @@ The first returns Ann's three exams.
 The second returns Bob's two exams.
 The exam without a student id is in neither result.
 For that row, $\mathrm{e.sid} = 1$ is unknown, and so is $\lnot(\mathrm{e.sid} = 1)$, because the negation of unknown is unknown.
+Codd gave a similar example in 1990: for a missing date `b`, the condition `b < d OR b = d OR b > d` isn't true, although it holds for every date that `b` could be [[Codd 1990, §23.4.1](bibliography.md#ref-codd1990)].
 
 Three-valued logic breaks a rewrite between two ways of excluding rows.
 SQL's `EXCEPT ALL` removes the rows of one bag from another, one copy for each copy.
