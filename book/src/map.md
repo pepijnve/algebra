@@ -11,7 +11,7 @@ Its symbol is $\chi$ (chi), with the new attribute and its expression in the sub
 ## Example
 
 In Rust, `map(input, name, expression)` builds a map.
-The expression is built from `col` and `lit` like a predicate in chapter 5, but it may compute any value, not only true or false.
+The expression is built from `col` and `lit` like a predicate in [chapter 5](selection.md), but it may compute any value, not only true or false.
 
 <div class="tri">
 <figure>
@@ -105,12 +105,12 @@ impl Relation for Map {
 }
 ```
 
-`Expr::eval` returns the expression's value as a `Value`, where `holds` in chapter 5 returned whether a predicate is true.
+`Expr::eval` returns the expression's value as a `Value`, where `holds` in [chapter 5](selection.md) returned whether a predicate is true.
 
 ## Filters and maps
 
 $\chi$ never removes rows, and the value it computes for a row depends only on that row.
-Like projection in chapter 6, it can therefore swap places with a filter:
+Like projection in [chapter 6](projection.md), it can therefore swap places with a filter:
 
 <div class="law"><span class="lname">filter through map</span><span class="lf">$\sigma_{p}(\chi_{a:e}(T)) \equiv \chi_{a:e}(\sigma_{p}(T))$</span><span class="cond">if $p$ does not read $a$</span></div>
 
@@ -145,7 +145,7 @@ Kept apart, the two jobs are easier to rewrite, because they behave differently.
 Dropping an attribute changes which attributes exist above it.
 A rewrite that needs an attribute higher up in the expression has to make sure that the projection keeps it.
 Adding an attribute only extends each row, so the same rewrite can pass through $\chi$ unchanged.
-The unnesting laws in chapter 15 rely on that difference: they leave a $\chi$ as it is, but add attributes to the list that a $\Pi$ keeps.
+The unnesting laws in [chapter 15](unnesting-joins.md) rely on that difference: they leave a $\chi$ as it is, but add attributes to the list that a $\Pi$ keeps.
 
 Not every system makes this split.
-DataFusion, for example, has a single `Projection` node that computes and drops columns in one step, as chapter 17 shows.
+DataFusion, for example, has a single `Projection` node that computes and drops columns in one step, as [chapter 17](datafusion.md) shows.

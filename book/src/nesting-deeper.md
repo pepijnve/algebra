@@ -22,7 +22,7 @@ As an expression, the query has two dependent joins, one in the right side of th
 
 {{#include diagrams/nested.svg}}
 
-The laws of chapters 13 to 15 unnest both, in either order.
+The laws of [chapters 13](simple-unnesting.md) to [15](unnesting-joins.md) unnest both, in either order.
 Both orders give a correct expression, but they can differ a lot in how many rows they produce.
 Neumann's 2025 paper describes a case where the order of the 2015 algorithm leads to a cross product of two domains [[Neumann 2025, §2.3](bibliography.md#ref-neumann2025)].
 This chapter shows how that happens on this query, and the order the paper proposes instead.
@@ -41,7 +41,7 @@ The subscript names the domain after its attributes.
 
 The outer pass then builds $D_{\mathrm{s.id}} \coloneqq \Pi^{\mathrm{set}}_{\mathrm{s.id}}(\sigma_{\mathrm{s.major} = \str{CS}}(\mathrm{students}))$, which holds Ann's id and Dee's NULL.
 It pushes $D_{\mathrm{s.id}}$ down through the result of the first pass, and reaches $D_{\mathrm{e.course}}$, which reads `s.id`.
-A domain is a set projection, so projection below D from chapter 15 applies to it and adds `s.id` to its attributes.
+A domain is a set projection, so projection below D from [chapter 15](unnesting-joins.md) applies to it and adds `s.id` to its attributes.
 The inner domain becomes the pairs of a CS student and a course that student sat: for this data, $(\mathrm{DB}, 1)$ and $(\mathrm{OS}, 1)$.
 
 {{#include diagrams/nested-bottom-up.svg}}
@@ -90,7 +90,7 @@ The new law puts $D$ into the inner join's left side only:
 
 <div class="law"><span class="lname">nested dependent join</span><span class="lf">$D \bowtie^{\mathrm{dep}} (R_{1} \bowtie^{\mathrm{dep}} R_{2}) \equiv (D \bowtie^{\mathrm{dep}} R_{1}) \bowtie^{\mathrm{dep}} R_{2}$</span></div>
 
-The law has the shape of join associativity from chapter 8.
+The law has the shape of join associativity from [chapter 8](joins.md).
 On the left, for a value $d$, the inner dependent join evaluates $R_{2}$ once for every row $r_{1}$ of $R_{1}(d)$, with both $d$ and $r_{1}$ in scope.
 On the right, the outer dependent join evaluates $R_{2}$ once for every row $d \circ r_{1}$ of $D \bowtie^{\mathrm{dep}} R_{1}$, with the same values in scope.
 Each pair gets the same rows of $R_{2}$, so each output row has the same number of copies on both sides.
@@ -123,7 +123,7 @@ Whether substitution is faster depends on how many values $D$ removes, so it's a
 
 The filter has to stay.
 After the substitution, it compares `e.sid` with a copy of itself, so it looks safe to drop.
-Follow the exam without a student id in the count query from chapter 14.
+Follow the exam without a student id in the count query from [chapter 14](general-unnesting.md).
 Its copy of `s.id` is NULL.
 Without the filter, $\Gamma$ puts that exam in a group of its own, with a NULL `s.id` and a count of 1.
 The left outer join on $\mathrm{natural}\ D$ above it uses IS semantics, so it pairs Dee's NULL with that group.

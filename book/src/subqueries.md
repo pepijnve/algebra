@@ -12,7 +12,7 @@ The subquery reads `s.id`, the id of the student that the outer query is looking
 A subquery like that is *correlated*.
 It has no result on its own, only for a given student.
 None of the operators so far can express it.
-The join from chapter 8 evaluates its right side once, before it looks at the left rows, so the right side can't read a left row's `s.id`.
+The join from [chapter 8](joins.md) evaluates its right side once, before it looks at the left rows, so the right side can't read a left row's `s.id`.
 This chapter introduces the operator that can: the *dependent join*.
 
 ## The meaning of a correlated subquery
@@ -32,7 +32,7 @@ For the `EXISTS` query, that gives one subquery for each student:
 Ann and Bob each have exams, so `EXISTS` is true for them.
 Cid has no exams.
 For Dee, `e.sid = NULL` is unknown for every exam, so her subquery returns no rows either.
-The query returns Ann and Bob, like the `IN` query in chapter 11.
+The query returns Ann and Bob, like the `IN` query in [chapter 11](more-joins.md).
 Every rewrite of a correlated query in the following chapters has to return the same rows as this substitution.
 
 Codd thought SQL lacked a precise meaning for nesting.
@@ -98,11 +98,11 @@ An expression with free variables can't be evaluated on its own, because nothing
 The dependent join gives the free variables their values.
 It evaluates its right side once for every left row, with that row's attributes in scope.
 For the `EXISTS` query, the left side is `students` and the right side is the subquery.
-`EXISTS` keeps a student once if the subquery returns a row, so the dependent join here is a semi join, like `IN` in chapter 11.
+`EXISTS` keeps a student once if the subquery returns a row, so the dependent join here is a semi join, like `IN` in [chapter 11](more-joins.md).
 The algebra marks the dependent variant of a join with the superscript $\mathrm{dep}$.
 
 In Rust, `dep_semi_join(left, right, predicate)` builds it.
-The correlation is inside the right side, so the join's own predicate is `Expr::always()`, the predicate true from chapter 8.
+The correlation is inside the right side, so the join's own predicate is `Expr::always()`, the predicate true from [chapter 8](joins.md).
 The algebra leaves a predicate that is always true out of the subscript.
 
 <div class="tri">
@@ -150,12 +150,12 @@ A test checks the result against the substitution: it evaluates the subquery onc
 
 Write $R(l)$ for the right side evaluated with its free variables set to the values in the left row $l$.
 For Ann, $R(l)$ is $\sigma_{\mathrm{e.sid} = 1}(\mathrm{exams})$, her three exams.
-The dependent join is the join from chapter 8 with $R(l)$ in place of $R$:
+The dependent join is the join from [chapter 8](joins.md) with $R(l)$ in place of $R$:
 
 <div class="law"><span class="lf">$L \bowtie^{\mathrm{dep}}_{p} R \coloneqq \{ l \circ r \mid l \in L, r \in R(l), p(l \circ r) \}$</span></div>
 
-The other kinds of join from chapter 11 have dependent variants too: $\ltimes^{\mathrm{dep}}$, $\antijoin^{\mathrm{dep}}$ and $\leftouterjoin^{\mathrm{dep}}$.
-Their definitions are those of chapter 11, with the matches of $l$ taken from $R(l)$:
+The other kinds of join from [chapter 11](more-joins.md) have dependent variants too: $\ltimes^{\mathrm{dep}}$, $\antijoin^{\mathrm{dep}}$ and $\leftouterjoin^{\mathrm{dep}}$.
+Their definitions are those of [chapter 11](more-joins.md), with the matches of $l$ taken from $R(l)$:
 
 <div class="law"><span class="lf">$M(l) \coloneqq \{ r \mid r \in R(l), p(l \circ r) \}$</span></div>
 
@@ -196,16 +196,16 @@ impl Relation for DependentJoin {
 }
 ```
 
-This is where the `env` argument of `eval`, which chapter 4 set aside, does something.
+This is where the `env` argument of `eval`, which [chapter 4](relations.md) set aside, does something.
 `env.concat(&l)` puts the left row's attributes in the environment.
-A selection inside the right side evaluates its predicate on `env.concat(t)`, as chapter 5 showed, so `s.id` in $\mathrm{e.sid} = \mathrm{s.id}$ finds its value there.
-`combine` is the function from chapter 8 that computes the matches and the output for one left row, so every kind of join works the same way here.
+A selection inside the right side evaluates its predicate on `env.concat(t)`, as [chapter 5](selection.md) showed, so `s.id` in $\mathrm{e.sid} = \mathrm{s.id}$ finds its value there.
+`combine` is the function from [chapter 8](joins.md) that computes the matches and the output for one left row, so every kind of join works the same way here.
 
 ## Subqueries as dependent joins
 
 The dependent join is the nested loop that the substitution describes.
 Running the subquery once for every outer row is slow on large inputs.
-It also rules out hash joins, because the right side changes with every left row, and the join laws of chapter 8, which assume that the right side is evaluated once.
+It also rules out hash joins, because the right side changes with every left row, and the join laws of [chapter 8](joins.md), which assume that the right side is evaluated once.
 
 What the algebra gains is that this loop is an operator, so laws can rewrite it.
 HyPer translates every kind of subquery into a dependent join.

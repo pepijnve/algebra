@@ -1,6 +1,6 @@
 # Relations
 
-Chapter 2 described an algebra as two things: a set of values, and operations that take those values and produce a new value of the same kind.
+[Chapter 2](integer-algebra.md) described an algebra as two things: a set of values, and operations that take those values and produce a new value of the same kind.
 Relational algebra has the same two parts.
 Its values are *relations*, which you can think of as tables.
 Its operations take one or two relations and produce a new relation.
@@ -24,7 +24,7 @@ He and his IBM colleague Raymond Boyce dropped their work on the older network d
 They thought Codd's ideas might get more traction if they were expressed in terms that were familiar to people with no mathematical background.
 The result, in 1974, was SEQUEL [[Chamberlin and Boyce 1974](bibliography.md#ref-chamberlin1974)].
 They wanted a user with no programming experience to understand a simple query by reading it, so they made queries resemble English.
-Instead of the logic of the relational calculus (chapter 3), on which Codd had based his own query language ALPHA, SEQUEL nested one query inside another [[Chamberlin and Boyce 1974](bibliography.md#ref-chamberlin1974)].
+Instead of the logic of the relational calculus ([chapter 3](notation.md)), on which Codd had based his own query language ALPHA, SEQUEL nested one query inside another [[Chamberlin and Boyce 1974](bibliography.md#ref-chamberlin1974)].
 Codd later wrote that "it has been found necessary to incorporate bits of predicate logic in the language" [[Codd 1990, §23.3.1](bibliography.md#ref-codd1990)].
 SEQUEL evolved further in IBM's System R project.
 In 1977, its name was shortened to SQL [[Chamberlin 2024](bibliography.md#ref-chamberlin2024)].
@@ -44,7 +44,7 @@ He argued that "a fact is a fact, and in a computer its truth is adequately clai
 The SQL standard itself agrees that SQL departs from Codd's model.
 It calls SQL "pseudo-relational", and names two principal differences: SQL allows duplicate rows, and it has a null value with three-valued logic [[ISO/IEC 9075-1:2023, §4.1](bibliography.md#ref-sql2023-1)].
 
-Chapter 3 gave each choice a name.
+[Chapter 3](notation.md) gave each choice a name.
 A set contains each element at most once.
 A bag can contain the same element several times.
 In these terms, Codd's relations are sets, and SQL tables and query results are bags.
@@ -77,7 +77,7 @@ It says *tuple* for a variable in a formula, such as $t$, and for an operation o
 Following SQL, every relation in this book is a bag.
 The same row can appear more than once.
 `COUNT(*)` counts every copy, and `SUM` adds a value once for every copy that holds it.
-Removing duplicates takes an explicit operator, which chapter 6 introduces.
+Removing duplicates takes an explicit operator, which [chapter 6](projection.md) introduces.
 
 Attribute names are qualified with the name of their table.
 The column `sid` of the `exams` table is the attribute `exams.sid`, the same way SQL lets you write `exams.sid` to say which table a column comes from.
@@ -193,7 +193,7 @@ impl Relation for Scan {
 ```
 
 You can ignore the `env` argument for now.
-It exists for correlated subqueries, which arrive in chapter 12.
+It exists for correlated subqueries, which arrive in [chapter 12](subqueries.md).
 Until then, it is always the empty tuple.
 
 If you know DataFusion, a `Relation` can be thought of as a `LogicalPlan` and a physical `ExecutionPlan` rolled into one, without any optimisation, that produces one row at a time.

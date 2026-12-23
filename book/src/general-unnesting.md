@@ -1,6 +1,6 @@
 # The domain D
 
-Chapter 13 ended with the introduction's `count(*)` query, which predicate pull-up can't unnest:
+[Chapter 13](simple-unnesting.md) ended with the introduction's `count(*)` query, which predicate pull-up can't unnest:
 
 ```sql
 SELECT s.name FROM students s
@@ -37,7 +37,7 @@ The dependent join can evaluate its right side once for every value in $D$, rath
 
 $\mathrm{natural}\ D$ is a predicate that holds when the left row and the right row have the same values for the attributes of $D$.
 Both sides have these attributes: the left side because $D$ comes from it, the right side because $D \bowtie^{\mathrm{dep}} R$ keeps the attributes of $D$.
-The comparison uses IS semantics, from chapter 6, so NULL equals NULL.
+The comparison uses IS semantics, from [chapter 6](projection.md), so NULL equals NULL.
 In `cod`, a join's `natural` field holds these attributes.
 
 Count copies.
@@ -79,7 +79,7 @@ Neumann and Kemper's laws, which the next section starts on, remove the dependen
 
 The new dependent join $D \bowtie^{\mathrm{dep}} R$ still evaluates $R$ once for every value of $D$.
 Its left side, though, is $D$ and nothing else, so laws can move it down into $R$ one operator at a time.
-Where it reaches an expression that doesn't read the attributes of $D$, it becomes a regular join, by the trivial dependent join law from chapter 13.
+Where it reaches an expression that doesn't read the attributes of $D$, it becomes a regular join, by the trivial dependent join law from [chapter 13](simple-unnesting.md).
 The join predicate is true, so that's a cross product:
 
 <div class="law"><span class="lname">trivial dependent join</span><span class="lf">$D \bowtie^{\mathrm{dep}} T \equiv D \times T$</span><span class="cond">if $F(T) \cap A(D) = \emptyset$</span></div>
@@ -111,9 +111,9 @@ The two sides agree on every value $d$ that has rows in $T(d)$.
 For such a value, the group of $d$ on the right holds the rows of $T(d)$, so the aggregate is the same on both sides.
 It fails for a value without rows.
 Follow Cid, with id 3.
-On the left, $T(3)$ is empty, so $\Gamma_{\emptyset}$ returns $[n: 0]$, the case of the definition in chapter 10.
+On the left, $T(3)$ is empty, so $\Gamma_{\emptyset}$ returns $[n: 0]$, the case of the definition in [chapter 10](grouping.md).
 On the right, no row has the value 3, so there's no group for 3 and no row.
-Chapter 10 showed the same failure for the single group law, which needs $T$ to be non-empty.
+[Chapter 10](grouping.md) showed the same failure for the single group law, which needs $T$ to be non-empty.
 
 The introduction's rewrite counts the exams per `e.sid` and joins the counts to the students on `s.id = e.sid`.
 Cid and Dee have no count to join with, so the join drops them.
@@ -125,8 +125,8 @@ This mistake is known as the *count bug*.
 [Neumann 2025, §6]: "Famously, the original rules proposed by Kim contained the count bug, which led to wrong results for empty inputs. This was corrected by Kiessling [Ki85]."
 The previous version of the book also mentioned Ganski and Wong 1987, as cited by DataFusion; that needs its own source. -->
 
-The correct law keeps every value of $D$ with a left outer join from chapter 11.
-Where a value has no group, it uses $f(\emptyset)$, the aggregate's value on no rows from chapter 10:
+The correct law keeps every value of $D$ with a left outer join from [chapter 11](more-joins.md).
+Where a value has no group, it uses $f(\emptyset)$, the aggregate's value on no rows from [chapter 10](grouping.md):
 
 <div class="law"><span class="lname">aggregate below D</span><span class="lf">$D \bowtie^{\mathrm{dep}} \Gamma_{\emptyset; a:f}(T) \equiv \Pi_{A(D) \cup \{a\}}(\chi_{a : \mathrm{coalesce}(a', f(\emptyset))}(D \leftouterjoin_{\mathrm{natural}\ D} \Gamma_{A(D); a':f}(D \bowtie^{\mathrm{dep}} T)))$</span></div>
 
@@ -185,7 +185,7 @@ An implementation can compute $D$ once and let both places read the result.
 
 ## In Rust
 
-`unnest_dependent_join` from chapter 13 tries predicate pull-up first.
+`unnest_dependent_join` from [chapter 13](simple-unnesting.md) tries predicate pull-up first.
 When the right side still reads the left side after that, it introduces the domain and pushes it down:
 
 ```rust

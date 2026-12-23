@@ -23,7 +23,7 @@ Before we turn to such arguments, the next section shows a rewrite that returns 
 
 The examples in this book use two small tables, `students` and `exams`.
 Each exam row records the id of the student who took it.
-Chapter 4 shows both tables in full.
+[Chapter 4](relations.md) shows both tables in full.
 Here are the columns this chapter needs:
 
 <div class="tables">
@@ -114,7 +114,7 @@ Does that make a rewrite easier to check?
 The `IN` query becomes nested loops over the students and their exams, or a hash map from student ids to students.
 Running that code in your head means tracing loops, early exits and the contents of the map.
 Rewriting the loops as a hash map changes all of these at once.
-Chapter 11 shows two such versions, which differ in ways that the example tables only partly reveal.
+[Chapter 11](more-joins.md) shows two such versions, which differ in ways that the example tables only partly reveal.
 
 An iterator chain is another way to write the query in Rust: a `filter` over the students, whose closure uses `any` to look for a matching exam.
 The chain splits the work into steps such as `filter` and `map`, which you can rewrite separately.
@@ -148,7 +148,7 @@ A join followed by `DISTINCT` is a different expression: it keeps a row for ever
 A law relates the two expressions.
 Its condition is that the columns `DISTINCT` keeps identify each student, for example by keeping `s.id` next to `s.name`.
 The `DISTINCT` query keeps only `s.name`, so it breaks the condition as soon as two students share a name, as the second Ann does.
-We'll come back to this rewrite in chapter 11, where we show the law and apply it.
+We'll come back to this rewrite in [chapter 11](more-joins.md), where we show the law and apply it.
 
 ## Correlated subqueries
 
@@ -192,7 +192,7 @@ WHERE c.n = 0
 
 Does it return the same students?
 We'll leave that question unanswered for now.
-Chapter 14 comes back to it.
+[Chapter 14](general-unnesting.md) comes back to it.
 
 ## Unnesting correlated subqueries
 
@@ -212,22 +212,22 @@ Three papers describe it:
 - *Improving Unnesting of Complex Queries* [[Neumann 2025](bibliography.md#ref-neumann2025)]
 
 The last chapters of this book follow that technique, built from the operators and laws of the earlier chapters.
-Chapter 14 uses it to answer the question about the `count(*)` query.
+[Chapter 14](general-unnesting.md) uses it to answer the question about the `count(*)` query.
 After reading this book, we hope you'll have a good grasp of how these techniques work, and be able to read these papers and others like them on your own.
-Chapter 17 shows what the ideas could look like in DataFusion.
+[Chapter 17](datafusion.md) shows what the ideas could look like in DataFusion.
 
 ## Chapter overview
 
-- **Chapter 2** shows what makes an algebra useful, using plain integers and Rust iterators.
-- **Chapter 3** introduces the mathematical notation the rest of the book uses.
+- **[Chapter 2](integer-algebra.md)** shows what makes an algebra useful, using plain integers and Rust iterators.
+- **[Chapter 3](notation.md)** introduces the mathematical notation the rest of the book uses.
   The notation is terse and takes some getting used to.
   You can skip the chapter and come back to it when a formula proves hard to read.
-- **Chapters 4 to 11** introduce relations and the operators.
-  Chapter 6 ends with a first rewrite of a query.
-  Chapter 9 rewrites a query with a join, the way chapter 2 rewrites an integer expression.
+- **[Chapters 4](relations.md) to [11](more-joins.md)** introduce relations and the operators.
+  [Chapter 6](projection.md) ends with a first rewrite of a query.
+  [Chapter 9](rewriting-a-query.md) rewrites a query with a join, the way [chapter 2](integer-algebra.md) rewrites an integer expression.
   Each concept appears three ways: the SQL, how the algebra writes it, and the Rust code that implements it.
-- **Chapters 12 to 16** cover correlated subqueries and Neumann's unnesting.
-- **Chapter 17** maps everything back onto DataFusion's `LogicalPlan`.
+- **[Chapters 12](subqueries.md) to [16](nesting-deeper.md)** cover correlated subqueries and Neumann's unnesting.
+- **[Chapter 17](datafusion.md)** maps everything back onto DataFusion's `LogicalPlan`.
 - **The bibliography** lists the papers and other sources the book cites.
 
 Before we get to relational algebra, the next chapter starts with two algebras that are probably more familiar: integer arithmetic and Rust's iterator adaptors.

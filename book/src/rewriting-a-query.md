@@ -1,9 +1,9 @@
 # Rewriting a query
 
-Chapter 2 simplified an integer expression with a ladder of small rewrites, each justified by a law.
-Chapter 6 did the same for a nested query over one table.
-The iterator laws of chapter 2 stop at code that combines two collections.
-This chapter rewrites a query that combines two tables, with only the operators and laws of chapters 5 to 8 and two laws that follow from them.
+[Chapter 2](integer-algebra.md) simplified an integer expression with a ladder of small rewrites, each justified by a law.
+[Chapter 6](projection.md) did the same for a nested query over one table.
+The iterator laws of [chapter 2](integer-algebra.md) stop at code that combines two collections.
+This chapter rewrites a query that combines two tables, with only the operators and laws of [chapters 5](selection.md) to [8](joins.md) and two laws that follow from them.
 A test checks every line of the ladder.
 
 ## The query
@@ -20,7 +20,7 @@ WHERE s.id = e.sid
 ```
 
 Read literally, the SQL becomes the expression below.
-Two tables in `FROM` are a cross product $\times$, which chapter 8 defined as a join with the predicate true.
+Two tables in `FROM` are a cross product $\times$, which [chapter 8](joins.md) defined as a join with the predicate true.
 The `WHERE` clause is one selection on top of it, and the `SELECT` list is a projection:
 
 <div class="f">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid} \land \mathrm{s.major} = \str{CS} \land \mathrm{e.grade} < 3}(\mathrm{students} \times \mathrm{exams}))$</div>
@@ -36,13 +36,13 @@ Ann is the only CS student with an exam below 3, and her DB exam with grade 2 is
 
 ## Two more laws
 
-The ladder below needs two laws that chapter 8 didn't state.
+The ladder below needs two laws that [chapter 8](joins.md) didn't state.
 Both follow from laws and definitions already in the book.
 
 <div class="law"><span class="lname">filter pushdown, right side</span><span class="lf">$\sigma_{p}(L \bowtie_{q} R) \equiv L \bowtie_{q} \sigma_{p}(R)$</span><span class="cond">if $p$ reads only $A(R)$</span></div>
 
-The filter pushdown law from chapter 8 moves a filter into the left side of a join.
-Commutativity, also from chapter 8, swaps the two sides of a join.
+The filter pushdown law from [chapter 8](joins.md) moves a filter into the left side of a join.
+Commutativity, also from [chapter 8](joins.md), swaps the two sides of a join.
 Applying commutativity, then filter pushdown, then commutativity again moves a filter into the right side.
 
 <div class="law"><span class="lname">filter into join</span><span class="lf">$\sigma_{p}(L \bowtie_{q} R) \equiv L \bowtie_{p \land q} R$</span></div>
@@ -59,9 +59,9 @@ Each line below is equivalent to the line above it, by the law named under it:
 <div class="ladder long">
 <ol class="equiv">
 <li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid} \land \mathrm{s.major} = \str{CS} \land \mathrm{e.grade} < 3}(\mathrm{students} \times \mathrm{exams}))$</span><span class="why">start: the SQL read literally</span></li>
-<li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\sigma_{\mathrm{e.grade} < 3}(\mathrm{students} \times \mathrm{exams}))))$</span><span class="why">filters merge (chapter 5), read from right to left</span></li>
+<li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\sigma_{\mathrm{e.grade} < 3}(\mathrm{students} \times \mathrm{exams}))))$</span><span class="why">filters merge (<a href="selection.html">chapter 5</a>), read from right to left</span></li>
 <li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\mathrm{students} \times \sigma_{\mathrm{e.grade} < 3}(\mathrm{exams}))))$</span><span class="why">filter pushdown, right side: e.grade &lt; 3 reads only A(exams)</span></li>
-<li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\mathrm{students}) \times \sigma_{\mathrm{e.grade} < 3}(\mathrm{exams})))$</span><span class="why">filter pushdown (chapter 8): s.major = 'CS' reads only A(students)</span></li>
+<li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.id} = \mathrm{e.sid}}(\sigma_{\mathrm{s.major} = \str{CS}}(\mathrm{students}) \times \sigma_{\mathrm{e.grade} < 3}(\mathrm{exams})))$</span><span class="why">filter pushdown (<a href="joins.html">chapter 8</a>): s.major = 'CS' reads only A(students)</span></li>
 <li><span class="ex">$\Pi_{\mathrm{s.name}}(\sigma_{\mathrm{s.major} = \str{CS}}(\mathrm{students}) \bowtie_{\mathrm{s.id} = \mathrm{e.sid}} \sigma_{\mathrm{e.grade} < 3}(\mathrm{exams}))$</span><span class="why">filter into join</span></li>
 </ol>
 </div>
@@ -133,7 +133,7 @@ Follow Ann.
 On the original right input, her id appears twice, once for each copy of her DB exam, so the join pairs her twice.
 After $\Pi^{\mathrm{set}}$, her id appears once, so the join pairs her once.
 The query returns `[s.name: 'Ann']` once instead of twice.
-`assert_not_equivalent` from chapter 5 shows the missing row, with the last line of the ladder as `lhs`:
+`assert_not_equivalent` from [chapter 5](selection.md) shows the missing row, with the last line of the ladder as `lhs`:
 
 <div class="code out">
 <div class="lab">Output</div>
@@ -148,7 +148,7 @@ only in rhs:
 
 The original query returns one row for every pair of a CS student and a good exam, so its duplicates count.
 The reasoning above describes a different query, one that keeps each student who has a good exam once: an `IN` subquery, as in the introduction.
-Chapter 11 gives that query its own operator.
+[Chapter 11](more-joins.md) gives that query its own operator.
 
 ## The rewrite in SQL
 

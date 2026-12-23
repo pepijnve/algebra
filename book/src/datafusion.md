@@ -25,7 +25,7 @@ The table maps the algebra and `cod` to DataFusion:
 DataFusion's decorrelation rules (`DecorrelatePredicateSubquery`, `ScalarSubqueryToJoin` and `DecorrelateLateralJoin`) are built on `PullUpCorrelatedExpr`.
 Its doc comment says that it pulls up "the correlated expressions(contains outer reference columns) from the inner subquery's 'Filter'", and adds the needed columns to the subquery's projection or aggregate so they can become join keys.
 It also has dedicated handling for the count bug.
-In this book's terms, that's predicate pull-up from chapter 13, plus a special case for the count bug from chapter 14.
+In this book's terms, that's predicate pull-up from [chapter 13](simple-unnesting.md), plus a special case for the count bug from [chapter 14](general-unnesting.md).
 
 Pull-up with count-bug handling covers the common cases.
 It can't unnest a correlation that the rule can't lift as a filter.
@@ -39,15 +39,15 @@ The claims in this chapter were checked against the main branch in December 2026
 
 ## Unnesting with a domain in DataFusion
 
-The laws of chapters 14 to 16 would need four things in DataFusion:
+The laws of [chapters 14](general-unnesting.md) to [16](nesting-deeper.md) would need four things in DataFusion:
 
 1. A plan node for the dependent join.
    With it, "evaluate per outer row" is a node that rules can match, rather than an expression inside a `Filter` or `Projection`.
-   HyPer translates every subquery into a dependent join, as chapter 12 described.
+   HyPer translates every subquery into a dependent join, as [chapter 12](subqueries.md) described.
 2. The free variables of every node, as `free()` gives them in `cod`.
    Outer reference columns already mark them, and `all_out_ref_exprs()` collects them.
 3. One push-down rule for each operator.
-   These are the laws from chapters 14 to 16, written against the variants of `LogicalPlan` instead of the structs in `cod`.
+   These are the laws from [chapters 14](general-unnesting.md) to [16](nesting-deeper.md), written against the variants of `LogicalPlan` instead of the structs in `cod`.
    In `cod`, each one takes a few lines.
 4. A join on $D$ with IS semantics.
    DataFusion already supports that, with `NullEqualsNull`.

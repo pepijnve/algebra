@@ -9,7 +9,7 @@ WHERE s.id IN (SELECT e.sid FROM exams e)
 ```
 
 The operators so far can't express that query.
-The join from chapter 8 produces a row for every matching exam, so Ann comes back three times.
+The join from [chapter 8](joins.md) produces a row for every matching exam, so Ann comes back three times.
 Removing the copies with $\Pi^{\mathrm{set}}$ afterwards looked like a fix, until the introduction added a second student called Ann.
 `IN` keeps each student once if the student has at least one match.
 The algebra has an operator for exactly that: the *semi join*, written $\ltimes$.
@@ -61,7 +61,7 @@ The definitions name that bag of matches first:
 
 For Ann, $M(l)$ holds her three exams.
 For Cid, it's empty.
-In these terms, the inner join from chapter 8 produces $l \circ r$ for every $r$ in $M(l)$.
+In these terms, the inner join from [chapter 8](joins.md) produces $l \circ r$ for every $r$ in $M(l)$.
 
 The semi join produces $l$ once if it has at least one match.
 The anti join produces $l$ once if it has none:
@@ -85,7 +85,7 @@ Its attributes are those of the inner join: $A(L \leftouterjoin_{p} R) \coloneqq
 
 ## In Rust
 
-All four kinds share the `Join` struct from chapter 8.
+All four kinds share the `Join` struct from [chapter 8](joins.md).
 Its `kind` field holds one of the variants of `JoinKind`:
 
 ```rust
@@ -135,7 +135,7 @@ The left outer join returns the five rows of the inner join, plus one row each f
 
 The introduction turned the `IN` query into a join and removed the extra copies with `DISTINCT`.
 In the algebra, the `IN` query is $\Pi_{\mathrm{s.name}}(\mathrm{students} \ltimes_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams})$, and the `DISTINCT` query is $\Pi^{\mathrm{set}}_{\mathrm{s.name}}(\mathrm{students} \bowtie_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams})$.
-A rewrite between them would let the optimizer use every join algorithm and join order that chapter 8's laws allow for inner joins.
+A rewrite between them would let the optimizer use every join algorithm and join order that [chapter 8](joins.md)'s laws allow for inner joins.
 
 The law that relates them needs one more term.
 A *key* of a table is a set of attributes that no two of its rows share.
@@ -173,7 +173,7 @@ only in rhs:
 
 The fix the introduction mentioned keeps `s.id` next to `s.name` until the copies are gone.
 $\{\mathrm{s.id}, \mathrm{s.name}\}$ contains the key `s.id`, so the law applies with that $A$.
-Projecting both sides to `s.name` afterwards keeps them equivalent, by projections collapse from chapter 6:
+Projecting both sides to `s.name` afterwards keeps them equivalent, by projections collapse from [chapter 6](projection.md):
 
 <div class="f">$\Pi_{\mathrm{s.name}}(\mathrm{students} \ltimes_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams}) \equiv \Pi_{\mathrm{s.name}}(\Pi^{\mathrm{set}}_{\mathrm{s.id}, \mathrm{s.name}}(\mathrm{students} \bowtie_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams}))$</div>
 
@@ -232,7 +232,7 @@ Semi join as a join says what version 2 would need to return the same rows as ve
 
 ## Filters and outer joins
 
-Chapter 8 pushed a filter into one side of an inner join, and chapter 9 derived the same law for the right side.
+[Chapter 8](joins.md) pushed a filter into one side of an inner join, and [chapter 9](rewriting-a-query.md) derived the same law for the right side.
 For a left outer join, the left side still works: a filter that reads only $A(L)$ decides on each left row, and the outer join treats each left row on its own.
 The right side doesn't.
 

@@ -185,7 +185,7 @@ Like a zero hidden in $a - b$, a side effect can hide in a closure defined elsew
 
 Laws like these cover a chain of adaptors over one collection.
 Adaptors such as `zip` and `flat_map` combine two iterators, but code that matches the elements of one collection against another is often written with nested loops or a hash map.
-Chapter 11 compares two such versions, once the book has the operators to describe what each one computes.
+[Chapter 11](more-joins.md) compares two such versions, once the book has the operators to describe what each one computes.
 
 ## Laws as rewrite rules
 

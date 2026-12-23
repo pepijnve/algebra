@@ -44,25 +44,25 @@ join(students(), exams(), col("s.id").eq(col("e.sid")))
 
 Cid has no exams, so no pair with Cid satisfies the predicate.
 Dee's id is NULL, and so is the student id of the last exam.
-Comparing them with `=` gives unknown, not true, as chapter 5 showed, so the join doesn't pair them either.
+Comparing them with `=` gives unknown, not true, as [chapter 5](selection.md) showed, so the join doesn't pair them either.
 Ann's DB exam has two copies in `exams`, and each copy pairs with Ann, so two of her three rows are equal.
 
 ## Definition
 
 Write $L \bowtie_{p} R$ for the join of $L$ and $R$ on the predicate $p$.
 The result has the attributes of both sides, $A(L) \cup A(R)$.
-The definition uses the form of set-builder notation with two sources from [chapter 3](notation.md#set-builder-notation), and the tuple concatenation $\circ$ from chapter 7:
+The definition uses the form of set-builder notation with two sources from [chapter 3](notation.md#set-builder-notation), and the tuple concatenation $\circ$ from [chapter 7](map.md):
 
 <div class="law"><span class="lf">$L \bowtie_{p} R \coloneqq \{ l \circ r \mid l \in L, r \in R, p(l \circ r) \}$</span></div>
 
 Read the formula as "every $l \circ r$, for each $l$ in $L$ and each $r$ in $R$, where $p$ holds".
-Every table is renamed up front, as chapter 4 set up, so $L$ and $R$ never share an attribute name, and $l \circ r$ has every attribute of both.
+Every table is renamed up front, as [chapter 4](relations.md) set up, so $L$ and $R$ never share an attribute name, and $l \circ r$ has every attribute of both.
 Because $L$ and $R$ are bags, every copy of $l$ meets every copy of $r$.
 A pair that satisfies $p$ therefore has $m_{L}(l) \cdot m_{R}(r)$ copies in the result.
 Ann has one copy in `students` and her DB exam has two in `exams`, so their pair has $1 \cdot 2 = 2$ copies.
 
 The join without a predicate, or with the predicate true, pairs every left row with every right row.
-It's the *cross product* from chapter 3, applied to relations.
+It's the *cross product* from [chapter 3](notation.md), applied to relations.
 The algebra writes it $\times$:
 
 <div class="law"><span class="lf">$L \times R \coloneqq L \bowtie_{\mathrm{true}} R$</span></div>
@@ -73,7 +73,7 @@ In `cod`, `Expr::always()` is the predicate true, so `join(l, r, Expr::always())
 ## In Rust
 
 The `Join` struct holds both inputs and the predicate.
-It also has a `kind`, which chapter 11 uses for other kinds of join.
+It also has a `kind`, which [chapter 11](more-joins.md) uses for other kinds of join.
 The implementation is a nested loop: for each left row, it concatenates the row with every right row and keeps the pairs for which the predicate holds.
 
 ```rust
@@ -108,7 +108,7 @@ fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple>
 `JoinSpec` holds the kind and the predicate, so that the closure doesn't need to borrow the `Join`.
 `eval` evaluates the right side once, in the same environment as the left side, before the loop over the left rows starts.
 The right side therefore can't see the current left row.
-Chapter 12 introduces a join that differs in that one point.
+[Chapter 12](subqueries.md) introduces a join that differs in that one point.
 
 ## Join order
 
@@ -165,4 +165,4 @@ assert_equivalent(&lhs, &rhs);
 ```
 
 Like associativity, filter pushdown has a condition about where attributes exist, and ignoring it gives an expression that can't be evaluated.
-For the joins of chapter 11, the same move has a condition that is easier to miss: a filter that moves into the right side of a left outer join changes the result, as that chapter shows.
+For the joins of [chapter 11](more-joins.md), the same move has a condition that is easier to miss: a filter that moves into the right side of a left outer join changes the result, as that chapter shows.

@@ -140,7 +140,7 @@ SQL's `DISTINCT` does the same.
 SQL writes this comparison as `IS NOT DISTINCT FROM`.
 Neumann calls it *IS semantics* [[Neumann and Kemper 2015, §2](bibliography.md#ref-neumann2015)]: "NULL is considered a dedicated value, and two NULLs compare as equal" [[Neumann 2025, §2.2](bibliography.md#ref-neumann2025)].
 
-A predicate such as `e.sid = 1` compares with the three-valued `=` from chapter 5 instead, where NULL equals nothing.
+A predicate such as `e.sid = 1` compares with the three-valued `=` from [chapter 5](selection.md) instead, where NULL equals nothing.
 
 ## Collapsing projections
 
@@ -191,7 +191,7 @@ assert_equivalent(&lhs, &rhs);
 
 ## Simplifying a nested query
 
-With filters merge from chapter 5 and the laws above, a nested query can be simplified step by step.
+With filters merge from [chapter 5](selection.md) and the laws above, a nested query can be simplified step by step.
 The query below keeps the DB exams with their student id and grade.
 From those, it keeps the exams with a grade below 3, and then only the student id:
 
@@ -233,7 +233,7 @@ In the ladder below, each line is equivalent to the line above it, by the law na
 <li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">start: the SQL before the rewrite</span></li>
 <li><span class="ex">$\Pi_{\mathrm{e.sid}}(\Pi_{\mathrm{e.sid}, \mathrm{e.grade}}(\sigma_{\mathrm{e.grade} < 3}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams}))))$</span><span class="why">filter through projection: e.grade &lt; 3 reads only {e.sid, e.grade}</span></li>
 <li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3}(\sigma_{\mathrm{e.course} = \str{DB}}(\mathrm{exams})))$</span><span class="why">projections collapse: {e.sid} ⊆ {e.sid, e.grade}</span></li>
-<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3 \land \mathrm{e.course} = \str{DB}}(\mathrm{exams}))$</span><span class="why">filters merge (chapter 5)</span></li>
+<li><span class="ex">$\Pi_{\mathrm{e.sid}}(\sigma_{\mathrm{e.grade} < 3 \land \mathrm{e.course} = \str{DB}}(\mathrm{exams}))$</span><span class="why">filters merge (<a href="selection.html">chapter 5</a>)</span></li>
 </ol>
 </div>
 
@@ -247,7 +247,7 @@ The outer condition reads only a column that the subquery keeps.
 The subquery keeps one row for every exam it reads, because it has no `DISTINCT` or `GROUP BY`.
 The SQL shows neither reason, so you have to find and check both yourself.
 
-With Rust iterators over a `Vec` of plain structs, as in chapter 2, the change looks like this:
+With Rust iterators over a `Vec` of plain structs, as in [chapter 2](integer-algebra.md), the change looks like this:
 
 ```rust
 // before
@@ -268,12 +268,12 @@ let after: Vec<Option<i64>> = exams.iter()
 ```
 
 The iterator version uses the same laws.
-Merging the two `.filter` calls is the iterator law from chapter 2.
+Merging the two `.filter` calls is the iterator law from [chapter 2](integer-algebra.md).
 Moving the grade filter before the `.map` is the filter through projection law.
 The compiler checks part of its condition: a filter that read `course` wouldn't compile after the `.map`, because the tuples no longer have that field.
 For a query over one table, iterators are as easy to change as the algebra.
-The iterator laws of chapter 2 cover a chain of adaptors over one collection, though, not code that combines two collections.
-Chapter 9 rewrites a query that joins two tables, with the same kind of small steps.
+The iterator laws of [chapter 2](integer-algebra.md) cover a chain of adaptors over one collection, though, not code that combines two collections.
+[Chapter 9](rewriting-a-query.md) rewrites a query that joins two tables, with the same kind of small steps.
 
 ## Dropping a set projection
 
@@ -282,7 +282,7 @@ A plausible step applies it when the inner projection is a $\Pi^{\mathrm{set}}$:
 
 <div class="f">$\Pi_{\mathrm{e.sid}}(\Pi^{\mathrm{set}}_{\mathrm{e.sid}, \mathrm{e.course}}(\mathrm{exams})) \not\equiv \Pi_{\mathrm{e.sid}}(\mathrm{exams})$</div>
 
-The step would save the work of removing duplicates, which means sorting or hashing every row, as chapter 4 described.
+The step would save the work of removing duplicates, which means sorting or hashing every row, as [chapter 4](relations.md) described.
 In SQL, the left side is a `SELECT t.sid` over the subquery `SELECT DISTINCT e.sid, e.course FROM exams e`: each student's id once for every course they took.
 The right side is `SELECT e.sid FROM exams e`, which drops the `DISTINCT`, because the outer query doesn't have one.
 
@@ -291,7 +291,7 @@ She has three exam rows: two equal DB rows and one OS row.
 $\Pi^{\mathrm{set}}$ keeps one row for each of her two courses, so the left side has `[e.sid: 1]` twice.
 The right side keeps all three exam rows, so it has `[e.sid: 1]` three times.
 The left side returns five rows and the right side six.
-`assert_not_equivalent` from chapter 5 shows the difference:
+`assert_not_equivalent` from [chapter 5](selection.md) shows the difference:
 
 ```rust
 let sid = attrs(&["e.sid"]);
@@ -313,8 +313,8 @@ only in rhs:
 </div>
 
 The extra row on the right comes from Ann's second DB exam.
-Like cancelling a factor of 0 in chapter 2, the incorrect step looks like an ordinary application of a law.
+Like cancelling a factor of 0 in [chapter 2](integer-algebra.md), the incorrect step looks like an ordinary application of a law.
 The law it applies is about two plain projections, and here the inner projection removes duplicates.
 
-The subquery rewrites from chapter 14 on use $\Pi^{\mathrm{set}}$ to build a list of values without duplicates.
+The subquery rewrites from [chapter 14](general-unnesting.md) on use $\Pi^{\mathrm{set}}$ to build a list of values without duplicates.
 Some of their laws hold only because that list has no duplicates, the way $x / x = 1$ needs $x \neq 0$.

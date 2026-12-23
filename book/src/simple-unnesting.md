@@ -1,12 +1,12 @@
 # Simple unnesting
 
-Chapter 12 wrote the `EXISTS` query as a dependent join, $\mathrm{students} \ltimes^{\mathrm{dep}} \sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams})$.
+[Chapter 12](subqueries.md) wrote the `EXISTS` query as a dependent join, $\mathrm{students} \ltimes^{\mathrm{dep}} \sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams})$.
 Evaluated as defined, it runs the selection on `exams` once for every student.
-The `IN` query from chapter 11 asks the same question with a regular semi join, $\mathrm{students} \ltimes_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams}$, which reads `exams` once.
+The `IN` query from [chapter 11](more-joins.md) asks the same question with a regular semi join, $\mathrm{students} \ltimes_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams}$, which reads `exams` once.
 The difference is where the comparison of `e.sid` and `s.id` sits: in a filter inside the right side, or in the join's predicate.
 This chapter gives the two laws that move it from one place to the other, and so turn a dependent join into a regular one.
 That's called *unnesting*.
-After it, the optimizer can choose a join algorithm, such as a hash join, and apply the join laws of chapter 8.
+After it, the optimizer can choose a join algorithm, such as a hash join, and apply the join laws of [chapter 8](joins.md).
 
 ## Dependent joins that don't depend
 
@@ -18,7 +18,7 @@ If the right side doesn't read any of them, every evaluation gives the same rows
 The condition says that none of $R$'s free variables is an attribute of $L$.
 Then $R(l)$, the right side evaluated for $l$, is the same bag as $R$ for every $l$.
 The two definitions differ only in $R(l)$ versus $R$, so each left row has the same matches on both sides, and the same output.
-The law holds for every kind of join from chapter 11, because each kind is defined by the matches of $l$.
+The law holds for every kind of join from [chapter 11](more-joins.md), because each kind is defined by the matches of $l$.
 
 The law also works in the other direction, but nothing gains from that: a regular join evaluates its right side once.
 
@@ -38,7 +38,7 @@ On the left, the matches of $l$ are the rows $r$ of $\sigma_{q}(R)(l)$ for which
 Those are the rows of $R(l)$ for which $q$ and $p$ both hold, where $q$ reads its outer attributes from $l$.
 By the condition, $R(l)$ is $R$.
 On the right, the matches of $l$ are the rows of $R$ for which $p \land q$ holds on $l \circ r$, which are the same rows.
-Each kind of join from chapter 11 decides its output from the matches alone, so the law holds for every kind.
+Each kind of join from [chapter 11](more-joins.md) decides its output from the matches alone, so the law holds for every kind.
 
 Follow Cid in the `EXISTS` query, where $p$ is true and $q$ is $\mathrm{e.sid} = \mathrm{s.id}$.
 On the left, $\sigma_{q}(\mathrm{exams})$ for Cid keeps the exams with `e.sid = 3`, of which there are none, so the semi join drops him.
@@ -64,7 +64,7 @@ assert!(!contains_dependent_join(&flat));
 assert_equivalent(&nested, &flat);
 ```
 
-The result is the `IN` query from chapter 11, with the two sides of the comparison swapped.
+The result is the `IN` query from [chapter 11](more-joins.md), with the two sides of the comparison swapped.
 The same step unnests `NOT EXISTS`, the anti join.
 `SELECT s.name FROM students s WHERE NOT EXISTS (SELECT * FROM exams e WHERE e.sid = s.id)` becomes $\mathrm{students} \antijoin_{\mathrm{e.sid} = \mathrm{s.id}} \mathrm{exams}$.
 A test checks that both versions return Cid and Dee.
@@ -72,8 +72,8 @@ A test checks that both versions return Cid and Dee.
 ## In Rust
 
 Pull-up walks down the right side through selections and inner joins, and collects the predicates that read attributes of the left side.
-Moving a filter up through a selection is filters merge from chapter 5.
-Moving it up through an inner join is filter pushdown from chapter 8, read from right to left.
+Moving a filter up through a selection is filters merge from [chapter 5](selection.md).
+Moving it up through an inner join is filter pushdown from [chapter 8](joins.md), read from right to left.
 At any other operator, the walk stops, because moving a filter past it could change the result.
 `unnest_dependent_join` then checks the condition of the law and builds a regular join of the same kind:
 
@@ -108,7 +108,7 @@ SELECT s.name FROM students s
 WHERE (SELECT count(*) FROM exams e WHERE e.sid = s.id) = 0
 ```
 
-In the algebra, the subquery is $\Gamma_{\emptyset; n:\mathrm{count}(\text{*})}(\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}))$, grouping without grouping attributes from chapter 10.
+In the algebra, the subquery is $\Gamma_{\emptyset; n:\mathrm{count}(\text{*})}(\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}))$, grouping without grouping attributes from [chapter 10](grouping.md).
 The filter `e.sid = s.id` sits below the $\Gamma$.
 The count needs it there, so that it counts only the current student's exams.
 Above the $\Gamma$, there is no `e.sid` left to compare, and the filter would come after the count had already counted every exam in the table.

@@ -63,7 +63,7 @@ Several aggregates are separated by commas.
 The result has the grouping attributes, plus one attribute for each aggregate.
 
 The definition first names the group of a key $g$: the rows of $T$ whose grouping attributes equal $g$.
-It uses $t.A$ from chapter 6, the tuple $t$ restricted to the attributes in $A$:
+It uses $t.A$ from [chapter 6](projection.md), the tuple $t$ restricted to the attributes in $A$:
 
 <div class="law"><span class="lf">$G(g) \coloneqq \{ t \mid t \in T, t.A = g \}$</span></div>
 
@@ -71,11 +71,11 @@ The rows of the result are then built from the keys:
 
 <div class="law"><span class="lf">$\Gamma_{A; a:f}(T) \coloneqq \{ g \circ [a: f(G(g))] \mid g \in \Pi^{\mathrm{set}}_{A}(T) \}$</span></div>
 
-The keys come from $\Pi^{\mathrm{set}}_{A}(T)$, the projection that removes duplicates (chapter 6), so each distinct key produces one row.
+The keys come from $\Pi^{\mathrm{set}}_{A}(T)$, the projection that removes duplicates ([chapter 6](projection.md)), so each distinct key produces one row.
 That row is the key, extended with the aggregate computed over the key's group.
 In the example, the key `[e.sid: 1]` has a group of Ann's three exams, so it produces `[e.sid: 1, n: 3]`.
 
-The $=$ in $t.A = g$ compares with IS semantics, like $\Pi^{\mathrm{set}}$ in chapter 6, so NULL equals NULL.
+The $=$ in $t.A = g$ compares with IS semantics, like $\Pi^{\mathrm{set}}$ in [chapter 6](projection.md), so NULL equals NULL.
 All rows with a NULL key therefore form one group, as in SQL.
 
 ## In Rust
@@ -231,5 +231,5 @@ only in rhs:
 
 </div>
 
-The empty input is to this law what $x = 0$ is to cancelling $x$ in chapter 2.
+The empty input is to this law what $x = 0$ is to cancelling $x$ in [chapter 2](integer-algebra.md).
 On every course that has exams, such as DB, both sides return the same count, so a test on those courses alone would miss the difference.

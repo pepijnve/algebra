@@ -1,6 +1,6 @@
 # Unnesting through joins
 
-The subquery of chapter 14 read one table.
+The subquery of [chapter 14](general-unnesting.md) read one table.
 A subquery can also join tables, and the domain then has to pass through the join.
 In the next query, the subquery joins `exams` with itself to count, for each student, how often another exam in the same course got a better grade:
 
@@ -18,14 +18,14 @@ Her OS exam has no other exam in OS.
 Bob's AI exam, with grade 5, is beaten by the AI exam without a student id, with grade 3.
 The query returns 2 for Ann, 1 for Bob and 0 for Cid and Dee.
 
-In the algebra, the filter on `e.sid` reads only attributes of `e` and `s`, so filter pushdown from chapter 8 can move it into the left side of the join.
+In the algebra, the filter on `e.sid` reads only attributes of `e` and `s`, so filter pushdown from [chapter 8](joins.md) can move it into the left side of the join.
 The subquery is then a join of a correlated left side with `exams` under the name `e2`:
 
 {{#include diagrams/beaten.svg}}
 
 Write $p$ for the join predicate $\mathrm{e2.course} = \mathrm{e.course} \land \mathrm{e2.grade} < \mathrm{e.grade}$.
-Introduce the domain and the aggregate below D law from chapter 14 bring the dependent join down to $D \bowtie^{\mathrm{dep}} (\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}) \bowtie_{p} \rho_{\mathrm{e2}}(\mathrm{exams}))$.
-None of the laws from chapter 14 applies to a join.
+Introduce the domain and the aggregate below D law from [chapter 14](general-unnesting.md) bring the dependent join down to $D \bowtie^{\mathrm{dep}} (\sigma_{\mathrm{e.sid} = \mathrm{s.id}}(\mathrm{exams}) \bowtie_{p} \rho_{\mathrm{e2}}(\mathrm{exams}))$.
+None of the laws from [chapter 14](general-unnesting.md) applies to a join.
 
 ## Joins with one dependent side
 
@@ -41,11 +41,11 @@ On the right, $D \bowtie^{\mathrm{dep}} T_{1}$ has $m_{T_{1}(d)}(t_{1})$ copies 
 The predicate $p$ reads the same values on both sides.
 
 The condition is what keeps the right side evaluable.
-If $T_{2}$ read `s.id`, it would be a right side that reads an attribute of the left side, which a regular join can't evaluate, as chapter 12 showed.
+If $T_{2}$ read `s.id`, it would be a right side that reads an attribute of the left side, which a regular join can't evaluate, as [chapter 12](subqueries.md) showed.
 The mirrored law, with $D$ going into the right side, holds when $T_{1}$ doesn't read $D$.
 
 A test checks the law on the query's subquery.
-After it, the trivial dependent join and filter below D laws from chapter 14 finish the rewrite:
+After it, the trivial dependent join and filter below D laws from [chapter 14](general-unnesting.md) finish the rewrite:
 
 {{#include diagrams/beaten-decorrelated.svg}}
 
@@ -72,7 +72,7 @@ On the right, $D \bowtie^{\mathrm{dep}} T_{1}$ has $k$ copies of each $d \circ t
 The join pairs every copy with every copy, which gives $k \cdot k$.
 The two sides agree only for $k = 1$.
 A test with Ann's id twice in $D$ gets her two pairs four times on the left, and eight times on the right.
-Introduce the domain from chapter 14 always builds $D$ with $\Pi^{\mathrm{set}}$, so $k$ is 1.
+Introduce the domain from [chapter 14](general-unnesting.md) always builds $D$ with $\Pi^{\mathrm{set}}$, so $k$ is 1.
 
 ## Other kinds of join
 
@@ -107,13 +107,13 @@ A grouping with grouping attributes has to form its groups for each value of $D$
 
 A group on the right is a value $d$ together with a value $g$ of $A$, and holds the rows of $T(d)$ with $g$ in $A$, as the group $g$ of $\Gamma_{A; a:f}(T(d))$ does on the left.
 With $A \neq \emptyset$, a value $d$ without rows gives no rows on either side, because a grouping with grouping attributes returns nothing for an empty input.
-With $A = \emptyset$, the law is the incorrect rewrite from chapter 14, and the count bug: $\Gamma_{\emptyset}$ returns a row for an empty input.
+With $A = \emptyset$, the law is the incorrect rewrite from [chapter 14](general-unnesting.md), and the count bug: $\Gamma_{\emptyset}$ returns a row for an empty input.
 
 The tests in `cod/tests/unnesting.rs` check each law of this chapter, for both kinds of projection and for every kind of join.
 
 ## In Rust
 
-`push_down` continues with these laws, after the ones from chapter 14.
+`push_down` continues with these laws, after the ones from [chapter 14](general-unnesting.md).
 For a join, it checks which sides read $D$ with `depends_on`, and picks the law from the kind of join and the answer:
 
 ```rust

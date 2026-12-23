@@ -1,6 +1,6 @@
 # Selection (σ)
 
-The expressions in chapter 4 return every row of a table.
+The expressions in [chapter 4](relations.md) return every row of a table.
 Most queries want only some of them, such as the exams with a grade below 3.
 SQL writes that condition in a `WHERE` clause.
 The algebra writes it with *selection*, the operator that keeps the rows for which a predicate holds and drops the others.
@@ -13,7 +13,7 @@ In Rust, `cod` builds an expression with one function per operator.
 For selection, that's `select(input, predicate)`.
 A predicate is a small expression tree of its own.
 `col("e.grade")` reads an attribute of the row, `lit(3)` is a constant, and `.lt` compares the two with less-than.
-`exams()` is the `exams` table renamed to `e`, as chapter 4 set up.
+`exams()` is the `exams` table renamed to `e`, as [chapter 4](relations.md) set up.
 
 <div class="tri">
 <figure>
@@ -96,7 +96,7 @@ impl Relation for Select {
 `Expr` is the type of a predicate.
 Its method `holds` evaluates the predicate on one tuple and returns a `bool`.
 The predicate sees `env.concat(t)`: the environment followed by the current row.
-Until chapter 12 the environment is empty, so the predicate sees only the row.
+Until [chapter 12](subqueries.md) the environment is empty, so the predicate sees only the row.
 
 ## Filters and NULL
 
@@ -158,7 +158,7 @@ Turning the `EXCEPT ALL` query into the `NOT` query would be a plausible optimiz
 The `NOT` query reads `exams` once instead of twice, and it doesn't have to match copies between two bags.
 The two queries look interchangeable, but they aren't.
 `cod` has `except_all` for SQL's `EXCEPT ALL`.
-A test checks the difference with `assert_not_equivalent`, the counterpart of `assert_equivalent` from chapter 4.
+A test checks the difference with `assert_not_equivalent`, the counterpart of `assert_equivalent` from [chapter 4](relations.md).
 It checks that two expressions return different bags, and prints the rows that only one side has, counting copies:
 
 ```rust
@@ -190,7 +190,7 @@ Their order doesn't matter either:
 <div class="law"><span class="lname">filters merge</span><span class="lf">$\sigma_{p}(\sigma_{q}(T)) \equiv \sigma_{p \land q}(T) \equiv \sigma_{q}(\sigma_{p}(T))$</span></div>
 
 With this law, you can split a `WHERE` condition into separate filters, merge separate filters into one, or reorder them, without changing the result.
-It's the iterator law from chapter 2, where `.filter(|&x| x > 1).filter(|&x| x < 4)` keeps the same elements as one `.filter` on both conditions, applied to a bag of rows.
+It's the iterator law from [chapter 2](integer-algebra.md), where `.filter(|&x| x > 1).filter(|&x| x < 4)` keeps the same elements as one `.filter` on both conditions, applied to a bag of rows.
 Predicates in `cod` have no side effects, so the swap needs no condition here.
 
 The law follows from the definition by counting copies.
@@ -200,7 +200,7 @@ Follow Ann's DB exam with $p$ as $\mathrm{e.grade} < 3$ and $q$ as $\mathrm{e.co
 Both predicates hold for it, so all three sides keep its two copies.
 Her OS exam fails $p$, so none of them keeps it.
 
-A test checks the first equivalence with `assert_equivalent` from chapter 4:
+A test checks the first equivalence with `assert_equivalent` from [chapter 4](relations.md):
 
 ```rust
 let p = col("e.grade").lt(lit(3));
