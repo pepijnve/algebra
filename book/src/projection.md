@@ -94,7 +94,7 @@ For example, if $t$ is `[e.sid: 1, e.grade: 2]`, then $t.\{\mathrm{e.sid}\}$ is 
 Every row of $T$ produces one row of the result, so the result has as many rows as $T$.
 In the example, each of the six exams produces one row with only its student id.
 
-$\Pi^{\mathrm{set}}_{A}(T)$ has the same attributes as $\Pi_{A}(T)$ and the same tuples, but each tuple only once.
+$\Pi^{\mathrm{set}}_{A}(T)$ has the same attributes as $\Pi_{A}(T)$ and the same rows, but each row only once.
 In terms of copies:
 
 <div class="law"><span class="lf">$m_{\Pi^{\mathrm{set}}_{A}(T)}(t) \coloneqq 1 \text{ if } t \in \Pi_{A}(T) \text{, otherwise } 0$</span></div>
@@ -159,8 +159,8 @@ Removing duplicates twice is the same as removing them once:
 
 <div class="law"><span class="lname">deduplication is idempotent</span><span class="lf">$\Pi^{\mathrm{set}}_{A}(\Pi^{\mathrm{set}}_{A}(T)) \equiv \Pi^{\mathrm{set}}_{A}(T)$</span></div>
 
-After the inner $\Pi^{\mathrm{set}}_{A}$, every tuple has one copy.
-The outer one keeps that copy, by the definition, so each tuple still has one copy.
+After the inner $\Pi^{\mathrm{set}}_{A}$, every row has one copy.
+The outer one keeps that copy, by the definition, so each row still has one copy.
 A test checks both laws on the example tables with `assert_equivalent`.
 
 ## Filters and projections

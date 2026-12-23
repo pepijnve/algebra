@@ -59,15 +59,15 @@ Her OS exam has grade 4 and Bob's AI exam grade 5, so both are dropped.
 ## Definition
 
 Write $\sigma_{p}(T)$ for the selection of the rows of $T$ that satisfy the predicate $p$.
-The result has the same attributes as $T$, because a filter never adds or removes columns.
+The result has the same attributes as $T$, because a filter only removes rows.
 Its rows are defined in set-builder notation from [chapter 3](notation.md#set-builder-notation):
 
 <div class="law"><span class="lf">$\sigma_{p}(T) \coloneqq \{ t \mid t \in T, p(t) \}$</span></div>
 
 Read the formula as "every $t$, for each $t$ in $T$, where $p(t)$ holds".
 In the example, $T$ is `exams` and $p$ is $\mathrm{e.grade} < 3$.
-Because $T$ is a bag, each copy of a tuple is a separate $t$.
-In terms of copies, a tuple that satisfies $p$ has as many copies in $\sigma_{p}(T)$ as in $T$, and a tuple that doesn't has none.
+Because $T$ is a bag, each copy of a row is a separate $t$.
+In terms of copies, a row that satisfies $p$ has as many copies in $\sigma_{p}(T)$ as in $T$, and a row that doesn't has none.
 Ann's DB exam has two copies in `exams`, so it has two in the result.
 
 ## In Rust

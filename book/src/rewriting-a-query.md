@@ -85,8 +85,8 @@ A projection can move into the inputs of a join, so that each input keeps only w
 Count copies.
 $\Pi$ keeps one row for every input row, so every pair $l \circ r$ on the left has one counterpart $l.A_{L} \circ r.A_{R}$ on the right.
 The predicate $p$ reads only attributes that both versions of the pair have, so it gives the same answer on both.
-The outer $\Pi_{A}$ then turns both versions into the same tuple, because $A$ reads only attributes that both have.
-Each output tuple is produced by the same pairs on both sides, so it has the same number of copies.
+The outer $\Pi_{A}$ then turns both versions into the same row, because $A$ reads only attributes that both have.
+Each output row is produced by the same pairs on both sides, so it has the same number of copies.
 
 Applied to the last line, with $A_{L} = \{\mathrm{s.id}, \mathrm{s.name}\}$ and $A_{R} = \{\mathrm{e.sid}\}$, it gives one more step:
 
