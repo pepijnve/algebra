@@ -2,7 +2,7 @@
 
 Chapter 2 simplified an integer expression with a ladder of small rewrites, each justified by a law.
 Chapter 6 did the same for a nested query over one table.
-Chapter 2 also showed where Rust code runs out of small laws: loops that combine two collections.
+The iterator laws of chapter 2 stop at code that combines two collections.
 This chapter rewrites a query that combines two tables, with only the operators and laws of chapters 5 to 8 and two laws that follow from them.
 A test checks every line of the ladder.
 

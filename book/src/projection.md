@@ -269,7 +269,7 @@ Merging the two `.filter` calls is the iterator law from chapter 2.
 Moving the grade filter before the `.map` is the filter through projection law.
 The compiler checks part of its condition: a filter that read `course` wouldn't compile after the `.map`, because the tuples no longer have that field.
 For a query over one table, iterators are as easy to change as the algebra.
-The loops at the end of chapter 2 showed where that stops: code that combines two collections.
+The iterator laws of chapter 2 cover a chain of adaptors over one collection, though, not code that combines two collections.
 Chapter 9 rewrites a query that joins two tables, with the same kind of small steps.
 
 ## Dropping a set projection

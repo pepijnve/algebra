@@ -114,7 +114,7 @@ Does that make a rewrite easier to check?
 The `IN` query becomes nested loops over the students and their exams, or a hash map from student ids to students.
 Running that code in your head means tracing loops, early exits and the contents of the map.
 Rewriting the loops as a hash map changes all of these at once.
-Chapter 2 shows two such versions, which differ in ways that the example tables only partly reveal.
+Chapter 11 shows two such versions, which differ in ways that the example tables only partly reveal.
 
 An iterator chain is another way to write the query in Rust: a `filter` over the students, whose closure uses `any` to look for a matching exam.
 The chain splits the work into steps such as `filter` and `map`, which you can rewrite separately.
@@ -228,4 +228,4 @@ Chapter 17 shows what the ideas could look like in DataFusion.
 - **Chapter 17** maps everything back onto DataFusion's `LogicalPlan`.
 - **The bibliography** lists the papers and other sources the book cites.
 
-Before we get to relational algebra, the next chapter starts with something that's probably more familiar: the algebra of integers.
+Before we get to relational algebra, the next chapter starts with two algebras that are probably more familiar: integer arithmetic and Rust's iterator adaptors.

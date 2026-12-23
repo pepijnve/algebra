@@ -169,12 +169,11 @@ fn introduction_count_bug_teaser() {
 fn iterator_filters_merge() {
     let xs = [4, 1, 3, 2];
     let two_filters: Vec<i32> = xs
-        .iter()
-        .copied()
+        .into_iter()
         .filter(|&x| x > 1)
         .filter(|&x| x < 4)
         .collect();
-    let one_filter: Vec<i32> = xs.iter().copied().filter(|&x| x > 1 && x < 4).collect();
+    let one_filter: Vec<i32> = xs.into_iter().filter(|&x| x > 1 && x < 4).collect();
     assert_eq!(two_filters, one_filter); // [3, 2]
     assert_eq!(one_filter, vec![3, 2]);
 }
@@ -184,8 +183,7 @@ fn iterator_filter_swap_changes_side_effects() {
     let xs = [4, 1, 3, 2];
     let mut calls = 0;
     let before: Vec<i32> = xs
-        .iter()
-        .copied()
+        .into_iter()
         .filter(|&x| {
             calls += 1;
             x > 1
@@ -196,8 +194,7 @@ fn iterator_filter_swap_changes_side_effects() {
 
     let mut calls = 0;
     let after: Vec<i32> = xs
-        .iter()
-        .copied()
+        .into_iter()
         .filter(|&x| x < 4)
         .filter(|&x| {
             calls += 1;
@@ -205,70 +202,6 @@ fn iterator_filter_swap_changes_side_effects() {
         })
         .collect();
     assert_eq!((after, calls), (vec![3, 2], 3));
-}
-
-/// The two loops of chapter 2, on the example tables without the rows whose id is NULL.
-#[test]
-fn loops_over_two_collections() {
-    use std::collections::HashMap;
-
-    #[derive(Clone, Debug, PartialEq)]
-    struct Student {
-        id: i64,
-        name: &'static str,
-    }
-    struct Exam {
-        sid: i64,
-    }
-    let version_1 = |students: &[Student], exams: &[Exam]| {
-        let mut out = vec![];
-        for s in students {
-            for e in exams {
-                if e.sid == s.id {
-                    out.push(s.clone());
-                    break;
-                }
-            }
-        }
-        out
-    };
-    let version_2 = |students: &[Student], exams: &[Exam]| {
-        let by_id: HashMap<_, _> = students.iter().map(|s| (s.id, s)).collect();
-        let out: Vec<_> = exams
-            .iter()
-            .filter_map(|e| by_id.get(&e.sid))
-            .map(|s| (*s).clone())
-            .collect();
-        out
-    };
-    let names = |out: Vec<Student>| out.iter().map(|s| s.name).collect::<Vec<_>>();
-    let student = |id, name| Student { id, name };
-
-    let mut students = vec![student(1, "Ann"), student(2, "Bob"), student(3, "Cid")];
-    let exams = [1, 1, 1, 2, 2].map(|sid| Exam { sid });
-
-    // Ann has three exams: once in version 1, three times in version 2.
-    assert_eq!(names(version_1(&students, &exams)), ["Ann", "Bob"]);
-    assert_eq!(
-        names(version_2(&students, &exams)),
-        ["Ann", "Ann", "Ann", "Bob", "Bob"]
-    );
-
-    // With the exams in a different order, version 2's output follows them.
-    let reordered = [2, 1, 1, 1, 2].map(|sid| Exam { sid });
-    assert_eq!(names(version_1(&students, &reordered)), ["Ann", "Bob"]);
-    assert_eq!(
-        names(version_2(&students, &reordered)),
-        ["Bob", "Ann", "Ann", "Ann", "Bob"]
-    );
-
-    // Eve shares Ann's id: version 1 returns both, version 2 loses Ann.
-    students.push(student(1, "Eve"));
-    assert_eq!(names(version_1(&students, &exams)), ["Ann", "Bob", "Eve"]);
-    assert_eq!(
-        names(version_2(&students, &exams)),
-        ["Eve", "Eve", "Eve", "Bob", "Bob"]
-    );
 }
 
 #[test]
@@ -572,6 +505,70 @@ fn law_semi_join_as_a_join() {
     assert_equivalent(&in_query(s2(), e2()), &by_id(s2(), e2()));
     assert_eq!(bag(&by_id(s2(), e2())), names(&["Ann", "Ann", "Bob"]));
     assert_equivalent(&in_query(students(), exams()), &by_id(students(), exams()));
+}
+
+/// The two loops of chapter 11, on the example tables without the rows whose id is NULL.
+#[test]
+fn loops_over_two_collections() {
+    use std::collections::HashMap;
+
+    #[derive(Clone, Debug, PartialEq)]
+    struct Student {
+        id: i64,
+        name: &'static str,
+    }
+    struct Exam {
+        sid: i64,
+    }
+    let version_1 = |students: &[Student], exams: &[Exam]| {
+        let mut out = vec![];
+        for s in students {
+            for e in exams {
+                if e.sid == s.id {
+                    out.push(s.clone());
+                    break;
+                }
+            }
+        }
+        out
+    };
+    let version_2 = |students: &[Student], exams: &[Exam]| {
+        let by_id: HashMap<_, _> = students.iter().map(|s| (s.id, s)).collect();
+        let out: Vec<_> = exams
+            .iter()
+            .filter_map(|e| by_id.get(&e.sid))
+            .map(|s| (*s).clone())
+            .collect();
+        out
+    };
+    let names = |out: Vec<Student>| out.iter().map(|s| s.name).collect::<Vec<_>>();
+    let student = |id, name| Student { id, name };
+
+    let mut students = vec![student(1, "Ann"), student(2, "Bob"), student(3, "Cid")];
+    let exams = [1, 1, 1, 2, 2].map(|sid| Exam { sid });
+
+    // Ann has three exams: once in version 1, three times in version 2.
+    assert_eq!(names(version_1(&students, &exams)), ["Ann", "Bob"]);
+    assert_eq!(
+        names(version_2(&students, &exams)),
+        ["Ann", "Ann", "Ann", "Bob", "Bob"]
+    );
+
+    // With the exams in a different order, version 2's output follows them.
+    let reordered = [2, 1, 1, 1, 2].map(|sid| Exam { sid });
+    assert_eq!(names(version_1(&students, &reordered)), ["Ann", "Bob"]);
+    assert_eq!(
+        names(version_2(&students, &reordered)),
+        ["Bob", "Ann", "Ann", "Ann", "Bob"]
+    );
+
+    // Eve shares Ann's id: version 1 returns both, version 2 loses Ann.
+    students.push(student(1, "Eve"));
+    assert_eq!(names(version_1(&students, &exams)), ["Ann", "Bob", "Eve"]);
+    assert_eq!(
+        names(version_2(&students, &exams)),
+        ["Eve", "Eve", "Eve", "Bob", "Bob"]
+    );
 }
 
 #[test]

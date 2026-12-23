@@ -180,20 +180,52 @@ Projecting both sides to `s.name` afterwards keeps them equivalent, by projectio
 In SQL, that's `SELECT s.name` over the subquery `SELECT DISTINCT s.id, s.name FROM students s JOIN exams e ON s.id = e.sid`.
 A test checks it on the tables with the second Ann, where it returns Ann twice and Bob once, like the `IN` query.
 
-## The loops from chapter 2
+## Loops over students and exams
 
-Chapter 2 compared two loops that find the students who took at least one exam.
-Version 1 loops over the students and, for each one, over the exams, and stops at the first match.
-Version 2 indexes the students by id in a `HashMap` and walks the exams.
-With the definitions of this chapter, the difference has a name.
+The `IN` query can also be written as Rust code over plain structs, with integer ids for the rows, so without Dee and the exam whose `sid` is NULL.
+Here are two ways to find the students who took at least one exam:
 
-Version 1 produces each student once if it finds a match: it's $\mathrm{students} \ltimes_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams}$.
-Version 2 produces a student once for every matching exam, which is $l$ for every $r$ in $M(l)$: the inner join, projected to the attributes of `students`.
-Ann has three matching exams, so she appears once in version 1 and three times in version 2, as chapter 2 found by tracing the loops.
+```rust
+// Version 1: nested loops, stop at the first match
+let mut out = vec![];
+for s in &students {
+    for e in &exams {
+        if e.sid == s.id { out.push(s.clone()); break; }
+    }
+}
 
-Chapter 2 also found that version 2 loses a student when two students share an id, because the `HashMap` keeps one value per key.
-The inner join keeps both students, so version 2 matches the join only when `s.id` is a key of `students`.
-The order of the output, the third difference chapter 2 found, doesn't matter in the algebra, because bags have no order.
+// Version 2: index the students by id, then walk the exams
+let by_id: HashMap<_, _> = students.iter().map(|s| (s.id, s)).collect();
+let out: Vec<_> = exams.iter()
+    .filter_map(|e| by_id.get(&e.sid))
+    .map(|s| (*s).clone())
+    .collect();
+```
+
+Version 2 is a plausible optimization of version 1.
+Version 1 compares every student with every exam.
+Version 2 builds the map once and then does one lookup per exam, so its work grows with the sum of the two table sizes instead of their product.
+
+With the operators of this chapter, each version has a name.
+Version 1 produces each student once if it finds a match, because the `break` leaves the inner loop at the first matching exam.
+That's $\mathrm{students} \ltimes_{\mathrm{s.id} = \mathrm{e.sid}} \mathrm{exams}$.
+Version 2 has no such stop: it produces a student once for every matching exam, which is $l$ for every $r$ in $M(l)$.
+That's the inner join, projected to the attributes of `students`.
+Ann has three matching exams, so she appears once in version 1 and three times in version 2.
+
+The names also explain a difference that the example tables don't show.
+Suppose a student Eve shares Ann's id 1, in this example only.
+Collecting into a `HashMap` keeps only the last student inserted for a key, so version 2 loses Ann, while version 1 returns both.
+The inner join keeps both students too, so version 2 matches the join only when `s.id` is a key of `students`.
+The two versions also return the students in a different order.
+Version 1 follows the order of `students`, because its outer loop runs over the students.
+Version 2 follows the order of `exams`.
+The order doesn't matter in the algebra, because bags have no order.
+A test runs both versions and checks each of these differences.
+
+Finding these differences in the loops means tracing control flow, iteration order and the map's overwrite behaviour by hand.
+In the algebra, the two versions differ the way $\ltimes$ and $\bowtie$ do.
+Semi join as a join says what version 2 would need to return the same rows as version 1: removing the copies with $\Pi^{\mathrm{set}}$, over attributes that contain a key of `students`.
 
 ## Filters and outer joins
 

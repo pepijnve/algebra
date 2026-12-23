@@ -1,19 +1,20 @@
-# Integer algebra
+# Integers and iterators
 
-The ideas that make relational algebra useful also appear in a setting you probably already know well: integer arithmetic.
+The ideas that make relational algebra useful also appear in two settings you probably already know well: integer arithmetic and Rust's iterators.
 Integer arithmetic has laws that hold for every value.
 You can chain those laws into long rewrites.
 Some of them hold only under a condition.
 Relational algebra has laws of the same kinds.
-This chapter reviews the algebra of integers.
-The next chapters apply its ideas to database queries.
+This chapter goes over these ideas with integers first, where you can check each law with a few numbers in your head.
+It then finds the same ideas in Rust's iterator adaptors.
+The next chapters use them for database queries, whose values are whole tables.
 
 ## Values and operations
 
 An algebra starts with two things.
-The first is a set of values to work with, called its *domain*.
-Here the domain is the integers: …, −2, −1, 0, 1, 2, ….
-The second is a set of operations that take values from the domain and produce a value in the same domain.
+The first is a set of values to work with.
+Here that set is the integers: …, −2, −1, 0, 1, 2, ….
+The second is a set of operations that take values from that set and produce a value in the same set.
 For the integers, those are addition ($a + b$), multiplication ($a \cdot b$) and negation ($-a$).
 Subtraction is shorthand: $a - b$ means $a + (-b)$.
 
@@ -29,6 +30,7 @@ The algebra in this chapter leaves division out.
 ## Laws that relate the operations
 
 The basic laws of integer arithmetic are probably familiar.
+Each of them says that two expressions are equal for every possible value of $a$, $b$ and $c$.
 Here they are with their names, because the names come back later.
 
 <div class="rules">
@@ -36,13 +38,13 @@ Here they are with their names, because the names come back later.
 <h3>Commutativity</h3>
 <div class="f">$a + b = b + a$</div>
 <div class="f">$a \cdot b = b \cdot a$</div>
-<p>Operand order doesn't matter.</p>
+<p>Swapping the two operands of $+$ or $\cdot$ gives the same result.</p>
 </div>
 <div class="rule">
 <h3>Associativity</h3>
 <div class="f">$(a + b) + c = a + (b + c)$</div>
 <div class="f">$(a \cdot b) \cdot c = a \cdot (b \cdot c)$</div>
-<p>Grouping doesn't matter.</p>
+<p>In a sum or product of three values, combining the first two first gives the same result as combining the last two first.</p>
 </div>
 <div class="rule">
 <h3>Distributivity</h3>
@@ -53,7 +55,7 @@ Here they are with their names, because the names come back later.
 <h3>Neutral elements</h3>
 <div class="f">$a + 0 = a$</div>
 <div class="f">$a \cdot 1 = a$</div>
-<p>Adding 0 or multiplying by 1 changes nothing.</p>
+<p>Adding 0 or multiplying by 1 gives back the value you started with.</p>
 </div>
 <div class="rule">
 <h3>Inverse element</h3>
@@ -67,20 +69,19 @@ Here they are with their names, because the names come back later.
 </div>
 </div>
 
-Each of these laws says that two expressions are equal for every possible value of $a$, $b$ and $c$.
-You can therefore apply a law without knowing the values: it works on symbols, not only on specific numbers.
-
 ## Chaining laws
 
-Because each law holds for every value, you can apply one law after another to rewrite an expression.
-Here's an expression simplified with one law per step:
+Because each law holds for every value, you can apply it to symbols without knowing the numbers they stand for.
+Applying one law after another rewrites an expression step by step.
+Here's an expression simplified one step at a time:
 
 <div class="ladders one">
 <div class="ladder">
 <ol>
 <li><span class="ex">$(a + b)\cdot c - b\cdot c$</span><span class="why">start</span></li>
 <li><span class="ex">$(a\cdot c + b\cdot c) - b\cdot c$</span><span class="why">distributivity</span></li>
-<li><span class="ex">$a\cdot c + (b\cdot c - b\cdot c)$</span><span class="why">associativity</span></li>
+<li><span class="ex">$(a\cdot c + b\cdot c) + (-(b\cdot c))$</span><span class="why">definition of subtraction</span></li>
+<li><span class="ex">$a\cdot c + (b\cdot c + (-(b\cdot c)))$</span><span class="why">associativity</span></li>
 <li><span class="ex">$a\cdot c + 0$</span><span class="why">inverse element</span></li>
 <li><span class="ex">$a\cdot c$</span><span class="why">neutral element</span></li>
 </ol>
@@ -127,41 +128,51 @@ Checking the condition can be harder than applying the law.</p>
 </div>
 </div>
 
-## Laws in Rust code
+## An algebra of iterators
 
-Laws like these aren't limited to arithmetic.
-Rust's iterator adaptors have them too.
+Rust's iterator adaptors form an algebra of the same shape.
+Its values are iterators, such as an iterator over `i32` elements.
+The operations are adaptors such as `filter` and `map`, which take an iterator and return a new one.
+Because `filter` returns an iterator again, its result can be the input of another adaptor, the way $a + b$ can be the input of a multiplication.
+Adaptors are *closed* over iterators, in the same sense as addition is closed over the integers.
+That's what lets you chain them, as in `.filter(..).filter(..)`.
+
+Unlike the integer operations, `filter` also takes an argument that isn't a value of the algebra: the Rust closure that decides which elements to keep.
+A law about `filter` therefore has to hold for every closure as well as for every iterator.
 Two filters in a row keep the same elements as one filter on both conditions:
 
 ```rust
 let xs = [4, 1, 3, 2];
-let two_filters: Vec<i32> = xs.iter().copied()
+let two_filters: Vec<i32> = xs.into_iter()
     .filter(|&x| x > 1)
     .filter(|&x| x < 4)
     .collect();
-let one_filter: Vec<i32> = xs.iter().copied()
+let one_filter: Vec<i32> = xs.into_iter()
     .filter(|&x| x > 1 && x < 4)
     .collect();
 assert_eq!(two_filters, one_filter); // [3, 2]
 ```
 
-The law holds for every iterator and every pair of conditions, so you can apply it without knowing the elements.
+Both versions keep an element when both conditions hold for it, and neither changes the order of the elements.
+The law holds for every iterator and every pair of conditions, the way $a + b = b + a$ holds for every pair of integers.
+You can apply it without knowing the elements.
 
-Swapping the two filters is a law with a condition.
+Swapping the two filters is a law with a condition, like cancelling a factor.
 A plausible reason to swap them is to put the filter that drops more elements first, so the other closure runs less often.
-The same elements come out, but the closures run on different elements, so the swap is only safe when they have no side effects.
+The same elements come out, because each element still has to pass both conditions.
+The closures run on different elements, though, so the swap is only correct when they have no side effects.
 Here the first closure counts its calls:
 
 ```rust
 let mut calls = 0;
-let before: Vec<i32> = xs.iter().copied()
+let before: Vec<i32> = xs.into_iter()
     .filter(|&x| { calls += 1; x > 1 })
     .filter(|&x| x < 4)
     .collect();
 assert_eq!((before, calls), (vec![3, 2], 4));
 
 let mut calls = 0;
-let after: Vec<i32> = xs.iter().copied()
+let after: Vec<i32> = xs.into_iter()
     .filter(|&x| x < 4)
     .filter(|&x| { calls += 1; x > 1 })
     .collect();
@@ -170,57 +181,16 @@ assert_eq!((after, calls), (vec![3, 2], 3));
 
 Both versions return 3 and 2.
 The counting closure runs four times before the swap and three times after it, because the element 4 no longer reaches it.
+Like a zero hidden in $a - b$, a side effect can hide in a closure defined elsewhere, and the swap then looks like an ordinary application of the law.
 
 Laws like these cover a chain of adaptors over one collection.
-Code that combines two collections is often written with nested loops or a hash map instead.
-Here are two ways to find the students who took at least one exam, assuming rows are plain Rust structs with integer ids, so without Dee and the exam whose `sid` is NULL:
-
-```rust
-// Version 1: nested loops, stop at the first match
-let mut out = vec![];
-for s in &students {
-    for e in &exams {
-        if e.sid == s.id { out.push(s.clone()); break; }
-    }
-}
-
-// Version 2: index the students by id, then walk the exams
-let by_id: HashMap<_, _> = students.iter().map(|s| (s.id, s)).collect();
-let out: Vec<_> = exams.iter()
-    .filter_map(|e| by_id.get(&e.sid))
-    .map(|s| (*s).clone())
-    .collect();
-```
-
-Do they compute the same thing?
-Version 2 is a plausible optimization.
-Version 1 compares every student with every exam.
-Version 2 builds the map once and then does one lookup per exam, so its work grows with the sum of the two table sizes instead of their product.
-
-The two versions aren't equivalent, though.
-Ann has three exams.
-She appears once in version 1, because the `break` leaves the inner loop at the first matching exam.
-Version 2 has no such stop: it emits a student once for every matching exam, so Ann appears three times.
-The order differs too.
-Version 1's outer loop runs over the students, so its output follows student order.
-Version 2's loop runs over the exams, so its output follows exam order.
-
-A third difference needs a row the example tables don't have: a student Eve who shares Ann's id 1.
-Collecting into a `HashMap` keeps only the last student inserted for a key.
-Version 1 returns both Ann and Eve, while version 2 loses Ann.
-A test runs both versions and checks each of these differences.
-
-To find the differences you have to trace control flow, iteration order and the map's overwrite behaviour by hand.
-No law from a short list applies here.
-Each rewrite of loops like these needs its own argument about state and control flow.
-That argument doesn't carry over to the next rewrite.
-Relational algebra extends laws like the iterator law above to computations that combine collections.
-Chapter 11 comes back to these two versions and names what each one computes.
+Adaptors such as `zip` and `flat_map` combine two iterators, but code that matches the elements of one collection against another is often written with nested loops or a hash map.
+Chapter 11 compares two such versions, once the book has the operators to describe what each one computes.
 
 ## Laws as rewrite rules
 
-The rest of the book turns from integers to queries.
-Relational algebra gives queries what integer algebra gives numbers: values, operations on them and laws that say when two expressions are equal.
+The rest of the book turns from integers and iterators to queries.
+Relational algebra gives queries what this chapter's two algebras give integers and iterators: values, operations on them and laws that say when two expressions are equal.
 Some of those laws need a condition.
 A query optimizer uses the laws in one direction, as *rewrite rules*.
 Each rule replaces an expression with an equivalent one that the optimizer expects to be cheaper to run, once the law's condition has been checked.
