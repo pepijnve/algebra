@@ -93,6 +93,12 @@ body.free() // {"s.id"}
 An expression with free variables can't be evaluated on its own, because nothing gives the free variables a value.
 `run(&body)`, which evaluates an expression and collects its rows, panics with a message that says so.
 
+You can think of an expression with free variables as the body of a function whose parameters are its free variables.
+Running `body` on its own is then like calling the function without an argument.
+Substitution calls it once for every student, with that student's `s.id` as the argument.
+Unlike a function, the expression doesn't declare its parameters: $F(T)$ works out which attributes it reads without producing them.
+In that respect it resembles a Rust closure that captures a variable from the scope around it, such as `|e| e.sid == s.id`, where `e` is a parameter and `s` is captured.
+
 ## Example
 
 The dependent join gives the free variables their values.
