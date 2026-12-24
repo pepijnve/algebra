@@ -1,7 +1,7 @@
 # Selection (σ)
 
 The expressions in [chapter 4](relations.md) return every row of a table.
-Most queries only want part of the table.
+A query often wants only part of the table.
 SQL selects the rows it wants with a condition in a `WHERE` clause.
 The algebra writes such a *selection* as $\sigma_{p}(T)$, with $\sigma$ (sigma) for selection.
 $p$ is the selection predicate, a [condition](notation.md#conditions) that is true or false for each row.
@@ -50,7 +50,6 @@ select(exams(), col("e.grade").ge(lit(8)))
 
 In $\sigma_{\mathrm{e.grade} \geq 8}(\mathrm{exams})$, `exams` is the input.
 $\mathrm{e.grade} \geq 8$ is the predicate, the condition in the SQL query's `WHERE` clause.
-The selection checks the predicate on each row of `exams` and keeps the rows for which it's true.
 
 Two rows come back: Bob's DB exam with grade 9, and Ann's second DB attempt with grade 8.
 The other four exams have grades from 4 to 7, so the selection drops them.
@@ -59,7 +58,8 @@ In Rust, `cod` builds an expression with one function per operator.
 For selection, that's `select(input, predicate)`.
 `exams()` is the `exams` table renamed to `e`, as [chapter 4](relations.md) set up.
 The predicate is an expression of its own, built in the same way.
-Drawn as a tree, the way "[Reading nested formulas and trees](notation.md#reading-nested-formulas-and-trees)" in chapter 3 drew $(a + b) \cdot c$, the predicate $\mathrm{e.grade} \geq 8$ has the comparison at the top and its two inputs below it:
+It can be drawn as a tree, the way "[Reading nested formulas and trees](notation.md#reading-nested-formulas-and-trees)" in chapter 3 drew $(a + b) \cdot c$.
+The tree for $\mathrm{e.grade} \geq 8$ has the comparison at the top and its two inputs below it:
 
 {{#include diagrams/selection-predicate.svg}}
 
@@ -107,8 +107,9 @@ impl Relation for Select {
 ```
 
 `Expr` is the type of a predicate.
-Its method `holds` evaluates the predicate on one tuple and returns a `bool`.
+Its method `holds` evaluates the predicate for one row and returns a `bool`.
 The predicate reads an attribute from the current row `t`, or from the environment `env` when the row doesn't have it.
+The environment holds the values of an enclosing query, such as the outer row that a correlated subquery reads.
 Until [chapter 12](subqueries.md) the environment is empty, so the predicate sees only the row.
 
 ## Filters and NULL
@@ -118,7 +119,8 @@ A comparison is true, false or unknown.
 A comparison with NULL is unknown.
 For example, `NULL >= 8` is unknown, because a missing value can't be compared.
 A `WHERE` clause keeps a row only when its predicate is true, so it drops the rows for which it's unknown.
-`holds` does the same.
+
+In `cod`, `holds` also treats unknown as not true.
 It first computes the predicate's truth value as an `Option<bool>`, with `None` for unknown.
 It returns `true` only for `Some(true)`.
 The definition of $\sigma$ follows the same rule: $p(t)$ holds only when $p$ is true for $t$.
@@ -151,7 +153,7 @@ The order of the two selections doesn't matter either:
 <div class="law"><span class="lname">filters merge</span><span class="lf">$\sigma_{p}(\sigma_{q}(T)) \equiv \sigma_{p \land q}(T) \equiv \sigma_{q}(\sigma_{p}(T))$</span></div>
 
 With this law, you can split a `WHERE` condition into separate filters, merge separate filters into one, or reorder them, without changing the result.
-It's the iterator law from [chapter 2](integers-and-iterators.md), where `.filter(|&x| x > 1).filter(|&x| x < 4)` keeps the same elements as one `.filter` on both conditions, applied to a bag of rows.
+It's the iterator law from [chapter 2](integers-and-iterators.md) applied to a bag of rows: there, `.filter(|&x| x > 1).filter(|&x| x < 4)` keeps the same elements as one `.filter` on both conditions.
 
 The law follows from the definition by counting copies.
 On each of the three sides, a tuple $t$ keeps all its $m_{T}(t)$ copies if both $p(t)$ and $q(t)$ hold, and has no copies otherwise.
@@ -173,6 +175,7 @@ assert_equivalent(&lhs, &rhs);
 In [chapter 2](integers-and-iterators.md), swapping two filters was correct only when their closures had no side effects.
 Predicates in `cod` have no side effects, but they can fail: adding a number to a string, for example, panics.
 One filter can drop the rows on which the other would fail, so swapping them can turn a result into a failure.
+A test checks this on a table where one column holds a number in one row and a string in another.
 The definition of [equivalence](relations.md#equivalent-expressions) assumes that every predicate gives a result, so the law doesn't cover a predicate that can fail.
 SQL predicates can fail in the same way, for example by dividing by zero.
 In `WHERE e.grade <> 0 AND 10 / e.grade < 2`, the first condition looks like a guard for the second, but SQL doesn't promise to evaluate it first.
