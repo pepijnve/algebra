@@ -280,11 +280,7 @@ impl Relation for Select {
     fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
         let env = env.clone();
         let pred = self.pred.clone();
-        Box::new(
-            self.input
-                .eval(&env)
-                .filter(move |t| pred.holds(&env.concat(t))),
-        )
+        Box::new(self.input.eval(&env).filter(move |t| pred.holds(&env, t)))
     }
     fn label(&self) -> String {
         format!("σ[{}]", self.pred)
@@ -351,7 +347,7 @@ impl Relation for Map {
     fn eval(&self, env: &Tuple) -> Box<dyn Iterator<Item = Tuple>> {
         let (env, name, expr) = (env.clone(), self.name.clone(), self.expr.clone());
         Box::new(self.input.eval(&env).map(move |mut t| {
-            let v = expr.eval(&env.concat(&t));
+            let v = expr.eval(&env, &t);
             t.0.insert(name.clone(), v);
             t
         }))
@@ -769,7 +765,7 @@ fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple>
         .collect();
     let matches: Vec<Tuple> = candidates
         .iter()
-        .filter(|lr| j.pred.holds(&env.concat(lr)))
+        .filter(|lr| j.pred.holds(env, lr))
         .cloned()
         .collect();
     match &j.kind {
@@ -806,7 +802,7 @@ fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple>
         // The marker needs more than the matches: whether the predicate was
         // unknown for some candidate.
         JoinKind::Mark(marker) => {
-            let values = candidates.iter().map(|lr| j.pred.eval(&env.concat(lr)));
+            let values = candidates.iter().map(|lr| j.pred.eval(env, lr));
             let mut t = l.clone();
             t.0.insert(marker.clone(), exists(values));
             vec![t]

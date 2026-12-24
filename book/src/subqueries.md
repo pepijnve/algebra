@@ -204,7 +204,7 @@ impl Relation for DependentJoin {
 
 This is where the `env` argument of `eval`, which [chapter 4](relations.md) set aside, does something.
 `env.concat(&l)` puts the left row's attributes in the environment.
-A selection inside the right side evaluates its predicate on `env.concat(t)`, as [chapter 5](selection.md) showed, so `s.id` in $\mathrm{e.sid} = \mathrm{s.id}$ finds its value there.
+A selection inside the right side reads an attribute from the environment when its row doesn't have it, as [chapter 5](selection.md) showed, so `s.id` in $\mathrm{e.sid} = \mathrm{s.id}$ finds its value there.
 `combine` is the function from [chapter 8](joins.md) that computes the matches and the output for one left row, so every kind of join works the same way here.
 
 ## Subqueries as dependent joins

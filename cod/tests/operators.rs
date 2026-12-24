@@ -109,21 +109,30 @@ fn set_projection_treats_nulls_as_equal() {
     assert_eq!(run(&set_project(t, attrs(&["t.a"]))).len(), 2);
 }
 
+/// An attribute of the row shadows an attribute of the environment with the
+/// same name.
+#[test]
+fn a_row_attribute_shadows_the_environment() {
+    let env = Tuple([("e.sid".into(), Value::Int(2))].into_iter().collect());
+    let ann = select(exams(), col("e.sid").eq(lit(1)));
+    assert_eq!(ann.eval(&env).count(), 3);
+}
+
 #[test]
 fn sql_equality_never_matches_null_but_is_not_distinct_does() {
     let t = Tuple::empty();
     let null = || lit(Value::Null);
-    assert_eq!(null().eq(null()).eval(&t), Value::Null);
-    assert!(!null().eq(null()).holds(&t));
-    assert!(null().is_not_distinct(null()).holds(&t));
-    assert!(!null().is_not_distinct(lit(1)).holds(&t));
+    assert_eq!(null().eq(null()).eval(&t, &t), Value::Null);
+    assert!(!null().eq(null()).holds(&t, &t));
+    assert!(null().is_not_distinct(null()).holds(&t, &t));
+    assert!(!null().is_not_distinct(lit(1)).holds(&t, &t));
 }
 
 #[test]
 fn comparisons_follow_sql_and_are_null_with_a_null_side() {
     let t = Tuple::empty();
     type Op = fn(Expr, Expr) -> Expr;
-    let cmp = |op: Op, a: i64, b: i64| op(lit(a), lit(b)).eval(&t);
+    let cmp = |op: Op, a: i64, b: i64| op(lit(a), lit(b)).eval(&t, &t);
     // (operator, 1 vs 2, 2 vs 2, 2 vs 1)
     let cases: [(Op, [bool; 3]); 6] = [
         (Expr::eq, [false, true, false]),
@@ -136,8 +145,8 @@ fn comparisons_follow_sql_and_are_null_with_a_null_side() {
     for (op, expected) in cases {
         let actual = [cmp(op, 1, 2), cmp(op, 2, 2), cmp(op, 2, 1)];
         assert_eq!(actual, expected.map(Value::Bool), "{}", op(lit(1), lit(2)));
-        assert_eq!(op(lit(Value::Null), lit(1)).eval(&t), Value::Null);
-        assert_eq!(op(lit(1), lit(Value::Null)).eval(&t), Value::Null);
+        assert_eq!(op(lit(Value::Null), lit(1)).eval(&t, &t), Value::Null);
+        assert_eq!(op(lit(1), lit(Value::Null)).eval(&t, &t), Value::Null);
     }
 }
 

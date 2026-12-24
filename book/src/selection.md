@@ -100,7 +100,7 @@ impl Relation for Select {
         let env = env.clone();
         let pred = self.pred.clone();
         Box::new(self.input.eval(&env)
-            .filter(move |t| pred.holds(&env.concat(t))))
+            .filter(move |t| pred.holds(&env, t)))
     }
     // ...
 }
@@ -108,7 +108,7 @@ impl Relation for Select {
 
 `Expr` is the type of a predicate.
 Its method `holds` evaluates the predicate on one tuple and returns a `bool`.
-The predicate sees `env.concat(t)`: the environment followed by the current row.
+The predicate reads an attribute from the current row `t`, or from the environment `env` when the row doesn't have it.
 Until [chapter 12](subqueries.md) the environment is empty, so the predicate sees only the row.
 
 ## Filters and NULL

@@ -147,7 +147,9 @@ impl Expr {
         }
     }
 
-    /// Evaluate against one tuple.
+    /// Evaluate on one row. An attribute comes from `row`, or from `env`
+    /// when `row` doesn't have it, so the row's attributes shadow those of
+    /// the environment.
     ///
     /// Panics on an unbound column. That is the runtime version of the papers'
     /// remark that a free variable in `σ_{L.x<R.y}(R)` is a type error unless
@@ -155,44 +157,47 @@ impl Expr {
     ///
     /// Also panics on operands of the wrong type, such as `1 + 'a'`, `1 < 'a'`
     /// or `NOT 1`. NULL fits every type.
-    pub fn eval(&self, t: &Tuple) -> Value {
+    pub fn eval(&self, env: &Tuple, row: &Tuple) -> Value {
         match self {
-            Col(a) => t
+            Col(a) => row
                 .get(a)
+                .or_else(|| env.get(a))
                 .cloned()
-                .unwrap_or_else(|| panic!("unbound attribute {a} in {t}")),
+                .unwrap_or_else(|| {
+                    panic!("unbound attribute {a} in row {row} with environment {env}")
+                }),
             Lit(v) => v.clone(),
-            Eq(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x == y),
-            Ne(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x != y),
-            Lt(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x < y),
-            Le(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x <= y),
-            Gt(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x > y),
-            Ge(a, b) => self.sql_cmp(a.eval(t), b.eval(t), |x, y| x >= y),
+            Eq(a, b) => self.sql_cmp(a.eval(env, row), b.eval(env, row), |x, y| x == y),
+            Ne(a, b) => self.sql_cmp(a.eval(env, row), b.eval(env, row), |x, y| x != y),
+            Lt(a, b) => self.sql_cmp(a.eval(env, row), b.eval(env, row), |x, y| x < y),
+            Le(a, b) => self.sql_cmp(a.eval(env, row), b.eval(env, row), |x, y| x <= y),
+            Gt(a, b) => self.sql_cmp(a.eval(env, row), b.eval(env, row), |x, y| x > y),
+            Ge(a, b) => self.sql_cmp(a.eval(env, row), b.eval(env, row), |x, y| x >= y),
             IsNotDistinct(a, b) => {
-                let (x, y) = (a.eval(t), b.eval(t));
+                let (x, y) = (a.eval(env, row), b.eval(env, row));
                 self.check_comparable(&x, &y);
                 Value::Bool(x == y)
             }
-            And(a, b) => match (a.truth(t), b.truth(t)) {
+            And(a, b) => match (a.truth(env, row), b.truth(env, row)) {
                 (Some(false), _) | (_, Some(false)) => Value::Bool(false),
                 (Some(true), Some(true)) => Value::Bool(true),
                 _ => Value::Null,
             },
-            Or(a, b) => match (a.truth(t), b.truth(t)) {
+            Or(a, b) => match (a.truth(env, row), b.truth(env, row)) {
                 (Some(true), _) | (_, Some(true)) => Value::Bool(true),
                 (Some(false), Some(false)) => Value::Bool(false),
                 _ => Value::Null,
             },
-            Not(a) => a.truth(t).map_or(Value::Null, |b| Value::Bool(!b)),
-            Add(a, b) => match (a.eval(t), b.eval(t)) {
+            Not(a) => a.truth(env, row).map_or(Value::Null, |b| Value::Bool(!b)),
+            Add(a, b) => match (a.eval(env, row), b.eval(env, row)) {
                 (Value::Int(x), Value::Int(y)) => Value::Int(x + y),
                 (Value::Null, Value::Int(_) | Value::Null) | (Value::Int(_), Value::Null) => {
                     Value::Null
                 }
                 (x, y) => panic!("{self}: can't add {x} and {y}"),
             },
-            Coalesce(a, b) => match a.eval(t) {
-                Value::Null => b.eval(t),
+            Coalesce(a, b) => match a.eval(env, row) {
+                Value::Null => b.eval(env, row),
                 v => v,
             },
         }
@@ -200,14 +205,14 @@ impl Expr {
 
     /// Does the predicate hold? NULL (unknown) counts as false, like a
     /// SQL `WHERE`. Panics if the predicate isn't a boolean.
-    pub fn holds(&self, t: &Tuple) -> bool {
-        self.truth(t) == Some(true)
+    pub fn holds(&self, env: &Tuple, row: &Tuple) -> bool {
+        self.truth(env, row) == Some(true)
     }
 
     /// The truth value of a boolean expression: `None` for NULL. Panics on a
     /// value of another type.
-    fn truth(&self, t: &Tuple) -> Option<bool> {
-        match self.eval(t) {
+    fn truth(&self, env: &Tuple, row: &Tuple) -> Option<bool> {
+        match self.eval(env, row) {
             Value::Bool(b) => Some(b),
             Value::Null => None,
             v => panic!("{self} is {v}, not a boolean"),

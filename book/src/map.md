@@ -95,8 +95,8 @@ impl Relation for Map {
         let (env, name) = (env.clone(), self.name.clone());
         let expr = self.expr.clone();
         Box::new(self.input.eval(&env).map(move |mut t| {
-            let v = expr.eval(&env.concat(&t));   // e(t)
-            t.0.insert(name.clone(), v);          // t ∘ [a: e(t)]
+            let v = expr.eval(&env, &t);    // e(t)
+            t.0.insert(name.clone(), v);    // t ∘ [a: e(t)]
             t
         }))
     }

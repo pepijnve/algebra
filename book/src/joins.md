@@ -99,8 +99,8 @@ impl Relation for Join {
 
 fn combine(j: &JoinSpec, env: &Tuple, l: &Tuple, rights: &[Tuple]) -> Vec<Tuple> {
     let matches: Vec<Tuple> = rights.iter()
-        .map(|r| l.concat(r))                          // l ∘ r
-        .filter(|lr| j.pred.holds(&env.concat(lr)))    // p(l ∘ r)
+        .map(|r| l.concat(r))                  // l ∘ r
+        .filter(|lr| j.pred.holds(env, lr))    // p(l ∘ r)
         .collect();
     match j.kind { JoinKind::Inner => matches, /* chapter 11 */ }
 }
