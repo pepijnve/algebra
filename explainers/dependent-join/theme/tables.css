@@ -1,0 +1,7 @@
+/* The roadmap's table of gaps has six columns whose cells hold long test
+   names. Code in a table cell wraps, so the table fits the reading column
+   instead of scrolling sideways. */
+.content main table code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}

@@ -1,0 +1,14 @@
+[book]
+title = "Decorrelating subqueries with a private dependent join node"
+language = "en"
+src = "src"
+
+[preprocessor.katex]
+after = ["links"]
+# The book's macros, for the symbols KaTeX lacks, such as \leftouterjoin.
+macros = "../../book/macros.txt"
+
+[output.html]
+additional-css = ["theme/explainer.css", "theme/tables.css"]
+# Keep quotes and dashes exactly as written.
+smart-punctuation = false
