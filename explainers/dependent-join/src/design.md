@@ -6,25 +6,40 @@ Part of [apache/datafusion#5492](https://github.com/apache/datafusion/issues/549
 This document proposes how DataFusion could represent the dependent join while it decorrelates subqueries.
 The proposal is a logical plan node that exists only inside one optimizer rule.
 The rule creates the nodes when it starts, removes all of them before it returns, and never hands one to another rule.
-DataFusion's public API doesn't change for the node itself.
+The node itself adds nothing to DataFusion's public API.
 
-The document assumes you know DataFusion's logical plans and SQL subqueries.
-It doesn't assume you have read the papers it draws on.
+The document assumes you know DataFusion's logical plans and SQL subqueries, but not the papers it draws on.
 It introduces their terms where it first needs them.
-It describes the design and the reasons for it; the module docs of `from_subqueries.rs` and `to_joins.rs` in [#28761](https://github.com/apache/datafusion/pull/28761) describe the code, with example plans.
+It describes the design and the reasons for it.
+The module docs of `from_subqueries.rs` and `to_joins.rs` in [#28761](https://github.com/apache/datafusion/pull/28761) describe the code, with example plans.
 
-The [roadmap](roadmap.md) lists what the rule would still need to cover what [#28313](https://github.com/apache/datafusion/pull/28313) covers.
+The [roadmap](roadmap.md) lists the cases [#28313](https://github.com/apache/datafusion/pull/28313) handles that the rule doesn't handle yet, and what each would take.
 
 ## Subqueries in DataFusion today
 
-A subquery in an expression is stored in the expression.
-`Expr::Exists`, `Expr::InSubquery`, `Expr::ScalarSubquery` and `Expr::SetComparison` each hold a `Subquery` struct with the subquery's logical plan.
-That plan is not an input of the operator that holds the expression: `LogicalPlan::inputs` doesn't reach it, and `LogicalPlan::apply_with_subqueries` does.
+A subquery can appear in two places in a SQL query: in `FROM`, or in an expression, such as a `WHERE` condition or a `SELECT` item.
+DataFusion's logical plan represents the two differently.
 
-A subquery in `FROM` is usually not a subquery in the plan at all.
-The SQL planner puts the inner plan directly under a `SubqueryAlias`.
-It wraps the inner plan in `LogicalPlan::Subquery` only when the inner plan reads columns of the outer scope, which is the case for a correlated `LATERAL` join.
-Such a join is an ordinary `Join` whose right input is that `LogicalPlan::Subquery`.
+A subquery in `FROM` becomes part of the plan tree.
+Each operator in the tree reads rows from its inputs: a filter has one input, and a join has two.
+The SQL planner puts the subquery's plan under a `SubqueryAlias`, which is an input of the operator above it, as a table scan would be.
+
+Unlike other subqueries in `FROM`, a `LATERAL` subquery may read columns of the `FROM` items before it, as in `FROM t, LATERAL (SELECT u.v FROM u WHERE u.k = t.k)`.
+The planner joins it with those items as it joins any two `FROM` items: it builds a `Join` whose left input is the plan of the items before the subquery, and whose right input is the subquery's plan.
+When the subquery's plan reads columns from outside the subquery, the planner wraps that plan in a `LogicalPlan::Subquery` node, below the `SubqueryAlias`.
+
+A subquery in an expression stays inside the expression.
+`Expr::Exists`, `Expr::InSubquery`, `Expr::ScalarSubquery` and `Expr::SetComparison` each hold a `Subquery` struct with the subquery's logical plan.
+`LogicalPlan::Subquery` holds the same struct.
+The plan in an expression's `Subquery` is not an input of the operator that holds the expression.
+
+A subquery in `FROM` can itself be part of a subquery in an expression, such as `d` in `WHERE EXISTS (SELECT 1 FROM (SELECT u.v FROM u WHERE u.k = t.k) d)`.
+Without `LATERAL`, `d` can't read the other items in its own `FROM`, but it can read `t.k`, a column of the query that encloses the `EXISTS`.
+The planner gives `d` no `Subquery` of its own; the plan of `d` is part of the plan that the `Subquery` of the `EXISTS` holds.
+
+Code that walks a plan sees the two kinds differently.
+`LogicalPlan::inputs` returns an operator's inputs, so a walk through `inputs` reaches a subquery in `FROM`, but not the plan of a subquery in an expression.
+`LogicalPlan::apply_with_subqueries` walks the plans of subqueries in expressions as well.
 
 A subquery that reads a column of an enclosing query is _correlated_.
 Inside the subquery's plan, such a column appears as `Expr::OuterReferenceColumn`.
@@ -39,32 +54,45 @@ All three use `PullUpCorrelatedExpr` in `optimizer/src/decorrelate.rs`.
 That helper moves the correlated filters of the subquery up through the subquery's plan, until they can become the condition of a join with the outer query.
 Each operator a filter passes needs its own check that the move keeps the result correct.
 When the move isn't safe, for example through a `Limit`, a `Union` or some aggregates, the helper gives up and the subquery stays in the expression.
-A query whose correlated subquery stays there fails at physical planning, with "Physical plan does not support logical expression".
+The query then fails at physical planning, with "Physical plan does not support logical expression".
 
 Pulling filters up fails in two ways.
 A missing check makes a query fail with "not supported".
 An incorrect check returns incorrect rows.
 In October 2026, jayzhan211 counted 36 open decorrelation issues in [#5492](https://github.com/apache/datafusion/issues/5492), 17 of which return incorrect rows.
 Since then, alamb has asked for no new shape-by-shape fixes, and for incorrect results to become errors.
-A query that returns correct rows in a release must keep working.
+alamb's condition for a new approach is that every query that returns correct rows in a release keeps returning them.
 
 ## Dependent joins
 
-Thomas Neumann and Alfons Kemper's paper "Unnesting Arbitrary Queries" (BTW 2015) decorrelates without moving filters up.
-Its approach rests on one operator, the _dependent join_.
+Thomas Neumann and Alfons Kemper's paper "Unnesting Arbitrary Queries" (BTW 2015) describes a general method for decorrelation, rather than a fix for each query shape.
+The method doesn't move filters up.
+It represents correlated subqueries differently from DataFusion, with an operator of its own, the _dependent join_.
 
 A dependent join $L \bowtie^{dep} R$ evaluates its right input $R$ once for every row of its left input $L$.
 $R$ may read the columns of the current row of $L$.
-A correlated subquery is a dependent join: the outer query is $L$, and the subquery is $R$.
+A correlated subquery has the meaning of a dependent join: the outer query is $L$, and the subquery is $R$.
 The columns of $L$ that $R$ reads are $R$'s _free variables_, the papers' $F(R)$.
 
-A dependent join is expensive to evaluate as defined, because it runs $R$ once per row of $L$.
-Decorrelation is the work of rewriting a plan until it contains no dependent joins.
-When $R$ no longer reads any column of $L$, the dependent join is an ordinary join (Neumann 2025, §2.1).
+DataFusion's plan has no such operator.
+A subquery in an expression is not an input of any operator, and only the outer references in its plan tie it to the outer query.
+A `LATERAL` subquery comes closest: it is the right input of a `Join`, but the `Join` itself is the same as for two independent inputs.
+In a plan with dependent joins, the outer query and the subquery are the two inputs of one operator, which marks that the right input reads the left.
+
+Evaluated as defined, a dependent join is a nested loop: for each row of $L$, it evaluates all of $R$ again.
+An ordinary join is cheaper, because it evaluates each input once and can match the rows with a hash join.
+An ordinary join can replace a dependent join only when $R$ reads no column of $L$.
+Then every evaluation of $R$ returns the same rows, so the dependent join returns the same rows as an ordinary join of $L$ and $R$ (Neumann 2025, §2.1).
+The decorrelation algorithm rewrites a plan step by step until the right input of each dependent join no longer reads its left input.
+Each dependent join can then be replaced by an ordinary join.
 
 ## Join kinds
 
-A subquery is used in different ways, and each use needs a different join.
+The decorrelation algorithm works on dependent joins, but DataFusion's plan keeps most subqueries inside expressions, such as an `EXISTS` in a filter's predicate.
+The plan therefore has to be translated first.
+The translation replaces each subquery with a join below the operator that held it: a dependent join when the subquery is correlated, and an ordinary join otherwise.
+
+Each way of using a subquery needs its own kind of join.
 Neumann, Leis and Kemper describe the set HyPer uses in "The Complete Story of Joins (in HyPer)" (BTW 2017, §3).
 
 - `EXISTS` in a `WHERE` conjunct needs a _semi join_: keep each row of $L$ that has at least one match in $R$.
@@ -73,7 +101,8 @@ Neumann, Leis and Kemper describe the set HyPer uses in "The Complete Story of J
 - A scalar subquery needs a _single join_: keep every row of $L$ and add the one value $R$ returns for it. If $R$ returns more than one row, the single join raises an error (§3.2).
 - `LATERAL` needs an inner or left join.
 
-In HyPer's translation of SQL, each subquery becomes a dependent join of one of these kinds (§3.4).
+HyPer makes this translation while it translates SQL into its algebra (§3.4).
+Each subquery becomes a join of one of these kinds.
 The expression that used the subquery reads the mark or the value column instead.
 After that step no subquery is left inside an expression.
 
@@ -81,9 +110,17 @@ DataFusion has semi, anti and mark joins (`LeftSemi`, `LeftAnti`, `LeftMark`).
 It has no single join.
 [#28577](https://github.com/apache/datafusion/pull/28577) proposes adding `LeftSingle` and `RightSingle`.
 
-## The binding relation D
+## Removing a dependent join
 
-Neumann and Kemper's paper removes a dependent join in two steps (§3.2).
+Neumann and Kemper's paper first tries to remove a dependent join by moving filters up (§3.1).
+A filter in $R$ that reads a column of $L$ moves up as far as possible, which can be past joins, filters and aggregates.
+When every such filter reaches the dependent join, the filters become its join condition.
+$R$ then no longer reads $L$.
+That is close to what `PullUpCorrelatedExpr` does today.
+The paper calls this simple unnesting.
+It uses the binding relation only when simple unnesting doesn't remove the dependency (§3, §3.2).
+
+The general method removes a dependent join in two steps (§3.2).
 The first step computes the _binding relation_
 
 $$D := \Pi^{set}_{F(R) \cap A(L)}(L)$$
@@ -102,33 +139,36 @@ For a filter, the dependent join moves below it.
 For an aggregate, the aggregate groups by the columns of $D$ as well.
 A `LIMIT` becomes a `ROW_NUMBER()` filter partitioned by the columns of $D$ (Neumann 2025, §4.4).
 When the push-down reaches a part of $R$ that reads no column of $L$, the dependent join over that part becomes a cross join with $D$.
+The push-down always ends, because each step moves the dependent join one operator further down $R$, and $R$ has finitely many operators.
+At the latest, it reaches the leaves of $R$, the scans of base tables, which read no column of $L$.
 
-Thomas Neumann's 2025 paper, "Improving Unnesting of Complex Queries", processes the dependent joins of a query from the top down (§3.2).
+Thomas Neumann's 2025 paper, "Improving Unnesting of Complex Queries", keeps that order for each dependent join.
+It first tries a generalisation of simple unnesting (Fig. 3).
+It builds $D$ only when that fails (§3.2).
+The paper processes the dependent joins of a query from the top down, where the 2015 paper goes from the bottom up (§2.2, §3.2).
 It removes nested dependent joins while it removes the outer one.
 It never pushes two different binding relations across each other.
-Its first step is a generalisation of the 2015 paper's predicate pull-up: a filter that compares a column of $R$ with a column of $L$ moves into the join condition when the path to the join allows it (Fig. 3).
-That pull-up is close to what `PullUpCorrelatedExpr` does today.
 
 ## Earlier and current work
 
-Four implementations exist or have been attempted.
+The table lists four implementations of decorrelation with dependent joins: three attempts for DataFusion, and DuckDB's.
 Each represents the dependent join differently.
 
-| Work                                                                                                                                                                                                                  | Status                                                                                   | Dependent join                                                                              | Binding relation D                                                                      |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [#16016](https://github.com/apache/datafusion/pull/16016), [#19577](https://github.com/apache/datafusion/pull/19577), [#21555](https://github.com/apache/datafusion/pull/21555) (duongcongtoai, irenjj; 2025 to 2026) | Closed as stale; [#21555](https://github.com/apache/datafusion/pull/21555) had no review | Public `LogicalPlan::DependentJoin` variant, with arms in Proto, Substrait and the unparser | Planned as DuckDB-style delim scans                                                     |
-| jayzhan211's prototype ([branch](https://github.com/jayzhan211/datafusion/tree/poc/general-decorrelation), October 2026)                                                                                              | Not submitted; branch unchanged since 25 October                                         | No node: the state of the recursive rewriter                                                | The outer plan, evaluated a second time; the rule refuses non-deterministic outer plans |
-| [#28313](https://github.com/apache/datafusion/pull/28313) (corasaurus-hex, December 2026)                                                                                                                             | Open draft, opt-in analyzer pass                                                         | No node: a side index (`BindingIndex`) built from the plan                                  | Two `MaterializedCte`s: one for the outer input, one for D                              |
-| DuckDB 1.5.5                                                                                                                                                                                                          | Released                                                                                 | `LogicalDependentJoin`, which exists only between the binder and the end of planning        | `DELIM_JOIN` with `DelimGet` leaves                                                     |
+| Work                                                                                                                                                                                                                  | Status                                                                                   | Dependent join                                                                              | Binding relation D                                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| [#16016](https://github.com/apache/datafusion/pull/16016), [#19577](https://github.com/apache/datafusion/pull/19577), [#21555](https://github.com/apache/datafusion/pull/21555) (duongcongtoai, irenjj; 2025 to 2026) | Closed as stale; [#21555](https://github.com/apache/datafusion/pull/21555) had no review | Public `LogicalPlan::DependentJoin` variant, with arms in Proto, Substrait and the unparser | Planned as DuckDB-style delim scans                                                                        |
+| jayzhan211's prototype ([branch](https://github.com/jayzhan211/datafusion/tree/poc/general-decorrelation), October 2026)                                                                                              | Not submitted; branch unchanged since 25 October                                         | No node: the state of the recursive rewriter                                                | The outer plan, evaluated a second time; the rule refuses non-deterministic outer plans                    |
+| [#28313](https://github.com/apache/datafusion/pull/28313) (corasaurus-hex, December 2026)                                                                                                                             | Open draft, opt-in analyzer pass                                                         | No node: a side index (`BindingIndex`) built from the plan                                  | Two `MaterializedCte`s: one for the outer input, one for D                                                 |
+| DuckDB 2.0.1                                                                                                                                                                                                          | Released                                                                                 | `LogicalDependentJoin`, which exists only between the binder and the end of planning        | A materialized CTE of the outer input, with D as a `GROUP BY` over it (`delim_join_as_cte`, on by default) |
 
 jayzhan211's prototype suggests that the top-down approach fits DataFusion.
 jayzhan211 reported that on 15,000 random correlated queries it returned 14,959 correct results, against 4,660 on `main`.
 
 [#28313](https://github.com/apache/datafusion/pull/28313) aims to cover many more shapes, including `ROLLUP`, recursive CTEs and lateral ASOF joins.
-It also shows what it costs to recover the dependency from a plan that doesn't contain it.
-The pass is about 9,300 lines.
-DuckDB's subquery planning, flattening and `Deliminator` together are about 2,400 lines.
-The two don't cover the same cases, so the comparison is rough.
+Its plan has no dependent join, so the pass first rebuilds the dependencies: a side index, `BindingIndex`, records for each subquery which outer columns it reads and where.
+Building that index and resolving outer references takes about 650 of the pass's 9,300 lines.
+The pass then checks its rewrites against the index (see "Alternatives").
+Most of the remaining code rewrites the shapes the pass covers.
 Some of [#28313](https://github.com/apache/datafusion/pull/28313)'s handling also continues past the analyzer: a `ScalarCapture` extension node and a `__datafusion_dependent_scalar` function reach the physical planner, which has a `ScalarCaptureExec` for them.
 
 None of the earlier attempts was rejected for its design.
@@ -138,6 +178,15 @@ alamb asked for a clear explanation of the algorithm before reviewing such work.
 ## The proposal
 
 The proposal adds one optimizer rule, `DecorrelateDependentJoins`, and one logical node, `DependentJoin`, that is private to the optimizer crate.
+
+The node lets the plan describe its own dependencies.
+Each subquery the rule handles becomes a node whose left input is the input of the operator that used the subquery, and whose right input is the subquery's plan.
+The node's fields list the columns of the left input that the right input reads.
+The binding relation $D$ comes in only later, if at all, when the rule removes the node.
+The rule then updates that one plan step by step.
+Each plan it builds can be read and debugged on its own, without a second structure that has to be kept in step with it.
+[#28313](https://github.com/apache/datafusion/pull/28313) makes a different tradeoff: it leaves the subqueries where they are and tracks the dependencies in a side index (see "Alternatives").
+
 The rule works in two phases.
 
 1. **Create.** It walks the plan, innermost subqueries first, and replaces each subquery it supports with a `DependentJoin` below the operator that used it. The expression reads a new column instead: the mark of a mark join, or the value of a scalar subquery.
@@ -154,14 +203,38 @@ into
 
 ```text
 Filter: __dj_mark_2 OR t.flag
-  DependentJoin: kind=mark, bindings=[t.k]
+  DependentJoin: kind=mark, bindings=[t.k], right_alias=__dj_right_1
     TableScan: t
-    <subquery plan>
+    Projection: Int64(1)
+      Filter: u.k = outer_ref(t.k)
+        TableScan: u
 ```
 
-and phase 2 turns the `DependentJoin` into a `LeftMark` join.
+Phase 1 gives the mark column a fresh name, `__dj_mark_2`, and the subquery's plan a fresh alias, `__dj_right_1`.
+The fresh mark name can't collide with a column of `t`.
+Under the alias, the columns of the right input can't collide with those of the left input, even when both inputs read the same table (see "Column names").
+Neumann and Kemper's paper assumes that every relation in a query has unique attribute names, "even if they reference the same physical table" (§2).
+The fresh names give the plan that property where the rule needs it: for the columns it adds, and between the two inputs of each dependent join.
 
-### The node
+Phase 2 turns the `DependentJoin` into a `LeftMark` join.
+The filter `u.k = outer_ref(t.k)` moves up into the join condition, where it reads `u.k` under the right input's alias.
+A projection gives the join's mark column the name that the filter above reads:
+
+```text
+Filter: __dj_mark_2 OR t.flag
+  Projection: t.k, t.flag, __dj_right_1.mark AS __dj_mark_2
+    LeftMark Join:  Filter: __dj_right_1.k = t.k
+      TableScan: t
+      SubqueryAlias: __dj_right_1
+        Projection: Int64(1), u.k
+          TableScan: u
+```
+
+### The `DependentJoin` node
+
+A `DependentJoin` holds what phase 2 needs to remove one dependent join: its two inputs, its kind from "Join kinds", and the columns and expressions that connect the two inputs.
+It is an extension node, which implements DataFusion's `UserDefinedLogicalNodeCore`.
+These are its fields:
 
 | Field         | Meaning                                                                                                                                |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -176,7 +249,7 @@ and phase 2 turns the `DependentJoin` into a `LeftMark` join.
 `expressions()` returns the bindings, the condition and the guard.
 Generic utilities that collect the columns a node reads then see the columns the right side depends on.
 
-### Which subqueries it handles
+### Subqueries the rule handles
 
 Phase 1 replaces subqueries in four places:
 
@@ -185,15 +258,23 @@ Phase 1 replaces subqueries in four places:
 - in the arguments, `FILTER` and `ORDER BY` of an aggregate function;
 - as the right input of an inner or left `LATERAL` join.
 
-A small analyzer rule moves subqueries out of a `Sort` into a projection below it, so they are in the second place.
+A small analyzer rule moves subqueries out of a `Sort` into a projection below it, where phase 1 handles them as projection expressions.
 Subqueries elsewhere, such as in a join's `ON`, in `GROUP BY` or in an `Unnest` expression, stay where they are.
+The rule leaves such a subquery to the existing rules.
+When they can't handle it either, the query fails as it does on `main`.
+The analyzer rejects some of these queries before any optimizer rule runs, such as one with a correlated scalar subquery in a join's `ON`.
+In the others, the subquery stays in its expression, and physical planning fails with "Physical plan does not support logical expression".
+
+Supporting another position extends the rule without changing its design: phase 1 needs one more place where it creates dependent joins.
+The [roadmap](roadmap.md) lists subqueries in a join's `ON` and in `GROUP BY` as gaps 4 and 5.
+Gap 4 also needs the analyzer to let correlated scalar subqueries in a join's `ON` through.
 
 ### How phase 2 removes a dependent join
 
 For each dependent join, phase 2 tries three things in order.
 
-1. **Shortcuts for existence.** For `EXISTS` and `NOT EXISTS`, it removes limits that can't change whether $R$ returns a row, and when $R$ always returns a row, such as an aggregate without `GROUP BY`, it answers without a join.
-2. **Predicate pull-up.** If every expression in $R$ that reads a binding is a filter conjunct that can be moved up to the top of $R$, it moves those conjuncts into the join condition and builds an ordinary join. This is the fast path of Neumann 2025, and it gives the plans that `main` builds for the subqueries `main` handles.
+1. **Shortcuts for existence.** A dependent join of kind semi, anti or mark without a condition, which phase 1 creates for `EXISTS` and `NOT EXISTS`, reads only whether $R$ returns a row for each binding. For such a join, phase 2 removes limits in $R$ that can't change whether $R$ returns a row. When $R$ always returns a row, such as an aggregate without `GROUP BY`, phase 2 answers without a join.
+2. **Predicate pull-up.** If every expression in $R$ that reads a binding is a filter conjunct that can be moved up to the top of $R$, phase 2 moves those conjuncts into the join condition and builds an ordinary join. This is the fast path of Neumann 2025. It is also the technique of `main`'s `PullUpCorrelatedExpr`. Where that helper moves a predicate through a window or an aggregate by partitioning or grouping by a column the predicate fixes, the pull-up does the same, so that it builds the joins `main` builds for the subqueries `main` decorrelates. Nothing in the code guarantees identical plans; on TPC-H the plans have the same join structure as `main`'s and differ only in some generated aliases (see "Results").
 3. **The binding relation.** Otherwise it builds $D$, pushes $D \bowtie^{dep} \cdot$ down $R$ with one rewrite per operator, and joins $L$ with the result on the bindings.
 
 The pull-up is all or nothing: if any binding is read where the pull-up can't move it, phase 2 takes the path through $D$ with the original $R$.
@@ -238,6 +319,41 @@ For example, with `exclusive`, all 22 TPC-H queries get the join structure of `m
 
 The rule doesn't keep a partial pull-up, where some conjuncts move up and $D$ handles the rest.
 That keeps the two paths separate, at the cost of using $D$ for a subquery where one binding blocks the pull-up and the others don't.
+For example, take this query:
+
+```sql
+SELECT * FROM t
+WHERE EXISTS (
+  SELECT 1
+  FROM (SELECT u.v FROM u WHERE u.k = t.k ORDER BY u.v DESC LIMIT 1) l
+  WHERE l.v > t.x)
+```
+
+The filter `l.v > t.x` is at the top of $R$, so the pull-up could move it into the join condition.
+The filter `u.k = t.k` is below the `LIMIT`, which the pull-up can't pass.
+The rule therefore takes the path through $D$ for both bindings: $D$ holds the distinct pairs of `t.k` and `t.x`, and the `row_number()` filter that replaces the `LIMIT` partitions by both.
+The optimized plan, with the window expression shortened, shows both:
+
+```text
+MaterializedCte: name=__dj_domain_4
+  Aggregate: groupBy=[[__dj_binding_2, __dj_binding_3]], aggr=[[]]
+    Projection: t.x AS __dj_binding_2, t.k AS __dj_binding_3
+      TableScan: t projection=[k, x]
+  LeftSemi Join: t.x = __dj_right_1.__dj_binding_2, t.k = __dj_right_1.__dj_binding_3
+    TableScan: t projection=[k, x]
+    SubqueryAlias: __dj_right_1
+      Projection: l.__dj_binding_2 AS __dj_binding_2, l.__dj_binding_3 AS __dj_binding_3
+        SubqueryAlias: l
+          Projection: __dj_binding_2, __dj_binding_3
+            Filter: __dj_row_number_5 > UInt64(0) AND __dj_row_number_5 <= UInt64(1) AND u.v > __dj_binding_2
+              WindowAggr: row_number() PARTITION BY [__dj_binding_2, __dj_binding_3] ORDER BY [u.v DESC] AS __dj_row_number_5
+                Projection: u.v, __dj_binding_2, __dj_binding_3
+                  Inner Join: u.k = __dj_binding_3
+                    TableScan: u projection=[k, v]
+                    MaterializedCteScan: name=__dj_domain_4
+```
+
+A partial pull-up would give a $D$ with only the distinct values of `t.k`, and `l.v > t.x` would become part of the join condition.
 
 ### Sharing L and D
 
@@ -252,35 +368,50 @@ The final join compares bindings with NULL equal to NULL, because a row of $D$ s
 
 $D$ doesn't have to be exact.
 A $D$ with more bindings than $L$ has doesn't change the result, because the final join drops the results for bindings that no row of $L$ has (Neumann and Kemper 2015, §3.3).
-That is safe only if $R$ can't raise an error, the same problem the guard solves for conditional evaluation.
+A larger $D$ is safe only if $R$ can't raise an error, because $R$ then runs for bindings the original query never evaluates it for.
+The guard solves the same problem for conditional evaluation.
 
 ### Nested subqueries: top down
 
 The rule follows Neumann 2025 and removes nested dependent joins while it pushes the outer one down.
 Phase 1 creates the dependent joins of nested subqueries first, so the right input of a dependent join holds those of the subqueries nested in it.
 When the push-down reaches a nested dependent join, it pushes $D$ into that join's left input and removes the nested join right away, so two binding relations are never pushed across each other.
-A nested dependent join that the outer one doesn't reach, because the pull-up removed the outer one, is removed on its own afterwards.
+When the pull-up removes the outer dependent join, the push-down never reaches the nested ones, so the rule removes each of them separately afterwards.
 
 A reference in a nested subquery can skip a level, such as `outer_ref(t0.g)` in a subquery two levels below `t0`.
 Since an outer reference doesn't record its scope, the rule resolves it as SQL does, to the nearest enclosing query whose input has the column, and treats it as a binding of the dependent join for that query.
-This resolution depends on the plan's shape when the rule runs; a rewrite that moves an operator out of its scope can break it, as [#28407](https://github.com/apache/datafusion/issues/28407) shows for `push_down_filter`.
-The rule declines a query in which an outer reference resolves to no enclosing query.
+This resolution depends on the shape of the plan the rule receives.
+Another rule that runs earlier can move an operator out of the query its outer references belong to, as [#28407](https://github.com/apache/datafusion/issues/28407) shows for `push_down_filter`.
+The plan is then already wrong when the rule receives it.
+When an outer reference in such a plan resolves to no enclosing query, the rule declines the query.
+A reference that resolves to the wrong enclosing query looks valid to the rule.
 
 ### The exact join, not a cheaper one
 
 The rule emits the join whose meaning is exactly what the subquery needs, and leaves choosing a cheaper equivalent to other rules and the physical planner:
 
-- semi and anti joins for `EXISTS`, `NOT EXISTS`, `IN` and `NOT IN` conjuncts of a filter, with a null-aware anti join for `NOT IN`, as `main` builds;
-- a mark join for `EXISTS` and `IN` elsewhere, null-aware for `IN`, so that the mark is NULL when the comparison is unknown;
+- semi and anti joins for `EXISTS`, `NOT EXISTS`, `IN` and `NOT IN` conjuncts of a filter, as `main` builds;
+- a mark join for `EXISTS` and `IN` elsewhere;
 - inner and left joins for `LATERAL`;
 - a single join for scalar subqueries, once DataFusion has one.
 
-Until DataFusion has a single join, the rule accepts a scalar subquery only when it can show that the subquery returns at most one row per binding, and then uses a left join.
-It can show that for a subquery that ends in an aggregate without `GROUP BY`, an aggregate grouped only by columns a correlation equality fixes, a limit of one row, or a filter that fixes a unique key.
-It declines the others.
-This check is a temporary limit, and goes away with the single join.
+The comparison of an `IN` or `NOT IN` can be unknown when a value or the subquery's column is NULL.
+For such a comparison the rule uses a null-aware join: a null-aware mark join gives a NULL mark, and a null-aware anti join drops the row.
+As in `DecorrelatePredicateSubquery`, it uses a null-aware join only when a value or the subquery's column can be NULL for a row in scope; `x IN (SELECT y FROM t WHERE y = x)` can't be unknown.
+A null-aware join reads its first key as the `IN` value.
+When the comparison can't be that key, such as over a type that can't be hashed, the rule builds the result from three plain mark joins instead.
 
-Once a single join exists, the rule emits it for every scalar subquery and doesn't check whether a left join would give the same rows.
+Until DataFusion has a single join, the rule accepts a correlated scalar subquery only when it can show that the subquery returns at most one row per binding, and then uses a left join.
+It can show that when DataFusion's `max_rows` of the subquery's plan is at most one, which covers a filter that fixes every column of a unique key.
+It can also show it when the plan ends, below projections, filters and aliases, in an aggregate without `GROUP BY`, in an aggregate grouped only by columns that filters below it fix for each binding, or in a limit or a sort with a fetch of at most one row.
+It declines the other correlated scalar subqueries.
+The check is temporary: the single join makes it unnecessary.
+
+An uncorrelated scalar subquery reaches the rule when `enable_physical_uncorrelated_scalar_subquery` is off.
+The rule then builds a left join on `true`, as `ScalarSubqueryToJoin` does, without checking how many rows the subquery returns.
+If it returns more than one row, each row of the left input appears once for each of them, as the option's documentation warns.
+
+Once a single join exists, the rule would emit it for every scalar subquery, without checking whether a left join would give the same rows.
 That depends on whether $R$ is unique on the join keys, which is a property of the plan rather than of decorrelation, so a separate rule should relax a single join to a left join for every producer of single joins.
 Until that rule exists, single joins would make plans worse than `main`'s for aggregated scalar subqueries, so scalar subqueries shouldn't move ahead of `ScalarSubqueryToJoin` before then.
 
@@ -290,12 +421,13 @@ SQL evaluates a subquery only where the expression that contains it is evaluated
 A scalar subquery in a `CASE` branch that no row takes must not raise its "more than one row" error, and a subquery that divides by zero for some binding must not fail for a row that doesn't evaluate it.
 A dependent join below the `CASE` would evaluate $R$ for every row of $L$.
 
-The `guard` field restricts it.
-For `CASE WHEN c THEN (subquery) END`, the guard is `c`, and the rule builds $D$ only from the rows of $L$ for which the guard is true:
+The `guard` field restricts the rows for which $R$ is evaluated.
+For `CASE WHEN g THEN (subquery) END`, the guard is `g`.
+The rule builds $D$ only from the rows of $L$ for which the guard is true:
 
-$$D := \Pi^{set}_{F(R) \cap A(L)}(\sigma_{c}(L))$$
+$$D := \Pi^{set}_{F(R) \cap A(L)}(\sigma_{g}(L))$$
 
-So $R$ raises an error only when the original query would.
+With that $D$, $R$ raises an error only when the original query would.
 On the pull-up path there is no $D$ to restrict, so the guard goes first in the join condition, and the parts of the condition that read only $L$ are evaluated under it.
 Subqueries in the arguments of an aggregate function with `FILTER` get the filter as their guard.
 `COALESCE` works through the same mechanism, because the simplifier turns it into a `CASE` before the rule runs; a volatile argument before the subquery keeps it a `COALESCE`, and then the subquery is evaluated for every row.
@@ -304,7 +436,8 @@ The rule declines a volatile guard, because the guard used for $D$ and the one i
 ### Column names
 
 The rule takes the names of the columns, aliases and CTEs it creates from a generator of its own, such as `__dj_binding_3` and `__dj_domain_4`, and not from the optimizer's shared `AliasGenerator`.
-It takes names before it knows whether it will decline, and names taken from the shared generator would change the aliases the existing rules give in a later pass.
+The rule takes names before it knows whether it will decline.
+If it took them from the shared generator and then declined, the existing rules would get different alias numbers in a later pass.
 The generator starts after the highest such name already in the plan, so names stay unique when the rule runs in several passes.
 
 The condition of a dependent join reads the columns of $R$ under `right_alias`, a fresh name taken when the node is created.
@@ -329,7 +462,7 @@ A config option, `datafusion.optimizer.dependent_join_decorrelation`, controls t
 
 With `after_existing`, plans that the existing rules build in the first optimizer pass don't change, including their alias names.
 Some subqueries the existing rules decorrelate only in a later pass, after `push_down_filter` has moved a predicate; the new rule takes those in the first pass, and its plan can differ.
-So alamb's condition for [#5492](https://github.com/apache/datafusion/issues/5492), that no query that returns correct rows changes, holds by construction only for the first kind, and tests have to show that the plan is no worse for the second.
+alamb's condition for [#5492](https://github.com/apache/datafusion/issues/5492), that no query that returns correct rows changes, therefore holds by construction only for the first kind, and tests have to show that the plan is no worse for the second.
 
 `after_existing` works as a fallback only if the existing rules leave a subquery untouched when they can't handle it.
 On `main` they sometimes raise an error, or rewrite part of the plan into something no later rule can finish, so the new rule never sees the subquery.
@@ -345,7 +478,7 @@ Five PRs against `main` make the existing rules decline in these cases instead:
 | [#28830](https://github.com/apache/datafusion/pull/28830) | `optimize_projections` drops a column that a `LATERAL` subquery reads ([#28827](https://github.com/apache/datafusion/issues/28827))                                                |
 
 On `main` alone, these PRs mostly change error messages: a query that failed in the optimizer now fails at physical planning, with the generic "not implemented" message.
-On the fuzzer they also let `DecorrelateLateralJoin` decorrelate 5 `LATERAL` queries that failed with a schema error before: 4 now return correct rows, and 1 returns the wrong rows of the `LATERAL` `DISTINCT` problem described under "Results".
+On the fuzzer they also let `DecorrelateLateralJoin` decorrelate 5 `LATERAL` queries that failed with a schema error before: 4 now return correct rows, and 1 returns incorrect rows, because of the `LATERAL` `DISTINCT` problem described under "Results".
 With them, `after_existing` matches `exclusive` on jayzhan211's fuzzer except for 33 queries, which return wrong rows from `DecorrelateLateralJoin` before the new rule sees them (see "Results").
 
 A possible order after that:
@@ -389,12 +522,12 @@ If the single join becomes a join type, that's [#28577](https://github.com/apach
 ## Alternatives
 
 **Extending the existing rules.**
-A natural question is whether the existing code could be adapted to implement the new algorithm gradually, instead of adding a new rule next to it.
+Instead of adding a new rule, the existing code could perhaps be adapted to the new algorithm step by step.
 We looked at two ways.
 
 The first is to make `PullUpCorrelatedExpr` implement the dependent join approach.
 The two algorithms move in opposite directions: the helper moves predicates up and out of the subquery, and the new rule pushes $D$ down into it.
-The logic for each operator differs in kind, not in detail:
+For each operator, the two do different things:
 
 - for the count bug, the helper evaluates expressions on an empty batch and patches the result, where the new rule left-joins $D$ and fills in each aggregate's value on empty input;
 - the helper can only drop a limit inside `EXISTS`, where the new rule turns it into a `row_number()` filter;
@@ -410,7 +543,7 @@ That is the shape-by-shape fixing that alamb asked to stop, and each fix needs i
 
 What did work is making the existing rules decline what they can't handle, the five PRs under "Rollout and the existing rules".
 Declining adds no support, so it fits alamb's request, and it makes `after_existing` a sound fallback.
-The two approaches are complementary: the existing rules keep the subqueries they handle well, and the new rule takes the rest.
+The existing rules keep the subqueries they handle well, and the new rule takes the rest.
 
 **A public `LogicalPlan::DependentJoin` variant**, as in [#21555](https://github.com/apache/datafusion/pull/21555).
 Every exhaustive `match` on `LogicalPlan`, inside and outside DataFusion, needs a new arm, and every rule needs a decision about the variant.
@@ -435,7 +568,7 @@ Plans from the DataFrame API and Substrait don't go through the SQL planner, so 
 ## Open questions
 
 1. **Analyzer or optimizer.** alamb's sketch in [#5492](https://github.com/apache/datafusion/issues/5492) puts the translation in an analyzer pass, and [#28313](https://github.com/apache/datafusion/pull/28313) is an analyzer pass. This proposal uses an optimizer rule, so that it runs after type coercion and the existing rules. The question is whether any optimizer rule that runs earlier makes the translation harder.
-2. **Sharing $L$.** Whether a shape-based choice between materializing $L$ and evaluating it twice is enough, or whether the choice needs statistics, which only physical plans have. The cost of `MaterializedCte` against evaluating $L$ twice is unmeasured. DuckDB's `DELIM_JOIN` computes $D$ while it builds the hash table for $L$.
+2. **Sharing $L$.** Whether a shape-based choice between materializing $L$ and evaluating it twice is enough, or whether the choice needs statistics, which only physical plans have. The cost of `MaterializedCte` against evaluating $L$ twice is unmeasured. DuckDB 2.0.1 materializes $L$ by default, as the rule does when it doesn't evaluate $L$ twice, and builds $D$ as a `GROUP BY` over the materialized $L$. Before version 2.0, DuckDB's `DELIM_JOIN` computed $D$ while it built the hash table for $L$.
 3. **Single join.** Whether to wait for [#28577](https://github.com/apache/datafusion/pull/28577) or use an aggregate that raises an error on a second value, as jayzhan211's prototype does.
 4. **Promotion of the node.** Whether the node becomes a public variant later. That would be a separate decision.
 5. **One rule or two.** alamb suggested translating subqueries and removing dependent joins in two passes. In this proposal both happen in one rule, so the node never leaves it. Two passes would let other rules run between them, but those rules would see an extension node they can't look into.
@@ -450,4 +583,4 @@ Plans from the DataFrame API and Substrait don't go through the SQL planner, so 
 - Thomas Neumann, Viktor Leis and Alfons Kemper. "The Complete Story of Joins (in HyPer)." BTW 2017. §3.3 mark join, §3.4 translating SQL.
 - Thomas Neumann. "Improving Unnesting of Complex Queries." BTW 2025, pp. 25–47. §2.1 problem statement, §3.2 eliminating dependent joins, §4.4 `ORDER BY LIMIT`.
 - apache/datafusion: [#5492](https://github.com/apache/datafusion/issues/5492), [#21555](https://github.com/apache/datafusion/pull/21555), [#28313](https://github.com/apache/datafusion/pull/28313), [#28577](https://github.com/apache/datafusion/pull/28577), [#28663](https://github.com/apache/datafusion/pull/28663), [#28666](https://github.com/apache/datafusion/issues/28666), [#28761](https://github.com/apache/datafusion/pull/28761); the decline PRs [#28826](https://github.com/apache/datafusion/pull/28826), [#28828](https://github.com/apache/datafusion/pull/28828), [#28829](https://github.com/apache/datafusion/pull/28829), [#28830](https://github.com/apache/datafusion/pull/28830), [#28831](https://github.com/apache/datafusion/pull/28831).
-- DuckDB 1.5.5: `src/planner/subquery/flatten_dependent_join.cpp`, `src/planner/binder/query_node/plan_subquery.cpp`, `src/optimizer/deliminator.cpp`.
+- DuckDB 2.0.1: `src/planner/subquery/flatten_dependent_join.cpp`, `src/planner/subquery/delim_join_cte_rewriter.cpp`, `src/planner/binder/query_node/plan_subquery.cpp`.

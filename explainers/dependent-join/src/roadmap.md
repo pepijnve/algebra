@@ -1,6 +1,6 @@
 # Roadmap after the dependent join spike
 
-This roadmap lists what the rule in [#28761](https://github.com/apache/datafusion/pull/28761) (at `366f266b6f`) would need to cover what [#28313](https://github.com/apache/datafusion/pull/28313) covers, and whether each gap fits its design.
+This roadmap lists the cases [#28313](https://github.com/apache/datafusion/pull/28313) handles that the rule in [#28761](https://github.com/apache/datafusion/pull/28761) (at `366f266b6f`) doesn't handle yet, what each would take, and whether each gap fits the rule's design.
 The evidence is in [the design](design.md) and in queries run at that commit.
 Sizes are estimates, made by comparison with similar code in the spike; none of them is measured.
 
@@ -27,7 +27,7 @@ Two parts of [#28313](https://github.com/apache/datafusion/pull/28313) fall outs
    `COALESCE` gets a guard too, because the simplifier turns it into a `CASE` before the rule runs, except when an argument before the subquery is volatile.
    The same approach can extend to short-circuit `AND`/`OR`, which have no guard yet: `a = 1 OR EXISTS (... 10 / (t.a - 1) ...)` raises a division error for the row with `a = 1`.
    Whether we also want a per-row fallback for what decorrelation can't express is a decision still to make (see "Decisions" below).
-   Which queries [#28313](https://github.com/apache/datafusion/pull/28313) sends through this fallback although it could have decorrelated them hasn't been checked.
+   We haven't checked which queries [#28313](https://github.com/apache/datafusion/pull/28313) sends through this fallback although it could decorrelate them.
 
 2. **Changes to other operators and APIs that some query shapes need.**
    - A breaking API change to `AsOfJoin`: eligibility bounds.
@@ -62,7 +62,7 @@ Gaps 1 to 3 of the first version of this roadmap are done and no longer in the t
 1. **Subqueries in more positions** (gaps 4 and 5).
    They need only new places where the rule creates dependent joins, and gap 4 also needs the analyzer change.
 2. **Correctness** (gaps 11 and 12).
-   Volatile expressions are wrong on `main` too, so fixing them would be an improvement, not parity.
+   Volatile expressions are wrong on `main` too, so fixing them would make the rule better than `main`, not only equal to it.
 3. **Single join** (gap 10), once open question 3 is decided.
 4. **Sharing $D$** (gap 13), the cost problem the measurements found.
 5. **More operators** (gaps 6 to 9), each after its prerequisite.
@@ -74,6 +74,12 @@ Gaps 1 to 3 of the first version of this roadmap are done and no longer in the t
 - **A per-row fallback.** Should the rule decline what it can't decorrelate, as now, or should there be a per-row fallback as in [#28313](https://github.com/apache/datafusion/pull/28313)? With declining, those queries keep failing as they do on `main`. A fallback adds a physical operator and a logical handoff of about 1,450 lines in [#28313](https://github.com/apache/datafusion/pull/28313).
 - **Open questions 3, 8 and 9 in [the design](design.md#open-questions).** Gaps 10, 12 and 13 depend on them.
 
-Decided on 25 December 2026: no per-row fallback for now; open questions 3, 8 and 9 (then numbered 3, 7 and 8) stay open.
+On 25 December 2026 we decided against a per-row fallback for now.
+Open questions 3, 8 and 9 (then numbered 3, 7 and 8) stay open.
 
-How to replace the existing rules was open on 25 December, because `after_existing` returned rows for only 3 of the 22 "Fails today" cases then: in 11, an existing rule raised an error instead of declining, so the new rule never saw the subquery. The existing rules now decline instead, through [#28826](https://github.com/apache/datafusion/pull/28826), [#28828](https://github.com/apache/datafusion/pull/28828), [#28829](https://github.com/apache/datafusion/pull/28829), [#28830](https://github.com/apache/datafusion/pull/28830) and [#28831](https://github.com/apache/datafusion/pull/28831), and `after_existing` stays as the transition mode (see "[Rollout and the existing rules](design.md#rollout-and-the-existing-rules)" in the design). With those PRs, `after_existing` passes 44 of the 49 "Fails today" cases on `main`, as many as `exclusive`, and has no errors on the fuzzer; its only difference from `exclusive` is 33 LATERAL queries with `DISTINCT` that `DecorrelateLateralJoin` gets wrong.
+On 25 December, how to replace the existing rules was still open.
+At that time `after_existing` returned rows for only 3 of the 22 "Fails today" cases.
+In 11 of them, an existing rule raised an error instead of declining, so the new rule never saw the subquery.
+The existing rules now decline instead, through [#28826](https://github.com/apache/datafusion/pull/28826), [#28828](https://github.com/apache/datafusion/pull/28828), [#28829](https://github.com/apache/datafusion/pull/28829), [#28830](https://github.com/apache/datafusion/pull/28830) and [#28831](https://github.com/apache/datafusion/pull/28831), and `after_existing` stays as the transition mode (see "[Rollout and the existing rules](design.md#rollout-and-the-existing-rules)" in the design).
+With those PRs, `after_existing` passes 44 of the 49 "Fails today" cases on `main`, as many as `exclusive`, and has no errors on the fuzzer.
+Its only difference from `exclusive` is 33 LATERAL queries with `DISTINCT` that `DecorrelateLateralJoin` decorrelates incorrectly.
