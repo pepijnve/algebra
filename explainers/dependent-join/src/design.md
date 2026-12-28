@@ -17,9 +17,6 @@ The [roadmap](roadmap.md) lists what the rule would still need to cover what [#2
 
 ## Subqueries in DataFusion today
 
-[#28663](https://github.com/apache/datafusion/pull/28663) documents how DataFusion represents subqueries, and jayzhan211's review comments on it correct some details.
-This section summarizes the parts the design depends on.
-
 A subquery in an expression is stored in the expression.
 `Expr::Exists`, `Expr::InSubquery`, `Expr::ScalarSubquery` and `Expr::SetComparison` each hold a `Subquery` struct with the subquery's logical plan.
 That plan is not an input of the operator that holds the expression: `LogicalPlan::inputs` doesn't reach it, and `LogicalPlan::apply_with_subqueries` does.
@@ -34,6 +31,8 @@ Inside the subquery's plan, such a column appears as `Expr::OuterReferenceColumn
 The `Subquery` also lists these columns in `outer_ref_columns`, but the list is not an exact test for correlation.
 It leaves out the outer references of subqueries nested in the subquery's expressions, and it includes those of a nested `LATERAL` subquery, even when they resolve to a relation inside the subquery.
 An outer reference also doesn't record which enclosing query it belongs to ([#15558](https://github.com/apache/datafusion/issues/15558)): `outer_ref(t.a)` in a subquery two levels deep can mean the `t` of either enclosing query.
+
+[#28663](https://github.com/apache/datafusion/pull/28663) describes this representation in more detail.
 
 Three optimizer rules turn subqueries into joins: `DecorrelatePredicateSubquery`, `ScalarSubqueryToJoin` and `DecorrelateLateralJoin`.
 All three use `PullUpCorrelatedExpr` in `optimizer/src/decorrelate.rs`.
