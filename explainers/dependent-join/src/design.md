@@ -149,7 +149,7 @@ The paper processes the dependent joins of a query from the top down, where the 
 It removes nested dependent joins while it removes the outer one.
 It never pushes two different binding relations across each other.
 
-The push-down can also avoid $D$.
+The push-down can also avoid $D$ (Neumann 2025, §3.3; Neumann 2024, §5).
 Take a part of $R$ that reads no column of $L$, below a filter whose equality makes a column of $L$ equal to a column of that part.
 Of the rows of the cross join with $D$, the filter keeps only those whose binding equals that column.
 The part can therefore take that column as the binding's value instead of joining with $D$.
@@ -625,6 +625,7 @@ Plans from the DataFrame API and Substrait don't go through the SQL planner, so 
 
 - Thomas Neumann and Alfons Kemper. "Unnesting Arbitrary Queries." BTW 2015, pp. 383–402. §3.1 simple unnesting, §3.2 general unnesting.
 - Thomas Neumann, Viktor Leis and Alfons Kemper. "The Complete Story of Joins (in HyPer)." BTW 2017. §3.3 mark join, §3.4 translating SQL.
-- Thomas Neumann. "Improving Unnesting of Complex Queries." BTW 2025, pp. 25–47. §2.1 problem statement, §3.2 eliminating dependent joins, §4.4 `ORDER BY LIMIT`.
+- Thomas Neumann. "Improving Unnesting of Complex Queries." BTW 2025, pp. 25–47. §2.1 problem statement, §3.2 eliminating dependent joins, §3.3 unnesting rules, §4.4 `ORDER BY LIMIT`.
+- Thomas Neumann. "A Formalization of Top-Down Unnesting." 2024. §5 proving top-down unnesting.
 - apache/datafusion: [#5492](https://github.com/apache/datafusion/issues/5492), [#21555](https://github.com/apache/datafusion/pull/21555), [#28313](https://github.com/apache/datafusion/pull/28313), [#28577](https://github.com/apache/datafusion/pull/28577), [#28663](https://github.com/apache/datafusion/pull/28663), [#28666](https://github.com/apache/datafusion/issues/28666), [#28761](https://github.com/apache/datafusion/pull/28761); the decline PRs [#28826](https://github.com/apache/datafusion/pull/28826), [#28828](https://github.com/apache/datafusion/pull/28828), [#28829](https://github.com/apache/datafusion/pull/28829), [#28830](https://github.com/apache/datafusion/pull/28830), [#28831](https://github.com/apache/datafusion/pull/28831).
 - DuckDB 2.0.1: `src/planner/subquery/flatten_dependent_join.cpp`, `src/planner/subquery/delim_join_cte_rewriter.cpp`, `src/planner/binder/query_node/plan_subquery.cpp`.
