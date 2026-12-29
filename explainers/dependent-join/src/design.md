@@ -149,10 +149,11 @@ The paper processes the dependent joins of a query from the top down, where the 
 It removes nested dependent joins while it removes the outer one.
 It never pushes two different binding relations across each other.
 
-The push-down can also avoid $D$ (Neumann 2025, §3.3; Neumann 2024, §5).
-Take a part of $R$ that reads no column of $L$, below a filter whose equality makes a column of $L$ equal to a column of that part.
-Of the rows of the cross join with $D$, the filter keeps only those whose binding equals that column.
-The part can therefore take that column as the binding's value instead of joining with $D$.
+The push-down can also avoid $D$ (Neumann 2025, §3.3; Neumann 2024, Lemma 4.2 and §5).
+Take a part of $R$ that reads no column of $L$, below filters whose equalities make every column of $D$ equal to a column of that part.
+Of the rows of the cross join with $D$, the filters keep only those whose bindings equal those columns.
+The part can therefore take those columns as the bindings' values instead of joining with $D$.
+The result can hold values that aren't in $D$, but the final join with $L$ drops them (Neumann 2024, Theorem 4.1).
 This is _substitution_.
 When substitution replaces every read of $D$, $L$ joins the result directly, without $D$.
 
@@ -348,6 +349,10 @@ Substitution carries an equality down through them.
 For every other operator, such as a limit, a union or an aggregate over other columns, the push-down's rewrite handles the subquery.
 The push-down needs those rewrites in any case, for subqueries that no filter can move out of.
 The rule therefore needs no argument per operator and predicate shape, unlike `PullUpCorrelatedExpr`.
+
+Neumann 2024 leaves the choice between substitution and the join with $D$ to the optimizer's cost model (§5).
+The rule substitutes whenever it can.
+A later rule couldn't make the choice: once the rule has joined a part with $D$, nothing in the plan marks that join as one that substitution could replace.
 
 The cost is $D$ for some subqueries that `main` decorrelates without it, with a check specific to an operator.
 In the sqllogictest files, three plans do more work than `main`'s: two scalar subqueries whose nested `EXISTS` compares with `c_acctbal` by a non-equality (`subquery.slt:2502` and `:2528`), and an `IN` over a `GROUP BY ROLLUP` (`subquery_projection.slt:546`).
@@ -626,6 +631,6 @@ Plans from the DataFrame API and Substrait don't go through the SQL planner, so 
 - Thomas Neumann and Alfons Kemper. "Unnesting Arbitrary Queries." BTW 2015, pp. 383–402. §3.1 simple unnesting, §3.2 general unnesting.
 - Thomas Neumann, Viktor Leis and Alfons Kemper. "The Complete Story of Joins (in HyPer)." BTW 2017. §3.3 mark join, §3.4 translating SQL.
 - Thomas Neumann. "Improving Unnesting of Complex Queries." BTW 2025, pp. 25–47. §2.1 problem statement, §3.2 eliminating dependent joins, §3.3 unnesting rules, §4.4 `ORDER BY LIMIT`.
-- Thomas Neumann. "A Formalization of Top-Down Unnesting." 2024. §5 proving top-down unnesting.
+- Thomas Neumann. "A Formalization of Top-Down Unnesting." 2024. Theorem 4.1 a binding relation may be a superset, Lemma 4.2 substitution, §5 proving top-down unnesting.
 - apache/datafusion: [#5492](https://github.com/apache/datafusion/issues/5492), [#21555](https://github.com/apache/datafusion/pull/21555), [#28313](https://github.com/apache/datafusion/pull/28313), [#28577](https://github.com/apache/datafusion/pull/28577), [#28663](https://github.com/apache/datafusion/pull/28663), [#28666](https://github.com/apache/datafusion/issues/28666), [#28761](https://github.com/apache/datafusion/pull/28761); the decline PRs [#28826](https://github.com/apache/datafusion/pull/28826), [#28828](https://github.com/apache/datafusion/pull/28828), [#28829](https://github.com/apache/datafusion/pull/28829), [#28830](https://github.com/apache/datafusion/pull/28830), [#28831](https://github.com/apache/datafusion/pull/28831).
 - DuckDB 2.0.1: `src/planner/subquery/flatten_dependent_join.cpp`, `src/planner/subquery/delim_join_cte_rewriter.cpp`, `src/planner/binder/query_node/plan_subquery.cpp`.
