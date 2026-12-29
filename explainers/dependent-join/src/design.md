@@ -1,6 +1,6 @@
 # Decorrelating subqueries with a private dependent join node
 
-Status: draft for discussion, updated 28 December 2026 to match [#28761](https://github.com/apache/datafusion/pull/28761) at commit `366f266b6f`.
+Status: draft for discussion, updated 29 December 2026 to match [#28761](https://github.com/apache/datafusion/pull/28761) at commit `e419cb2b1e`.
 Part of [apache/datafusion#5492](https://github.com/apache/datafusion/issues/5492), as input to the design write-up in [#28666](https://github.com/apache/datafusion/issues/28666).
 
 This document proposes how DataFusion could represent the dependent join while it decorrelates subqueries.
@@ -149,6 +149,13 @@ The paper processes the dependent joins of a query from the top down, where the 
 It removes nested dependent joins while it removes the outer one.
 It never pushes two different binding relations across each other.
 
+The push-down can also avoid $D$.
+Take a part of $R$ that reads no column of $L$, below a filter whose equality makes a column of $L$ equal to a column of that part.
+Of the rows of the cross join with $D$, the filter keeps only those whose binding equals that column.
+The part can therefore take that column as the binding's value instead of joining with $D$.
+This is _substitution_.
+When substitution replaces every read of $D$, $L$ joins the result directly, without $D$.
+
 ## Earlier and current work
 
 The table lists four implementations of decorrelation with dependent joins: three attempts for DataFusion, and DuckDB's.
@@ -170,6 +177,17 @@ Building that index and resolving outer references takes about 650 of the pass's
 The pass then checks its rewrites against the index (see "Alternatives").
 Most of the remaining code rewrites the shapes the pass covers.
 Some of [#28313](https://github.com/apache/datafusion/pull/28313)'s handling also continues past the analyzer: a `ScalarCapture` extension node and a `__datafusion_dependent_scalar` function reach the physical planner, which has a `ScalarCaptureExec` for them.
+
+[#28313](https://github.com/apache/datafusion/pull/28313) implements the same top-down algorithm, with $D$ and a push-down per operator, but avoids $D$ differently.
+It has several narrow paths, each with its own walk over the subquery: a semi join for an equality `EXISTS` over a plain scan, a predicate moved into the join condition, a binding replaced by an equal column, and an inner scan grouped by its key.
+These paths pass only aliases, projections and filters, not joins, grouped aggregates or windows.
+They accept only types that compare exactly: booleans, integers, dates and strings.
+Some of their choices depend on row estimates and on whether a scan is in memory.
+When no path applies and the existing rules can decorrelate the subquery, [#28313](https://github.com/apache/datafusion/pull/28313) leaves it to them.
+With [#28313](https://github.com/apache/datafusion/pull/28313), an inequality on a grouping or partition column gets $D$, as does an inequality in a filter above a window.
+`main` decorrelates the second without $D$.
+The rule proposed here decorrelates both without $D$.
+On TPC-H, [#28313](https://github.com/apache/datafusion/pull/28313) and the rule both give the join structure of `main`'s plans.
 
 None of the earlier attempts was rejected for its design.
 [#21555](https://github.com/apache/datafusion/pull/21555) had one comment, asking two maintainers to review it, and was closed as stale.
@@ -273,31 +291,36 @@ Gap 4 also needs the analyzer to let correlated scalar subqueries in a join's `O
 
 For each dependent join, phase 2 tries three things in order.
 
-1. **Shortcuts for existence.** A dependent join of kind semi, anti or mark without a condition, which phase 1 creates for `EXISTS` and `NOT EXISTS`, reads only whether $R$ returns a row for each binding. For such a join, phase 2 removes limits in $R$ that can't change whether $R$ returns a row. When $R$ always returns a row, such as an aggregate without `GROUP BY`, phase 2 answers without a join.
-2. **Predicate pull-up.** If every expression in $R$ that reads a binding is a filter conjunct that can be moved up to the top of $R$, phase 2 moves those conjuncts into the join condition and builds an ordinary join. This is the fast path of Neumann 2025. It is also the technique of `main`'s `PullUpCorrelatedExpr`. Where that helper moves a predicate through a window or an aggregate by partitioning or grouping by a column the predicate fixes, the pull-up does the same, so that it builds the joins `main` builds for the subqueries `main` decorrelates. Nothing in the code guarantees identical plans; on TPC-H the plans have the same join structure as `main`'s and differ only in some generated aliases (see "Results").
-3. **The binding relation.** Otherwise it builds $D$, pushes $D \bowtie^{dep} \cdot$ down $R$ with one rewrite per operator, and joins $L$ with the result on the bindings.
+1. **Shortcuts for existence.** A dependent join of kind semi, anti or mark reads only whether $R$ returns a matching row for each binding. For such a join, phase 2 removes a `DISTINCT` at the top of $R$. When the join also has no condition, which phase 1 creates for `EXISTS` and `NOT EXISTS`, phase 2 removes the limits in $R$ that can't change whether $R$ returns a row. When such an $R$ always returns a row, such as an aggregate without `GROUP BY`, phase 2 answers without a join.
+2. **Predicate pull-up.** If every expression in $R$ that reads a binding is a filter conjunct that can be moved up to the top of $R$, phase 2 moves those conjuncts into the join condition and builds an ordinary join. This is the fast path of Neumann 2025. It is also the technique of `main`'s `PullUpCorrelatedExpr`.
+3. **The push-down.** Otherwise phase 2 pushes $D \bowtie^{dep} \cdot$ down $R$ with one rewrite per operator, using substitution where it can. If no part of the result reads $D$, phase 2 joins $L$ with the result directly on `binding = outer column` and builds no $D$. Otherwise it builds $D$ and joins $L$ with the result on the bindings, with NULL equal to NULL.
 
-The pull-up is all or nothing: if any binding is read where the pull-up can't move it, phase 2 takes the path through $D$ with the original $R$.
-Each path passes only through the operators it knows:
+An aggregate without `GROUP BY` at the top of $R$ returns a row also for a binding without input rows, and the push-down takes those bindings from $D$.
+When substitution removes every other read of $D$, phase 2 instead groups the aggregate by the bindings and joins $L$ with a left join, as `ScalarSubqueryToJoin` does.
+A binding without a group then gets the aggregate's value on empty input.
 
-| Operator in $R$                                     | Pull-up passes it                                                                                    | Push-down rewrites it                                                |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Filter, projection, subquery alias                  | yes                                                                                                  | yes                                                                  |
-| Inner join                                          | yes, also moving conjuncts of its condition                                                          | yes                                                                  |
-| Outer join                                          | through the inputs it preserves                                                                      | yes                                                                  |
-| ASOF join                                           | through its left input                                                                               | yes                                                                  |
-| Aggregate with `GROUP BY`                           | for conjuncts on grouped columns, without grouping sets                                              | yes, grouping by the columns of $D$ as well, including grouping sets |
-| Aggregate without `GROUP BY`                        | when each conjunct below it fixes a column; then groups by it and fills in the values on empty input | yes, with the same fill-in for bindings without rows (the count bug) |
-| `DISTINCT` (an aggregate by the time the rule runs) | for any conjunct, under `EXISTS` and `IN`                                                            | yes, as an aggregate                                                 |
-| Window                                              | for conjuncts on partition columns                                                                   | yes, partitioning by the columns of $D$ as well                      |
-| Limit, sort with fetch                              | no                                                                                                   | yes, as a `row_number()` filter per binding                          |
-| Union                                               | no                                                                                                   | yes, into each input                                                 |
-| Unnest                                              | for conjuncts that don't read the unnested column                                                    | yes                                                                  |
-| Materialized CTE                                    | through its continuation                                                                             | yes                                                                  |
-| Nested dependent join                               | through its left input, when its right input reads no binding                                        | yes, removing it on the way (see "Nested subqueries")                |
+The pull-up is all or nothing: if any binding is read where the pull-up can't move it, phase 2 takes the push-down with the original $R$.
+Substitution carries an equality down through the operators the pull-up passes, so the second column of the table also says where substitution reaches:
+
+| Operator in $R$                                     | Pull-up passes it                                                                               | Push-down rewrites it                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Filter, projection, subquery alias                  | yes                                                                                             | yes                                                                                |
+| Inner join                                          | yes, also moving conjuncts of its condition                                                     | yes                                                                                |
+| Outer join                                          | through the inputs it preserves                                                                 | yes                                                                                |
+| ASOF join                                           | through its left input                                                                          | yes                                                                                |
+| Aggregate with `GROUP BY`                           | for conjuncts that read only grouped columns, without grouping sets or float columns            | yes, grouping by the columns of $D$ as well, including grouping sets               |
+| Aggregate without `GROUP BY`                        | no                                                                                              | yes, filling in the value on empty input for bindings without rows (the count bug) |
+| `DISTINCT` (an aggregate by the time the rule runs) | no; under a semi, anti or mark join, phase 2 removes it first                                   | yes, as an aggregate                                                               |
+| Window                                              | for conjuncts that read only columns every window function partitions by, without float columns | yes, partitioning by the columns of $D$ as well                                    |
+| Limit, sort with fetch                              | no                                                                                              | yes, as a `row_number()` filter per binding                                        |
+| Union                                               | no                                                                                              | yes, into each input                                                               |
+| Unnest                                              | for conjuncts that don't read the unnested column                                               | yes                                                                                |
+| Materialized CTE                                    | through its continuation                                                                        | yes                                                                                |
+| Nested dependent join                               | through its left input, when its right input reads no binding                                   | yes, removing it on the way (see "Nested subqueries")                              |
 
 When the push-down reaches an operator that reads a binding and isn't in this table, the rule declines the query.
-The push-down stops as soon as a subtree reads no binding; that subtree becomes a cross join with $D$ and is otherwise unchanged.
+The push-down stops as soon as a subtree reads no binding; that subtree takes its bindings from substitution or from a cross join with $D$, and is otherwise unchanged.
+The rule leaves out float columns: a filter can tell -0.0 and 0.0 apart, but an aggregate puts them in one group.
 
 ## Design decisions
 
@@ -311,14 +334,27 @@ The cost is that the whole translation must happen in one rule.
 Other optimizer rules can't simplify the plan between creating and removing the dependent joins.
 A public variant can still come later, once the node's fields have been tested (see "Alternatives").
 
-### Pull-up first, binding relation when needed
+### Pull-up and substitution
 
 The path through $D$ handles every operator in the table above, but it reads $L$ twice and adds a `DISTINCT` and a join.
-The pull-up avoids that whenever the correlation is a set of filters it can move.
+The pull-up and substitution avoid that for the common shapes of correlation.
 For example, with `exclusive`, all 22 TPC-H queries get the join structure of `main`'s plans.
 
-The rule doesn't keep a partial pull-up, where some conjuncts move up and $D$ handles the rest.
-That keeps the two paths separate, at the cost of using $D$ for a subquery where one binding blocks the pull-up and the others don't.
+Both rest on one fact per operator: whether a filter above the operator keeps the same rows when it moves below it.
+The fact holds for operators that handle each row on their own.
+Windows and aggregates have it too when the filter reads only columns they partition or group by, because such a filter keeps or drops whole partitions or groups.
+The pull-up moves a filter up through those operators.
+Substitution carries an equality down through them.
+For every other operator, such as a limit, a union or an aggregate over other columns, the push-down's rewrite handles the subquery.
+The push-down needs those rewrites in any case, for subqueries that no filter can move out of.
+The rule therefore needs no argument per operator and predicate shape, unlike `PullUpCorrelatedExpr`.
+
+The cost is $D$ for some subqueries that `main` decorrelates without it, with a check specific to an operator.
+In the sqllogictest files, three plans do more work than `main`'s: two scalar subqueries whose nested `EXISTS` compares with `c_acctbal` by a non-equality (`subquery.slt:2502` and `:2528`), and an `IN` over a `GROUP BY ROLLUP` (`subquery_projection.slt:546`).
+
+The rule doesn't keep a partial pull-up, where some conjuncts move up and the push-down handles the rest.
+That keeps the two paths separate.
+A subquery where one binding blocks the pull-up and the others don't therefore takes the push-down, with $D$ unless substitution removes it.
 For example, take this query:
 
 ```sql
@@ -415,6 +451,11 @@ Once a single join exists, the rule would emit it for every scalar subquery, wit
 That depends on whether $R$ is unique on the join keys, which is a property of the plan rather than of decorrelation, so a separate rule should relax a single join to a left join for every producer of single joins.
 Until that rule exists, single joins would make plans worse than `main`'s for aggregated scalar subqueries, so scalar subqueries shouldn't move ahead of `ScalarSubqueryToJoin` before then.
 
+Two rewrites in phase 2 do choose a cheaper equivalent: the shortcuts for existence remove a `DISTINCT` or a limit that can't change whether $R$ returns a matching row.
+They stay in the rule because they decide whether $R$ needs $D$ at all.
+A `DISTINCT` stops the pull-up of a filter on columns it doesn't group by.
+No later rule removes $D$ once the rule has built it.
+
 ### Conditional evaluation
 
 SQL evaluates a subquery only where the expression that contains it is evaluated.
@@ -428,7 +469,7 @@ The rule builds $D$ only from the rows of $L$ for which the guard is true:
 $$D := \Pi^{set}_{F(R) \cap A(L)}(\sigma_{g}(L))$$
 
 With that $D$, $R$ raises an error only when the original query would.
-On the pull-up path there is no $D$ to restrict, so the guard goes first in the join condition, and the parts of the condition that read only $L$ are evaluated under it.
+On the paths without $D$ there is nothing to restrict, so the guard goes first in the join condition, and the parts of the condition that read only $L$ are evaluated under it.
 Subqueries in the arguments of an aggregate function with `FILTER` get the filter as their guard.
 `COALESCE` works through the same mechanism, because the simplifier turns it into a `CASE` before the rule runs; a volatile argument before the subquery keeps it a `COALESCE`, and then the subquery is evaluated for every row.
 The rule declines a volatile guard, because the guard used for $D$ and the one in the `CASE` could disagree.
@@ -489,21 +530,25 @@ A possible order after that:
 
 ## Results
 
-Measured at commit `366f266b6f`:
+Measured at commit `e419cb2b1e`, except where noted:
 
 - **jayzhan211's fuzzer** (`dev/decorrelation-poc/fuzz.py` in his prototype, 15,000 random correlated queries, compared with SQLite and DuckDB):
 
-  | Mode                                     | Correct | Error  | Wrong rows |
-  | ---------------------------------------- | ------- | ------ | ---------- |
-  | `exclusive`                              | 15,000  | 0      | 0          |
-  | `after_existing`                         | 13,593  | 1,374  | 33         |
-  | `after_existing` with the five PRs above | 14,967  | 0      | 33         |
-  | `off`                                    | 4,586   | 10,381 | 33         |
+  | Mode                                                       | Correct | Error  | Wrong rows |
+  | ---------------------------------------------------------- | ------- | ------ | ---------- |
+  | `exclusive`                                                | 15,000  | 0      | 0          |
+  | `after_existing`                                           | 13,593  | 1,374  | 33         |
+  | `after_existing` with the five PRs above (at `366f266b6f`) | 14,967  | 0      | 33         |
+  | `off`                                                      | 4,586   | 10,381 | 33         |
 
   The 33 wrong results with `off` and `after_existing` are `LATERAL` queries with `DISTINCT` that `DecorrelateLateralJoin` decorrelates incorrectly; the open draft [#27133](https://github.com/apache/datafusion/pull/27133) makes them errors instead.
 
-- **TPC-H**: with `exclusive`, all 22 answers are correct, also with `enable_physical_uncorrelated_scalar_subquery` and `prefer_hash_join` off. All 22 plans have the join structure of `main`'s; Q2, Q17 and Q20 differ only in a generated alias for the subquery's aggregate column and, in Q2, the order of projected columns.
-- **The "Fails today" cases of `subquery_decorrelation.slt` on `main`** (49 cases): 44 return the expected rows with `exclusive`, 33 with `after_existing`, 44 with `after_existing` and the five PRs, and none with `off`.
+- **TPC-H**: with `exclusive`, all 22 answers are correct, also with `enable_physical_uncorrelated_scalar_subquery` and `prefer_hash_join` off. All 22 plans have the join structure of `main`'s.
+  Q4, Q16, Q18, Q21 and Q22 differ only in alias names.
+  In Q2, Q17 and Q20, the equality that substitution uses stays below the aggregate as an `IS NOT NULL` filter on its key.
+  In Q17 and Q20, the expression above the aggregate also moves into the join's filter.
+- **The "Fails today" cases of `subquery_decorrelation.slt` on `main`** (49 cases, at `366f266b6f`): 44 return the expected rows with `exclusive`, 33 with `after_existing`, 44 with `after_existing` and the five PRs, and none with `off`.
+  At `e419cb2b1e`, every query in the sqllogictest suite returns the expected rows with `exclusive`; only expected plans differ.
 
 Known limits:
 
@@ -529,7 +574,7 @@ The first is to make `PullUpCorrelatedExpr` implement the dependent join approac
 The two algorithms move in opposite directions: the helper moves predicates up and out of the subquery, and the new rule pushes $D$ down into it.
 For each operator, the two do different things:
 
-- for the count bug, the helper evaluates expressions on an empty batch and patches the result, where the new rule left-joins $D$ and fills in each aggregate's value on empty input;
+- for the count bug, the helper evaluates expressions on an empty batch and patches the result, where the new rule left-joins the aggregate grouped by the bindings, or $D$ when substitution doesn't remove it, and fills in each aggregate's value on empty input;
 - the helper can only drop a limit inside `EXISTS`, where the new rule turns it into a `row_number()` filter;
 - the helper declines most grouping sets on purpose ([#25519](https://github.com/apache/datafusion/issues/25519)), where the new rule groups by $D$ in every set.
 
@@ -573,9 +618,8 @@ Plans from the DataFrame API and Substrait don't go through the SQL planner, so 
 4. **Promotion of the node.** Whether the node becomes a public variant later. That would be a separate decision.
 5. **One rule or two.** alamb suggested translating subqueries and removing dependent joins in two passes. In this proposal both happen in one rule, so the node never leaves it. Two passes would let other rules run between them, but those rules would see an extension node they can't look into.
 6. **Order of the optimizer rules.** The plan depends on how far other rules have simplified the subquery when a decorrelation rule first matches it. No later rule removes $D$ once the rule has built it, so deciding early locks in the plan; the existing rules decide late, by declining and retrying in a later pass, and [#28407](https://github.com/apache/datafusion/issues/28407) is the price of that. Placing the rule after `EliminateOuterJoin` instead of directly after `DecorrelateLateralJoin` gave `main`'s plan for an `EXISTS` over a left join that `EliminateOuterJoin` turns into an inner join, and changed no other plan in the tests or in TPC-H, but it doesn't remove the dependence. The question is whether decorrelation belongs in the general pass loop, or in a phase of its own that runs once the simplification rules have reached a fixed point.
-7. **Removing $D$ after the fact.** When the correlation is a plain equality, the columns of $D$ can be taken from $R$ instead (Neumann and Kemper 2015), which removes the second read of $L$. jayzhan211 suggested this as a follow-up on [#28761](https://github.com/apache/datafusion/pull/28761). It would also make an early decision cheaper to get wrong.
-8. **Errors in $R$ after the predicate pull-up.** After the pull-up, $R$ is evaluated for all of its rows, not only those that some binding selects, so an expression in $R$ can raise an error that the original query doesn't raise. The existing rules do the same. Whether that is acceptable, or whether the pull-up must leave alone expressions that can raise errors, is open.
-9. **Sharing $D$ between dependent joins over the same input.** Each dependent join computes its own $D$, so several subqueries over one $L$ compute several `DISTINCT`s over the same values, and every dependent join after the first gets an $L$ that isn't a plain scan, which the rule materializes. When they read the same bindings, one aggregate could give all their domains, but the rule removes dependent joins one at a time and would have to find the ones over the same input first.
+7. **Errors in $R$ without $D$.** After the pull-up, $R$ is evaluated for all of its rows, not only those that some binding selects, so an expression in $R$ can raise an error that the original query doesn't raise. Substitution has the same effect below the equality it uses. The existing rules do the same. [#28313](https://github.com/apache/datafusion/pull/28313) moves only predicates that it can show raise no error. Whether that is acceptable, or whether the pull-up and substitution must leave alone expressions that can raise errors, is open.
+8. **Sharing $D$ between dependent joins over the same input.** Each dependent join computes its own $D$, so several subqueries over one $L$ compute several `DISTINCT`s over the same values, and every dependent join after the first gets an $L$ that isn't a plain scan, which the rule materializes. When they read the same bindings, one aggregate could give all their domains, but the rule removes dependent joins one at a time and would have to find the ones over the same input first.
 
 ## References
 
